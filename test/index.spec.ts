@@ -636,9 +636,44 @@ describe("DJConnect API worker", () => {
 		expect(payload).toMatchObject({ event_type: "ask_dj_confirm", history_revision: "12" });
 		expect(payload).not.toHaveProperty("target_device_id");
 		await registerDevice(authorization, { device_id: requestedDevice, ha_user_hash: owner, apns_token: "example-rotated-apns" });
-		const ambiguous = await dispatch("/v1/push/event", input, authorization);
-		expect(await ambiguous.json()).toMatchObject({ matched: 0, delivered: 0 });
-		expect(provider).toHaveBeenCalledOnce();
+		const rotated = await dispatch("/v1/push/event", input, authorization);
+		expect(await rotated.json()).toMatchObject({ matched: 1, delivered: 1 });
+		expect(provider).toHaveBeenCalledTimes(2);
+		expect(String(provider.mock.calls[1]?.[0])).toContain("example-rotated-apns");
+	});
+
+	it("settles racing alert token replacements within the exact recipient scope", async () => {
+		const authorization = await issueInstallAuth("example-ha-install");
+		const device_id = "djconnect-ios-ABCDEFGHIJKL";
+		const owner = "a".repeat(64);
+		const otherOwner = "b".repeat(64);
+		await registerDevice(authorization, { device_id, ha_user_hash: otherOwner, apns_token: "example-other-owner-apns" });
+		await Promise.all([
+			registerDevice(authorization, { device_id, ha_user_hash: owner, apns_token: "example-racing-first-apns" }),
+			registerDevice(authorization, { device_id, ha_user_hash: owner, apns_token: "example-racing-second-apns" }),
+		]);
+		const activeCount = async (recipient: string) => (await env.DB.prepare(
+			"SELECT COUNT(*) AS count FROM registrations WHERE device_id = ? AND ha_user_hash = ? AND disabled = 0 AND invalid = 0",
+		).bind(device_id, recipient).first<{ count: number }>())?.count;
+		expect(await activeCount(owner)).toBe(1);
+		expect(await activeCount(otherOwner)).toBe(1);
+
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+		const send = () => dispatch("/v1/push/event", {
+			ha_install_id: "example-ha-install", ha_user_hash: owner, client_types: ["ios"],
+			target_device_id: device_id, event_type: "ask_dj_device_response", history_revision: 12,
+		}, authorization);
+
+		// Simulate historical rows written before atomic replacement.
+		await env.DB.prepare("UPDATE registrations SET ha_user_hash = ? WHERE device_id = ? AND ha_user_hash = ?")
+			.bind(owner, device_id, otherOwner).run();
+		expect(await (await send()).json()).toMatchObject({ matched: 0, delivered: 0 });
+		expect(provider).not.toHaveBeenCalled();
+
+		await registerDevice(authorization, { device_id, ha_user_hash: owner, apns_token: "example-moments-rotated-apns", categories: ["dj_moments_v1"] });
+		expect(await (await send()).json()).toMatchObject({ matched: 0, delivered: 0 });
+		expect(provider).not.toHaveBeenCalled();
+		expect(await activeCount(owner)).toBe(1);
 	});
 
 	it("does not deliver Ask DJ alerts to Moment-only or explicitly disabled app registrations", async () => {

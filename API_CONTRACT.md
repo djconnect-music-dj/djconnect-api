@@ -276,7 +276,11 @@ secrets in `reason`.
 
 ## POST /v1/push/register
 
-Registers or updates one Apple client device.
+Registers or updates one Apple client device. For the same installation, user,
+device and client type, a successful registration atomically replaces previous
+tokens with the registered token and its current notification categories.
+Existing ambiguous recipient records remain ineligible for targeted delivery
+until that recipient registers again.
 
 Requires the per-install token for the same `ha_install_id`.
 
