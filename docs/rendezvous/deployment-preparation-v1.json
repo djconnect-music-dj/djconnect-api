@@ -86,7 +86,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "e0cfbd8517014cc8db190b0f71000474137641723d5081d34a9a90d65846cbb9",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "74d944de001108b495909afec3c82a74ee6a875f2f085847b3c7e4ba6b0e784c",
     "coordinator/installation-principal/source-manifest.json": "05f39e78da07cca2bda1863aa6847fc00af175733fed501eb9ab66039033d419",
     "coordinator/host-app-wake/source-manifest.json": "d44246da056923d80a4b2e67d7546f59d4e770afa820dbc9ee00fa06d4b823d7",
     "coordinator/principal-possession/source-manifest.json": "0402e8c08190b17b1c7a3afd060e2701161ddd7ea0f61ac212e6c7646ad4aea8",
@@ -154,7 +154,8 @@
     "docs/rendezvous/native-ios-supported-builds-source-delta-v1.json": "339f2a15b852309d6ca9d255f911908f79662e17584dbcc6ffd4afa3ea4ff4dc",
     "src/surface-push/rich-activity-fragments.ts": "568373d6fc4ce6a8714b0b7ff4001be1466b661b44fe1911366114dd3550d946",
     "docs/rendezvous/apple-push-routing-source-delta-v1.json": "6a503fe0936a659429ba77944bf24aef939ba267a1048421af50ef3ded700c77",
-    "docs/rendezvous/native-widget-continuous-admission-source-delta-v1.json": "db0b03fa5ddb43d796cae00672683d8e48430acd250b27fbf96e23132f4b2c54"
+    "docs/rendezvous/native-widget-continuous-admission-source-delta-v1.json": "db0b03fa5ddb43d796cae00672683d8e48430acd250b27fbf96e23132f4b2c54",
+    "docs/rendezvous/alert-token-rotation-source-delta-v1.json": "06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1"
   },
   "schema_version": 1,
   "secret_names": [
@@ -260,7 +261,7 @@
     "src/repositories/bootstrapProofs.ts": "0c9213f536be88af4437007bd437acece7aad28880ec065ac36b95e7d95c3dc0",
     "src/repositories/installTokens.ts": "acabad69cf6b1dd0b78fd7bf80be8d4a91df152201f28799d8ce1c60bce5cdf9",
     "src/repositories/rateLimits.ts": "bf239f2c35749fba741df098e6bf18e5b8a36324c386968076ef0d8386911d10",
-    "src/repositories/registrations.ts": "7df082998bb64c1f71fc708e389290c9917966b030f298851bdddae979f55a56",
+    "src/repositories/registrations.ts": "a36c9a40b75e9d29260e4bdf4ef98e6ee3c1eb23a66756f10118c17bd175e884",
     "src/repository.ts": "ac4cd2df495f993c50bc4c873234bb13b7c40bcb484255630886f2d4bc9a1d2c",
     "src/auth.ts": "affc544f3d5b401086cd8086a8832ac9927d4ed76a0fd3ca51de309f932f42c8",
     "src/validation.ts": "d74d32e61e6f2a0531f352fd565c8b71602494173c5e364fbea1df4805d1c60e",
@@ -406,7 +407,9 @@
     "apple_push_routing_delta_sha256": "6a503fe0936a659429ba77944bf24aef939ba267a1048421af50ef3ded700c77",
     "apple_push_routing_source_map_sha256": "9f70796cf93b47f68226d0afc1ef7e60b11e68448ffe286ed4621683e4ad7047",
     "native_widget_continuous_admission_delta_sha256": "db0b03fa5ddb43d796cae00672683d8e48430acd250b27fbf96e23132f4b2c54",
-    "native_widget_continuous_admission_source_map_sha256": "32aa0091d6486a32aca1a089a500769dad49e1c56aa00e8a4bcc35af0dbf80fe"
+    "native_widget_continuous_admission_source_map_sha256": "32aa0091d6486a32aca1a089a500769dad49e1c56aa00e8a4bcc35af0dbf80fe",
+    "alert_token_rotation_delta_sha256": "06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1",
+    "alert_token_rotation_source_map_sha256": "5edcc2f5de8e3b9ab62cede641993d9c41e7e448dd5cd617b163f6f3ab998439"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
