@@ -1914,7 +1914,43 @@ def widget_admission_delta():
     return delta
 
 
+ALERT_ROTATION_PATH = 'docs/rendezvous/alert-token-rotation-source-delta-v1.json'
+ALERT_ROTATION_PIN = '06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1'
+ALERT_ROTATION_MAP = '5edcc2f5de8e3b9ab62cede641993d9c41e7e448dd5cd617b163f6f3ab998439'
+ALERT_ROTATION_SOURCE = 'src/repositories/registrations.ts'
+ALERT_ROTATION_REFERENCE = 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'
+SOURCE_PROVENANCE.update(alert_token_rotation_delta_sha256=ALERT_ROTATION_PIN,
+                         alert_token_rotation_source_map_sha256=ALERT_ROTATION_MAP)
+
+
+def alert_rotation_delta():
+    delta = pinned_working_proof(ALERT_ROTATION_PATH, ALERT_ROTATION_PIN)
+    require(type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'ATOMIC_ALERT_TOKEN_ROTATION_SOURCE_ONLY'
+            and delta['base_source'] == 'a565bc5b104afc1b392674367e828f2285d44015'
+            and delta['production_effect_authorized'] is False
+            and delta['baseline_source_map_sha256'] == WIDGET_ADMISSION_MAP
+            and delta['effective_source_map_sha256'] == ALERT_ROTATION_MAP
+            and set(delta['changes']) == {ALERT_ROTATION_SOURCE}
+            and set(delta['reference_changes']) == {ALERT_ROTATION_REFERENCE})
+    return delta
+
+
+def alert_rotation_previous_bytes(name, raw):
+    if name not in (ALERT_ROTATION_SOURCE, ALERT_ROTATION_REFERENCE):
+        return raw
+    import base64
+    delta = alert_rotation_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 def widget_admission_previous_bytes(name, raw):
+    raw = alert_rotation_previous_bytes(name, raw)
     if name not in WIDGET_ADMISSION_SOURCES | WIDGET_ADMISSION_REFERENCES:
         return raw
     import base64
@@ -2018,6 +2054,14 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == WIDGET_ADMISSION_MAP)
     refs[WIDGET_ADMISSION_PATH] = WIDGET_ADMISSION_PIN
+    rotation = alert_rotation_delta()
+    for hashes, changes in ((sources, rotation['changes']), (refs, rotation['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before']
+                    == digest(alert_rotation_previous_bytes(name, safe_path(name).read_bytes())))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == ALERT_ROTATION_MAP)
+    refs[ALERT_ROTATION_PATH] = ALERT_ROTATION_PIN
     return sources, refs
 
 

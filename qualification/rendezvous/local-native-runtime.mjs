@@ -230,7 +230,28 @@ async function widgetAdmissionLayer() {
  return layer;
 }
 
+const alertRotationPath = "docs/rendezvous/alert-token-rotation-source-delta-v1.json";
+const alertRotationPin = "06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1";
+async function alertRotationLayer() {
+ const raw=await readFile(join(repo,alertRotationPath));
+ need(sha(raw)===alertRotationPin);
+ const layer=JSON.parse(raw);
+ need(layer.schema_version===1 && layer.scope==="ATOMIC_ALERT_TOKEN_ROTATION_SOURCE_ONLY" &&
+      layer.base_source==="a565bc5b104afc1b392674367e828f2285d44015" && layer.production_effect_authorized===false);
+ return layer;
+}
+
+async function alertRotationPrevious(name,raw) {
+ if (name!=="src/repositories/registrations.ts" && name!=="coordinator/host-app-wake-receiving/runtime/source-inputs.json") return raw;
+ const layer=await alertRotationLayer();
+ const change=layer.changes[name] ?? layer.reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,"base64");
+ need(sha(raw)===change.after && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
 export async function widgetAdmissionPrevious(name,raw) {
+ raw=await alertRotationPrevious(name,raw);
  const layer=await widgetAdmissionLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if (!change) return raw;
@@ -254,6 +275,20 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const rotation=await alertRotationLayer();
+ need(plan.reference_hashes[alertRotationPath]===alertRotationPin &&
+      plan.source_provenance.alert_token_rotation_delta_sha256===alertRotationPin &&
+      plan.source_provenance.alert_token_rotation_source_map_sha256===rotation.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===rotation.effective_source_map_sha256);
+ for (const [hashes,changes] of [[plan.source_hashes,rotation.changes],[plan.reference_hashes,rotation.reference_changes]]) {
+  for (const [name,change] of Object.entries(changes)) {
+   need(hashes[name]===change.after);
+   await alertRotationPrevious(name,await readFile(join(repo,name)));
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[alertRotationPath];
+ need(mapHash(plan.source_hashes)===rotation.baseline_source_map_sha256);
  const widget=await widgetAdmissionLayer();
  need(plan.reference_hashes[widgetAdmissionPath]===widgetAdmissionPin &&
       plan.source_provenance.native_widget_continuous_admission_delta_sha256===widgetAdmissionPin &&

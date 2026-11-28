@@ -20,7 +20,7 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 	const topic = topicForClientType(env, input.client_type);
 	const categories = JSON.stringify(input.categories ?? []);
 
-	const persisted = await db.prepare(`
+	const upsert = db.prepare(`
 		INSERT INTO registrations (
 			id, ha_install_id, ha_user_hash, device_id, client_type, apns_token_hash,
 			apns_token, apns_token_ciphertext, apns_token_nonce, apns_token_key_version,
@@ -61,7 +61,16 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		input.app_version ?? null,
 		input.locale ?? null,
 		categories,
-	).first<{ id: string }>();
+	);
+	// The last authenticated registration to commit owns this recipient's
+	// categories and token. D1 batches commit both writes atomically.
+	const retirePrevious = db.prepare(`
+		DELETE FROM registrations
+		WHERE ha_install_id = ? AND device_id = ? AND client_type = ?
+		  AND ha_user_hash IS ? AND apns_token_hash <> ?
+	`).bind(input.ha_install_id, input.device_id, input.client_type, input.ha_user_hash ?? null, tokenHash);
+	const [written] = await db.batch<{ id: string }>([upsert, retirePrevious]);
+	const persisted = written?.results[0];
 	if (!persisted) throw new Error("Registration write returned no row");
 
 	return { id: persisted.id, tokenHash };
