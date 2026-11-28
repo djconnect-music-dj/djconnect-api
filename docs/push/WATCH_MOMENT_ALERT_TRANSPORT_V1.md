@@ -39,8 +39,12 @@ against its once record. It does not require a currently active registration,
 encrypted token or current-owner credential. Its server-supplied authority must
 remain specific to that original withdrawal; no send authority is inferred.
 
-The exact registered Watch app, owner, installation, device, environment and
-encrypted token binding must match an actual row in the existing API database.
+The existing Watch composition selects the Watch app. An independent server
+composition can select the iPhone/iPad app or the Mac app only when it supplies
+the same original publication and current recipient checks. The selected app
+must match the exact registration's platform, bundle and APNs topic. The owner,
+installation, device, environment and encrypted token binding must match the
+same database row. The request cannot select the transport's platform.
 The send marker atomically checks that registration, and the provider handoff
 reads it again to deny a shared-store opt-out, owner switch or token rotation
 even when a caller still holds an earlier admission snapshot.

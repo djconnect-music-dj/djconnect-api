@@ -1,5 +1,5 @@
 import { sha256Hex } from "../crypto";
-import type { Registration } from "../types";
+import type { ClientType, Registration } from "../types";
 import { buildMomentNotification } from "./payload";
 import type { Sender } from "./relay";
 import { MomentStore, type Limits, type Operation, type State } from "./store";
@@ -16,6 +16,11 @@ export interface Admission {
 	registration?: Registration;
 }
 type Action = "send" | "cancel";
+const alertTopics: Readonly<Record<ClientType, string>> = Object.freeze({
+	ios: "dev.djconnect.ios",
+	macos: "dev.djconnect.mac",
+	watchos: "dev.djconnect.ios.watch",
+});
 export interface MomentPorts {
 	db: D1Database;
 	/** Actual Core/registry authorization supplier; no implementation/default is supplied here. */
@@ -44,7 +49,9 @@ export async function boundedWork<T>(work: Promise<T>, signal: AbortSignal): Pro
 	finally { if (abort) signal.removeEventListener("abort", abort); }
 }
 
-export function createMomentTransport(ports: MomentPorts) {
+export function createMomentTransport(ports: MomentPorts, clientType: ClientType = "watchos") {
+	const topic = Object.hasOwn(alertTopics, clientType) ? alertTopics[clientType] : undefined;
+	need(topic, "moment_configuration", 503);
 	need(ports && [ports.admit, ports.assertCurrent, ports.now, ports.send].every(v => typeof v === "function"), "moment_configuration", 503);
 	const limits = Object.freeze({ ...ports.limits });
 	need(Number.isSafeInteger(limits.capacity) && limits.capacity >= 2 && limits.capacity <= 4096, "moment_configuration", 503);
@@ -68,8 +75,8 @@ export function createMomentTransport(ports: MomentPorts) {
 			&& Number.isSafeInteger(admission.expires_at_ms), "moment_authority", 403);
 		if (action === "send") {
 			need(r, "moment_recipient", 403);
-			need(r.client_type === "watchos" && r.ha_install_id === event.ha_install_id && r.ha_user_hash === event.ha_user_hash
-				&& r.device_id === event.device_id && r.topic === "dev.djconnect.ios.watch"
+			need(r.client_type === clientType && r.ha_install_id === event.ha_install_id && r.ha_user_hash === event.ha_user_hash
+				&& r.device_id === event.device_id && r.topic === topic
 				&& r.app_bundle_id === r.topic && ["sandbox", "production"].includes(r.apns_environment)
 				&& hex(r.apns_token_hash)
 				&& typeof r.apns_token_ciphertext === "string" && r.apns_token_ciphertext.length > 0

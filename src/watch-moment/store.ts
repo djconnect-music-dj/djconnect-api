@@ -44,9 +44,9 @@ export class MomentStore {
 		const result = await this.db.prepare(`UPDATE watch_moment_operations SET state='dispatching'
 		 WHERE operation_key=? AND lease_id=? AND state='reserved' AND expires_at_ms>?
 		 AND EXISTS(SELECT 1 FROM registrations WHERE id=? AND ha_install_id=? AND ha_user_hash=? AND device_id=?
-		 AND client_type='watchos' AND apns_token_hash=? AND topic=? AND app_bundle_id=? AND apns_environment=?
+		 AND client_type=? AND apns_token_hash=? AND topic=? AND app_bundle_id=? AND apns_environment=?
 		 AND categories_json=? AND disabled=0 AND invalid=0)`)
-			.bind(row.operation_key, row.lease_id, now, r.id, r.ha_install_id, r.ha_user_hash, r.device_id,
+			.bind(row.operation_key, row.lease_id, now, r.id, r.ha_install_id, r.ha_user_hash, r.device_id, r.client_type,
 				r.apns_token_hash, r.topic, r.app_bundle_id, r.apns_environment, r.categories_json).run();
 		return (result.meta.changes ?? 0) === 1;
 	}
@@ -55,12 +55,12 @@ export class MomentStore {
 		 JOIN registrations AS reg ON reg.id=?
 		 WHERE op.operation_key=? AND op.lease_id=? AND op.state='dispatching'
 		 AND op.request_hash=? AND op.registration_hash=?
-		 AND reg.ha_install_id=? AND reg.ha_user_hash=? AND reg.device_id=? AND reg.client_type='watchos'
+		 AND reg.ha_install_id=? AND reg.ha_user_hash=? AND reg.device_id=? AND reg.client_type=?
 		 AND reg.apns_token_hash=? AND reg.topic=? AND reg.app_bundle_id=? AND reg.apns_environment=?
 		 AND reg.categories_json=? AND reg.disabled=0 AND reg.invalid=0
 		 AND reg.apns_token_ciphertext IS ? AND reg.apns_token_nonce IS ?`)
 			.bind(r.id, row.operation_key, row.lease_id, row.request_hash, row.registration_hash,
-				r.ha_install_id, r.ha_user_hash, r.device_id, r.apns_token_hash, r.topic,
+				r.ha_install_id, r.ha_user_hash, r.device_id, r.client_type, r.apns_token_hash, r.topic,
 				r.app_bundle_id, r.apns_environment, r.categories_json, r.apns_token_ciphertext, r.apns_token_nonce).first();
 		return active !== null;
 	}

@@ -1964,7 +1964,36 @@ def mac_widget_delta():
     return delta
 
 
+APPLE_MOMENT_PLATFORM_PATH = 'docs/rendezvous/apple-moment-platform-source-delta-v1.json'
+APPLE_MOMENT_PLATFORM_PIN = '31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa'
+APPLE_MOMENT_PLATFORM_REFERENCE = 'qualification/watch-moment/source-manifest.json'
+SOURCE_PROVENANCE.update(apple_moment_platform_delta_sha256=APPLE_MOMENT_PLATFORM_PIN)
+
+
+def apple_moment_platform_delta():
+    delta = pinned_working_proof(APPLE_MOMENT_PLATFORM_PATH, APPLE_MOMENT_PLATFORM_PIN)
+    require(type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'APPLE_MOMENT_PLATFORM_SOURCE_ONLY'
+            and delta['base_source'] == '68dfa865f57e02f55f0078e1ab327131c87dd849'
+            and delta['production_effect_authorized'] is False
+            and set(delta['reference_changes']) == {APPLE_MOMENT_PLATFORM_REFERENCE})
+    return delta
+
+
+def apple_moment_platform_previous_bytes(name, raw):
+    if name != APPLE_MOMENT_PLATFORM_REFERENCE:
+        return raw
+    import base64
+    change = apple_moment_platform_delta()['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 def mac_widget_previous_bytes(name, raw):
+    raw = apple_moment_platform_previous_bytes(name, raw)
     if name not in MAC_WIDGET_SOURCES | MAC_WIDGET_REFERENCES:
         return raw
     import base64
@@ -2112,6 +2141,12 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == MAC_WIDGET_MAP)
     refs[MAC_WIDGET_PATH] = MAC_WIDGET_PIN
+    name = APPLE_MOMENT_PLATFORM_REFERENCE
+    change = apple_moment_platform_delta()['reference_changes'][name]
+    require(refs[name] == change['before']
+            == digest(apple_moment_platform_previous_bytes(name, safe_path(name).read_bytes())))
+    refs[name] = change['after']
+    refs[APPLE_MOMENT_PLATFORM_PATH] = APPLE_MOMENT_PLATFORM_PIN
     return sources, refs
 
 

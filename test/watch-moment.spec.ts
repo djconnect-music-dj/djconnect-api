@@ -6,7 +6,7 @@ import { buildMomentNotification } from "../src/watch-moment/payload";
 import { existingRelaySender, type Sender } from "../src/watch-moment/relay";
 import { createMomentTransport, type Admission, type MomentPorts } from "../src/watch-moment/service";
 import { canonical, CATEGORY, decodeEvent, readEvent, VERSION, type MomentEvent } from "../src/watch-moment/wire";
-import type { AppEnv, Registration } from "../src/types";
+import type { AppEnv, ClientType, Registration } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
 import { MomentError } from "../src/watch-moment/wire";
 import proposal from "../docs/push/watch-moment-alert-proposal-v1.json";
@@ -24,7 +24,7 @@ const publish = (overrides: Partial<MomentEvent> = {}) => {
 	publications.set(value.event_id, canonical(value)); return value;
 };
 
-function setup(overrides: Partial<MomentPorts> = {}) {
+function setup(overrides: Partial<MomentPorts> = {}, clientType?: ClientType) {
 	const send = vi.fn<Sender>(async (_r, _body, context) => { await context.beforeFetch(); return { status: 200 }; });
 	const ports: MomentPorts = { db: env.DB, now: () => now,
 		async admit(e) {
@@ -35,7 +35,7 @@ function setup(overrides: Partial<MomentPorts> = {}) {
 		},
 		assertCurrent(_admission: Admission, action) { if (!allowed && action !== "cancel") throw Error("synthetic currentness revoked"); },
 		send, limits: { capacity: 64, installationCapacity: 32, recipientBurst: 10 }, ...overrides };
-	return { service: createMomentTransport(ports), send, ports };
+	return { service: createMomentTransport(ports, clientType), send, ports };
 }
 
 describe("Watch Moment transport — actual local SQLite, synthetic original authority/provider", () => {
@@ -290,18 +290,36 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const rows = JSON.stringify((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results);
 		for (const value of ["example-install", "example-watch", "example-session", "example-moment", "Je DJ", registration.apns_token_ciphertext!]) expect(rows).not.toContain(value);
 	});
-	it("reuses actual token decryption/provider signing and bounded alert headers with mocked provider egress", async () => {
+	it.each([
+		["ios", "dev.djconnect.ios", "sandbox"],
+		["ios", "dev.djconnect.ios", "production"],
+		["macos", "dev.djconnect.mac", "sandbox"],
+		["macos", "dev.djconnect.mac", "production"],
+		["watchos", "dev.djconnect.ios.watch", "sandbox"],
+		["watchos", "dev.djconnect.ios.watch", "production"],
+	] as const)("signs a bounded exact-target alert for %s %s %s with mock provider egress", async (clientType, topic, environment) => {
+		Object.assign(registration, { client_type: clientType, topic, app_bundle_id: topic, apns_environment: environment });
+		await env.DB.prepare("UPDATE registrations SET client_type=?, topic=?, app_bundle_id=?, apns_environment=? WHERE id=?")
+			.bind(clientType, topic, topic, environment, registration.id).run();
+		const hasWrongPlatform = setup({}, clientType === "watchos" ? "ios" : "watchos");
+		const e = publish();
+		await expect(hasWrongPlatform.service.dispatch(e, signal())).rejects.toThrow("moment_recipient");
+		expect(hasWrongPlatform.send).not.toHaveBeenCalled();
 		const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
 		const bytes = await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer;
 		const privateKey = ["-----BEGIN", " PRIVATE KEY-----\n", btoa(String.fromCharCode(...new Uint8Array(bytes))), "\n-----END", " PRIVATE KEY-----"].join("");
 		const fetcher = vi.fn(async (_u: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
 		const appEnv = { APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: privateKey,
 			APNS_TOKEN_ENCRYPTION_KEY: key, DJCONNECT_SMOKE_TEST_MODE: "enabled" } as AppEnv;
-		const { service } = setup({ send: existingRelaySender(appEnv, () => now, fetcher) });
-		expect((await service.dispatch(publish(), signal())).state).toBe("provider_accepted");
-		expect(fetcher).toHaveBeenCalledOnce(); expect(String(fetcher.mock.calls[0]![0])).toBe("https://api.sandbox.push.apple.com/3/device/" + "e".repeat(64));
+		const { service } = setup({ send: existingRelaySender(appEnv, () => now, fetcher) }, clientType);
+		expect((await service.dispatch(e, signal())).state).toBe("provider_accepted");
+		expect(fetcher).toHaveBeenCalledOnce();
+		const host = environment === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+		expect(String(fetcher.mock.calls[0]![0])).toBe(host + "/3/device/" + "e".repeat(64));
 		const init = fetcher.mock.calls[0]![1] as RequestInit, h = new Headers(init.headers);
-		expect(h.get("apns-topic")).toBe("dev.djconnect.ios.watch"); expect(h.get("apns-push-type")).toBe("alert");
+		expect(h.get("apns-topic")).toBe(topic);
+		expect(h.get("apns-push-type")).toBe("alert");
+		expect(JSON.parse(String(init.body))).toEqual(proposal.shared_synthetic_fixture.expected_apns.body);
 		expect(h.get("apns-priority")).toBe("10"); expect(h.get("apns-expiration")).toBe(String((NOW + 60_000) / 1000));
 		expect(init.signal).toBeInstanceOf(AbortSignal); expect(init.redirect).toBe("error");
 		const token = h.get("authorization")!.slice("bearer ".length).split(".");

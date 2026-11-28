@@ -252,7 +252,28 @@ async function macWidgetLayer() {
  return layer;
 }
 
+const appleMomentPlatformPath = "docs/rendezvous/apple-moment-platform-source-delta-v1.json";
+const appleMomentPlatformPin = "31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa";
+const appleMomentPlatformReference = "qualification/watch-moment/source-manifest.json";
+async function appleMomentPlatformLayer() {
+ const raw=await readFile(join(repo,appleMomentPlatformPath));
+ need(sha(raw)===appleMomentPlatformPin);
+ const layer=JSON.parse(raw);
+ need(layer.schema_version===1 && layer.scope==="APPLE_MOMENT_PLATFORM_SOURCE_ONLY" &&
+      layer.base_source==="68dfa865f57e02f55f0078e1ab327131c87dd849" && layer.production_effect_authorized===false &&
+      Object.keys(layer.reference_changes).join(",")===appleMomentPlatformReference);
+ return layer;
+}
+async function appleMomentPlatformPrevious(name,raw) {
+ if (name!==appleMomentPlatformReference) return raw;
+ const change=(await appleMomentPlatformLayer()).reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,"base64");
+ need(sha(raw)===change.after && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
 async function macWidgetPrevious(name,raw) {
+ raw=await appleMomentPlatformPrevious(name,raw);
  const layer=await macWidgetLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if (!change) return raw;
@@ -296,6 +317,13 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const moment=await appleMomentPlatformLayer(),momentChange=moment.reference_changes[appleMomentPlatformReference];
+ need(plan.reference_hashes[appleMomentPlatformPath]===appleMomentPlatformPin &&
+      plan.source_provenance.apple_moment_platform_delta_sha256===appleMomentPlatformPin &&
+      plan.reference_hashes[appleMomentPlatformReference]===momentChange.after);
+ await appleMomentPlatformPrevious(appleMomentPlatformReference,await readFile(join(repo,appleMomentPlatformReference)));
+ plan.reference_hashes[appleMomentPlatformReference]=momentChange.before;
+ delete plan.reference_hashes[appleMomentPlatformPath];
  const mac=await macWidgetLayer();
  need(plan.reference_hashes[macWidgetPath]===macWidgetPin &&
       plan.source_provenance.native_macos_widget_delta_sha256===macWidgetPin &&
