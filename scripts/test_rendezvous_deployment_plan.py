@@ -216,6 +216,8 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in {**rotation['changes'], **rotation['reference_changes']}.items()})
             mac_widget = v.mac_widget_delta()
             pinned.update({name: change['after'] for name, change in {**mac_widget['changes'], **mac_widget['reference_changes']}.items()})
+            moment_platform = v.apple_moment_platform_delta()
+            pinned.update({name: change['after'] for name, change in moment_platform['reference_changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
