@@ -15,3 +15,21 @@ export const installationNativePolicy = Object.freeze({
   launch_validation_category_b64: "AwAAAA==",
  }),
 });
+
+export const macWidgetApplePolicy = Object.freeze({
+ ...installationNativePolicy.apple,
+ app_identifier: "ZEML4LPXH4.dev.djconnect.mac",
+ minimum_bundle_version: "40550",
+});
+
+export function widgetInstallationTarget(platform: string) {
+ if (platform === "macos") return {
+  apple: macWidgetApplePolicy,
+  bundle: "dev.djconnect.mac",
+ };
+ if (platform === "ios") return {
+  apple: installationNativePolicy.apple,
+  bundle: "dev.djconnect.ios",
+ };
+ return undefined;
+}
