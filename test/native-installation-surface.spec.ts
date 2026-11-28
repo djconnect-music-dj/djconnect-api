@@ -29,7 +29,7 @@ import { ISSUER_PREFIX, signingBytes, type Enrolment, type Statement } from "../
 import { createInstallationPublisher } from "../src/native-push/installation-publisher";
 import { createInstallationSurfaceEnrol, installationEnrolPath, installationEnrolSigningBytes } from "../src/native-push/installation-surface-enrol";
 import { createInstallationSurfaceService } from "../src/native-push/installation-surface-dispatch";
-import { installationNativePolicy } from "../src/native-push/installation-policy";
+import { installationNativePolicy, macWidgetApplePolicy } from "../src/native-push/installation-policy";
 import type { AppEnv } from "../src/types";
 
 const db = env.DB, origin = "https://api.djconnect.dev";
@@ -151,6 +151,24 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
+it("requires the saved Apple app identity to match the macOS WidgetKit role", async () => {
+ const mac = structuredClone(declaration);
+ mac.policy.platform = "macos";
+ mac.policy.target = { ...mac.policy.target, app_bundle_id: "dev.djconnect.mac",
+  extension_bundle_id: "dev.djconnect.mac.track-insight-widget" };
+ const enrol = createInstallationSurfaceEnrol(config, () => true);
+ const send = async (target: Enrolment) => enrol(post(installationEnrolPath, await enrolBody(target), credential.token));
+ expect((await send(mac)).status).toBe(403);
+ await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=? WHERE operation_id=?")
+  .bind(canonical({ profile: "host_wake_apple_assertion_properties_v2", app_identifier: macWidgetApplePolicy.app_identifier,
+   bundle_version: macWidgetApplePolicy.minimum_bundle_version, launch_validation_category_b64: "AwAAAA==" }),
+   receipt.operation_id).run();
+ expect((await send(declaration)).status).toBe(403);
+ const reply = await send(mac);
+ expect(reply.status).toBe(200);
+ expect(await reply.json()).toMatchObject({ success: true, state: "enrolled" });
+});
+
 it("binds a real P256 signed role acknowledgement to exact original native/policy fields and forbids replay transfer", async () => {
  const ack = await enrolled();
  expect(ack).toMatchObject({ contract_version: 1, success: true, state: "enrolled", replayed: false,

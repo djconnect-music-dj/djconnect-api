@@ -37,8 +37,17 @@ const APPLE_ATTEST_ROOT_B64='MIICITCCAaegAwIBAgIQC/O+DvHN0uD7jG5yH2IXmDAKBggqhkj
 const APPLE_RECEIPT_ROOT_B64='MIICQzCCAcmgAwIBAgIILcX8iNLFS5UwCgYIKoZIzj0EAwMwZzEbMBkGA1UEAwwSQXBwbGUgUm9vdCBDQSAtIEczMSYwJAYDVQQLDB1BcHBsZSBDZXJ0aWZpY2F0aW9uIEF1dGhvcml0eTETMBEGA1UECgwKQXBwbGUgSW5jLjELMAkGA1UEBhMCVVMwHhcNMTQwNDMwMTgxOTA2WhcNMzkwNDMwMTgxOTA2WjBnMRswGQYDVQQDDBJBcHBsZSBSb290IENBIC0gRzMxJjAkBgNVBAsMHUFwcGxlIENlcnRpZmljYXRpb24gQXV0aG9yaXR5MRMwEQYDVQQKDApBcHBsZSBJbmMuMQswCQYDVQQGEwJVUzB2MBAGByqGSM49AgEGBSuBBAAiA2IABJjpLz1AcqTtkyJygRMc3RCV8cWjTnHcFBbZDuWmBSp3ZHtfTjjTuxxEtX/1H7YyYl3J6YRbTzBPEVoA/VhYDKX1DyxNB0cTddqXl5dvMVztK517IDvYuVTZXpmkOlEKMaNCMEAwHQYDVR0OBBYEFLuw3qFYM4iapIqZ3r6966/ayySrMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMDA2gAMGUCMQCD6cHEFl4aXTQY2e3v9GwOAEZLuN+yRhHFD/3meoyhpmvOwgPUnPWTxnS4at+qIxUCMG1mihDK1A3UT82NQz60imOlM27jbdoXt2QfyFMm+YhidDkLF1vLUagM6BgD56KyKA==';
 const PATH_OID = {
   bc: '2.5.29.19', ku: '2.5.29.15', eku: '2.5.29.37', ski: '2.5.29.14', aki: '2.5.29.35',
-  nonce: '1.2.840.113635.100.8.2', appEku: '1.2.840.113635.100.4.24',
+  nonce: '1.2.840.113635.100.8.2', keyAcl: '1.2.840.113635.100.8.6', appEku: '1.2.840.113635.100.4.24',
 };
+// Apple pins this access policy to SIP and Full Security on macOS.
+// https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server
+const MAC_FULL_SECURITY_ACL = fromB64('MEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB');
+
+export function matchesMacFullSecurityAcl(encoded) {
+  if (!(encoded instanceof Uint8Array) || encoded.length > 128) return false;
+  const expected = new asn.Sequence({value:[new asn.OctetString({valueHex: MAC_FULL_SECURITY_ACL})]});
+  return same(encoded, new Uint8Array(expected.toBER(false)));
+}
 const requireValue=need;
 function appCertificate(encoded) {
   requireValue(encoded instanceof Uint8Array && encoded.length > 0 && encoded.length <= 8192);
@@ -51,7 +60,7 @@ function appCertificate(encoded) {
 function appExtensions(cert, leaf) {
   const result = new Map();
   const allowed = new Set([PATH_OID.bc, PATH_OID.ku, PATH_OID.ski, PATH_OID.aki,
-    ...(leaf ? [PATH_OID.eku, PATH_OID.nonce, '1.2.840.113635.100.8.5', '1.2.840.113635.100.8.6', '1.2.840.113635.100.8.7'] : [])]);
+    ...(leaf ? [PATH_OID.eku, PATH_OID.nonce, '1.2.840.113635.100.8.5', PATH_OID.keyAcl, '1.2.840.113635.100.8.7'] : [])]);
   for (const extension of cert.extensions ?? []) {
     requireValue(!result.has(extension.extnID) && allowed.has(extension.extnID));
     // Closed measured certificate profile: only BC and KU may be critical.
@@ -314,6 +323,10 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
    : isAppleBuildAtLeast(observedBuild, policy.minimum_bundle_version);
   need(typeof observedBuild === 'string' && buildMatches && categoryValues.includes(observedCategory));
   const leaf=path.leaf;need(same(point,leaf.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)&&same(await hash(point),credential));
+  if (policy.app_identifier.endsWith('.dev.djconnect.mac')) {
+    const acl = leaf.extensions.find(extension => extension.extnID === PATH_OID.keyAcl);
+    need(acl && !acl.critical && matchesMacFullSecurityAcl(acl.extnValue.valueBlock.valueHexView));
+  }
   const found=leaf.extensions.filter(e=>e.extnID===PATH_OID.nonce);need(found.length===1&&!found[0].critical);
   const expected=await hash(concat(auth,await hash(clientData))),nonce=new asn.Sequence({value:[new asn.Constructed({idBlock:{tagClass:3,tagNumber:1},value:[new asn.OctetString({valueHex:expected})]})]});
   need(same(new Uint8Array(nonce.toBER(false)),found[0].extnValue.valueBlock.valueHexView));

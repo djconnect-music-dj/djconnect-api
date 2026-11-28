@@ -241,7 +241,28 @@ async function alertRotationLayer() {
  return layer;
 }
 
+const macWidgetPath = "docs/rendezvous/native-macos-widget-source-delta-v1.json";
+const macWidgetPin = "d70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4";
+async function macWidgetLayer() {
+ const raw=await readFile(join(repo,macWidgetPath));
+ need(sha(raw)===macWidgetPin);
+ const layer=JSON.parse(raw);
+ need(layer.schema_version===1 && layer.scope==="NATIVE_MACOS_WIDGET_SOURCE_ONLY" &&
+      layer.base_source==="46ff0abc24c75bdf2a617fe1310d9f4efa08904d" && layer.production_effect_authorized===false);
+ return layer;
+}
+
+async function macWidgetPrevious(name,raw) {
+ const layer=await macWidgetLayer();
+ const change=layer.changes[name] ?? layer.reference_changes[name];
+ if (!change) return raw;
+ const previous=Buffer.from(change.previous_bytes_b64,"base64");
+ need(sha(raw)===change.after && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
 async function alertRotationPrevious(name,raw) {
+ raw=await macWidgetPrevious(name,raw);
  if (name!=="src/repositories/registrations.ts" && name!=="coordinator/host-app-wake-receiving/runtime/source-inputs.json") return raw;
  const layer=await alertRotationLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
@@ -275,6 +296,20 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const mac=await macWidgetLayer();
+ need(plan.reference_hashes[macWidgetPath]===macWidgetPin &&
+      plan.source_provenance.native_macos_widget_delta_sha256===macWidgetPin &&
+      plan.source_provenance.native_macos_widget_source_map_sha256===mac.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===mac.effective_source_map_sha256);
+ for (const [hashes,changes] of [[plan.source_hashes,mac.changes],[plan.reference_hashes,mac.reference_changes]]) {
+  for (const [name,change] of Object.entries(changes)) {
+   need(hashes[name]===change.after);
+   await macWidgetPrevious(name,await readFile(join(repo,name)));
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macWidgetPath];
+ need(mapHash(plan.source_hashes)===mac.baseline_source_map_sha256);
  const rotation=await alertRotationLayer();
  need(plan.reference_hashes[alertRotationPath]===alertRotationPin &&
       plan.source_provenance.alert_token_rotation_delta_sha256===alertRotationPin &&

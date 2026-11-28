@@ -1936,7 +1936,49 @@ def alert_rotation_delta():
     return delta
 
 
+MAC_WIDGET_PATH = 'docs/rendezvous/native-macos-widget-source-delta-v1.json'
+MAC_WIDGET_PIN = 'd70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4'
+MAC_WIDGET_MAP = '55f5b4832e031ee011cf46ab1f49f77519621c25d48adb91167f747822a6f757'
+MAC_WIDGET_SOURCES = frozenset((
+    'coordinator/host-app-wake-receiving/native-apple-evidence.mjs',
+    'src/native-push/installation-first-key.ts',
+    'src/native-push/installation-policy.ts',
+    'src/native-push/installation-reauthorization.ts',
+    'src/native-push/installation-surface-enrol.ts',
+))
+MAC_WIDGET_REFERENCES = frozenset(('coordinator/host-app-wake-receiving/runtime/source-inputs.json',))
+SOURCE_PROVENANCE.update(native_macos_widget_delta_sha256=MAC_WIDGET_PIN,
+                         native_macos_widget_source_map_sha256=MAC_WIDGET_MAP)
+
+
+def mac_widget_delta():
+    delta = pinned_working_proof(MAC_WIDGET_PATH, MAC_WIDGET_PIN)
+    require(type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'NATIVE_MACOS_WIDGET_SOURCE_ONLY'
+            and delta['base_source'] == '46ff0abc24c75bdf2a617fe1310d9f4efa08904d'
+            and delta['production_effect_authorized'] is False
+            and delta['baseline_source_map_sha256'] == ALERT_ROTATION_MAP
+            and delta['effective_source_map_sha256'] == MAC_WIDGET_MAP
+            and set(delta['changes']) == MAC_WIDGET_SOURCES
+            and set(delta['reference_changes']) == MAC_WIDGET_REFERENCES)
+    return delta
+
+
+def mac_widget_previous_bytes(name, raw):
+    if name not in MAC_WIDGET_SOURCES | MAC_WIDGET_REFERENCES:
+        return raw
+    import base64
+    delta = mac_widget_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 def alert_rotation_previous_bytes(name, raw):
+    raw = mac_widget_previous_bytes(name, raw)
     if name not in (ALERT_ROTATION_SOURCE, ALERT_ROTATION_REFERENCE):
         return raw
     import base64
@@ -2062,6 +2104,14 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == ALERT_ROTATION_MAP)
     refs[ALERT_ROTATION_PATH] = ALERT_ROTATION_PIN
+    mac = mac_widget_delta()
+    for hashes, changes in ((sources, mac['changes']), (refs, mac['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before']
+                    == digest(mac_widget_previous_bytes(name, safe_path(name).read_bytes())))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == MAC_WIDGET_MAP)
+    refs[MAC_WIDGET_PATH] = MAC_WIDGET_PIN
     return sources, refs
 
 

@@ -1,7 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import * as asn from 'asn1js';import * as pki from 'pkijs';import cbor from 'cbor';
 import rootPEM from '../../../qualification/rendezvous/apple-attestation-root.pem?raw';
-import {verifyAppleAttestationEvidence} from '../native-apple-evidence.mjs';
+import {matchesMacFullSecurityAcl, verifyAppleAttestationEvidence} from '../native-apple-evidence.mjs';
 import {RequestWindow} from '../request-window';
 // Actual pinned Apple root is public. Children and their private signing keys
 // below are entirely SOFTWARE FORGERIES and MUST NOT become native authority.
@@ -24,6 +24,15 @@ async function forgedChain(){
  return {encoded:new Uint8Array(cbor.encode(new Map<string,unknown>([['fmt','apple-appattest'],['attStmt',new Map<string,unknown>([['x5c',[Buffer.from(der(leaf)),Buffer.from(der(intermediate))]],['receipt',Buffer.from('NOT A RECEIPT')]])],['authData',Buffer.alloc(200)]]))),keyId:btoa('A'.repeat(32))};
 }
 const policy={profile:'host_wake_apple_properties_attestation_v2',app_identifier:'ABCDEFGHIJ.example.fixture.host',app_attest_environment:'development',bundle_version:'1.0',launch_validation_category_b64:btoa(String.fromCharCode(3,0,0,0))};
+it('accepts only the Apple macOS SIP and Full Security ACL in its exact DER envelope', () => {
+ const acl = Uint8Array.from(atob('MEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB'), c => c.charCodeAt(0));
+ const encoded = new Uint8Array([0x30, acl.length + 2, 0x04, acl.length, ...acl]);
+ expect(matchesMacFullSecurityAcl(encoded)).toBe(true);
+ encoded[encoded.length - 1] ^= 1;
+ expect(matchesMacFullSecurityAcl(encoded)).toBe(false);
+ expect(matchesMacFullSecurityAcl(acl)).toBe(false);
+ expect(matchesMacFullSecurityAcl(undefined)).toBe(false);
+});
 describe('real pinned Apple root crypto with software-forged children, NO genuine native positive proof',()=>{
  it('rejects a forged chain even with copied Apple issuer DN/AKI and valid software child signatures, before any status fetch',async()=>{
   const forged=await forgedChain(),window=new RequestWindow(()=>Date.now(),new AbortController().signal);let calls=0;try{expect(await verifyAppleAttestationEvidence(forged.encoded,new TextEncoder().encode('SYNTHETIC R31 DATA'),forged.keyId,policy,window,async()=>{calls++;throw Error('NO FETCH');})).toBeNull();expect(calls).toBe(0);}finally{window.close();}

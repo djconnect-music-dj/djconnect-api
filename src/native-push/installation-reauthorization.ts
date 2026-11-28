@@ -5,7 +5,7 @@ import { canonical, need, SurfaceError } from "../surface-push/wire";
 import { bytes, closed, enrolment, ISSUER_VERSION, thumbprint, type Enrolment } from "../surface-push/issuer-wire";
 import { readFirstKeyBody } from "./first-key-service";
 import { authenticateInstallation } from "./installation-publisher";
-import { installationNativePolicy } from "./installation-policy";
+import { installationNativePolicy, widgetInstallationTarget } from "./installation-policy";
 import { verifyNativeAssertionCrypto } from "../../coordinator/host-app-wake-receiving/native-assertion-crypto";
 import { isAppleBuildAtLeast } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
@@ -29,9 +29,11 @@ function signatureKey(spki:string) {
 }
 function widget(delegation:Enrolment, env:AppEnv) {
  const p=delegation.policy;
- need(p.token_role==="widget"&&p.platform==="ios"&&p.activity_profile===null&&!p.external_content_allowed&&
-  p.apns_environment===env.APNS_ENVIRONMENT&&p.target.app_bundle_id==="dev.djconnect.ios"&&
-  p.target.extension_bundle_id==="dev.djconnect.ios.track-insight-widget"&&p.target.widget_kind==="DJConnectSessionWidget","native_role_scope_mismatch",403);
+ const target=widgetInstallationTarget(p.platform);
+ need(target&&p.token_role==="widget"&&p.activity_profile===null&&!p.external_content_allowed&&
+  p.apns_environment===env.APNS_ENVIRONMENT&&p.target.app_bundle_id===target.bundle&&
+  p.target.extension_bundle_id===target.bundle+".track-insight-widget"&&p.target.widget_kind==="DJConnectSessionWidget","native_role_scope_mismatch",403);
+ return target.apple;
 }
 /** Only this principal's genuine saved Apple key and a newer exact publication qualify. */
 export function createInstallationReauthorization(env:AppEnv,current:()=>boolean) {
@@ -51,7 +53,8 @@ export function createInstallationReauthorization(env:AppEnv,current:()=>boolean
    need(input.contract_version===1&&input.first_key_receipt!==null&&typeof input.first_key_receipt==="object"&&!Array.isArray(input.first_key_receipt));
    const native=input.first_key_receipt as Record<string,unknown>, nativeJSON=canonical(native);
    need(native.install_credential_id===credential.id&&native.state==="registered"&&native.key_revision===1,"native_role_first_key_required",403);
-   const delegation=enrolment(input.delegation,Date.now(),[]);widget(delegation,env);
+   const delegation=enrolment(input.delegation,Date.now(),[]);
+   const expectedApple=widget(delegation,env);
    need(delegation.install_id===native.api_installation_id&&delegation.approval_reference===native.registry_generation,"native_role_scope_mismatch",403);
    let challenge:Record<string,unknown>|undefined;
    if(action==="register") {
@@ -105,10 +108,10 @@ export function createInstallationReauthorization(env:AppEnv,current:()=>boolean
     key.apple_assertion_policy_json,key.apple_evidence_expires_at_ms,key.apple_status_expires_at_ms);
    const policy=JSON.parse(key.apple_assertion_policy_json) as Record<string,unknown>;
    closed(policy,["profile","app_identifier","bundle_version","launch_validation_category_b64"]);
-   need(policy.profile==="host_wake_apple_assertion_properties_v2"&&policy.app_identifier===selected.apple.app_identifier&&
+   need(policy.profile==="host_wake_apple_assertion_properties_v2"&&policy.app_identifier===expectedApple.app_identifier&&
     typeof policy.bundle_version === "string" &&
-    isAppleBuildAtLeast(policy.bundle_version, selected.apple.minimum_bundle_version) &&
-    policy.launch_validation_category_b64===selected.apple.launch_validation_category_b64,
+    isAppleBuildAtLeast(policy.bundle_version, expectedApple.minimum_bundle_version) &&
+    policy.launch_validation_category_b64===expectedApple.launch_validation_category_b64,
     "native_role_saved_apple_policy_required",403);
    const publicKey=await signatureKey(key.key_spki);
    const exported=await crypto.subtle.exportKey("jwk",await crypto.subtle.importKey("spki",
@@ -154,9 +157,9 @@ export function createInstallationReauthorization(env:AppEnv,current:()=>boolean
    const counter=await verifyNativeAssertionCrypto(Uint8Array.from(atob(proof.proof_b64),c=>c.charCodeAt(0)),
     reauthorizationSigningBytes("register",native,challenge,delegation),
     {public_key_spki_b64:key.apple_public_key_spki_b64,native_key_id_b64:key.apple_key_id_b64,counter:key.apple_counter},
-    {profile:"host_wake_apple_assertion_properties_v2",app_identifier:selected.apple.app_identifier,
+    {profile:"host_wake_apple_assertion_properties_v2",app_identifier:expectedApple.app_identifier,
      minimum_bundle_version:policy.bundle_version,
-     launch_validation_category_b64:selected.apple.launch_validation_category_b64},window);
+     launch_validation_category_b64:expectedApple.launch_validation_category_b64},window);
    need(counter!==null&&live(),"native_role_assertion_rejected",403);window.check();
    const keyHash=await thumbprint(delegation.public_key),requestHash=await sha256Hex(new TextDecoder().decode(
     reauthorizationSigningBytes("challenge",native,publication,delegation)));

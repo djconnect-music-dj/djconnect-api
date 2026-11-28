@@ -33,4 +33,5 @@ export interface NativeAppleEvidence {
  * Malformed proof returns null; unavailable status and unexpected crypto reject.
  * No native SDK call, synthetic result port or automatic enrollment is exposed. */
 export function isAppleBuildAtLeast(observed:unknown,minimum:unknown):boolean;
+export function matchesMacFullSecurityAcl(encoded:unknown):boolean;
 export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch):Promise<Readonly<NativeAppleEvidence>|null>;

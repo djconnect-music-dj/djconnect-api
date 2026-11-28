@@ -103,6 +103,15 @@ class PreparationTests(unittest.TestCase):
                 with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: modified if path == name else safe_path(path)):
                     self.rejects(self.plan)
 
+    def test_mac_widget_successor_retains_exact_historical_inputs(self):
+        delta = v.mac_widget_delta()
+        for name, change in {**delta['changes'], **delta['reference_changes']}.items():
+            raw = (v.ROOT / name).read_bytes()
+            with self.subTest(source=name):
+                self.assertEqual(v.digest(v.mac_widget_previous_bytes(name, raw)), change['before'])
+                with self.assertRaises(ValueError):
+                    v.mac_widget_previous_bytes(name, raw + b'\n')
+
     def test_protected_supplier_survives_squash_and_branch_cleanup(self):
         # Model main checkout with no PR/intermediate history or object fallback.
         with tempfile.TemporaryDirectory() as name:
@@ -159,6 +168,7 @@ class PreparationTests(unittest.TestCase):
                          v.APPLE_PUSH_ROUTING_PATH, *v.APPLE_PUSH_ROUTING_FILES, v.APPLE_PUSH_ROUTING_REFERENCE,
                          v.WIDGET_ADMISSION_PATH, *v.WIDGET_ADMISSION_SOURCES, *v.WIDGET_ADMISSION_REFERENCES,
                          v.ALERT_ROTATION_PATH, v.ALERT_ROTATION_SOURCE, v.ALERT_ROTATION_REFERENCE,
+                         v.MAC_WIDGET_PATH, *v.MAC_WIDGET_SOURCES, *v.MAC_WIDGET_REFERENCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -203,6 +213,8 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in {**widget['changes'], **widget['reference_changes']}.items()})
             rotation = v.alert_rotation_delta()
             pinned.update({name: change['after'] for name, change in {**rotation['changes'], **rotation['reference_changes']}.items()})
+            mac_widget = v.mac_widget_delta()
+            pinned.update({name: change['after'] for name, change in {**mac_widget['changes'], **mac_widget['reference_changes']}.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
