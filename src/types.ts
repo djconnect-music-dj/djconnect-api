@@ -87,7 +87,8 @@ export interface PushEventRequest {
 	event_type: EventType;
 	history_revision?: string | number;
 	client_message_id?: string;
-	open_target?: "ask_dj" | "history" | "playback";
+	open_target?: "ask_dj" | "history" | "playback" | "ask_dj_private";
+	private_reply_expires_at?: number;
 	client_types?: ClientType[];
 	announcement?: AnnouncementHint;
 }

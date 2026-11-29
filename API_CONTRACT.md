@@ -433,6 +433,23 @@ tokens, HA tokens, chat history, TTS audio or temporary audio URLs.
 
 Clients should open and sync directly with their own Home Assistant instance, especially `/api/djconnect/ask_dj/history`.
 
+### Private Ask DJ playback replies
+
+`ask_dj_private_device_response` uses the existing install authentication and
+targets a single current device and owner. Its only fields are the event type,
+installation ID, owner hash, one client type, target device ID, canonical
+opaque UUID `client_message_id` and integer Unix-seconds
+`private_reply_expires_at`. Core supplies the original reply deadline.
+The relay accepts only a future deadline within five minutes. It checks
+the current registration and deadline again before APNs and sets
+`apns-expiration` to that deadline.
+
+The registration must include both `ask_dj` and
+`ask_dj_private_reply_v1`. APNs receives the ordinary localized generic alert,
+`event_type: ask_dj_response`, `open_target: ask_dj_private` and the opaque
+UUID and the same deadline for ephemeral display. The reply body and history revision stay absent. The original paired
+app retrieves the reply from Core, where origin, source and expiry are checked.
+
 ## GET /v1/admin/registrations
 
 Returns a privacy-safe operator overview of registered Apple client devices for

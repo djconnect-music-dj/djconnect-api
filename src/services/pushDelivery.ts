@@ -9,10 +9,11 @@ export interface PushDeliveryResult {
 	audit: Promise<void>;
 }
 
-function allowsAskDJ(registration: { categories_json: string }): boolean {
+function allowsAskDJ(registration: { categories_json: string }, privateReply: boolean): boolean {
 	try {
 		const categories: unknown = JSON.parse(registration.categories_json);
-		return Array.isArray(categories) && categories.includes("ask_dj");
+		return Array.isArray(categories) && categories.includes("ask_dj") &&
+			(!privateReply || categories.includes("ask_dj_private_reply_v1"));
 	} catch {
 		return false;
 	}
@@ -36,11 +37,16 @@ export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, dev
 	const registrationChanged = new Error("registration_changed");
 
 	for (const registration of registrations) {
-		if (!allowsAskDJ(registration)) continue;
+		if (!allowsAskDJ(registration, input.private_reply_expires_at !== undefined)) continue;
 		const payload = buildApnsPayload({ ...input, locale: registration.locale });
 		const result = await sendApns(env, registration, payload, async (endpoint, options) => {
 			if (!await isAlertRecipientCurrent(env.DB, registration)) throw registrationChanged;
-			return fetch(endpoint, options);
+			const expiry = input.private_reply_expires_at;
+			if (expiry === undefined) return fetch(endpoint, options);
+			if (expiry <= Math.floor(Date.now() / 1000)) throw registrationChanged;
+			const headers = new Headers(options?.headers);
+			headers.set("apns-expiration", String(expiry));
+			return fetch(endpoint, { ...options, headers });
 		}).catch((error: unknown) => {
 			if (error === registrationChanged) return null;
 			throw error;
