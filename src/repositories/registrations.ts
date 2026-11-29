@@ -19,28 +19,15 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 	const apnsEnvironment = input.apns_environment ?? env.APNS_ENVIRONMENT;
 	const topic = topicForClientType(env, input.client_type);
 	const categories = JSON.stringify(input.categories ?? []);
-	const appMomentOptIn = (input.client_type === "ios" || input.client_type === "macos") &&
-		/^[a-f0-9]{64}$/.test(input.ha_user_hash ?? "") &&
-		Array.isArray(input.categories) && input.categories.includes("dj_moments_v1");
-	const momentOptInID = appMomentOptIn ? cryptoRandomId() : null;
-	const preservesMomentOptIn = `excluded.moment_opt_in_id IS NOT NULL
-		AND registrations.moment_opt_in_id IS NOT NULL AND registrations.moment_opt_in_at_ms IS NOT NULL
-		AND registrations.ha_user_hash IS excluded.ha_user_hash
-		AND registrations.apns_environment = excluded.apns_environment
-		AND registrations.topic = excluded.topic
-		AND registrations.app_bundle_id IS excluded.app_bundle_id
-		AND registrations.disabled = 0 AND registrations.invalid = 0`;
 
 	const upsert = db.prepare(`
 		INSERT INTO registrations (
 			id, ha_install_id, ha_user_hash, device_id, client_type, apns_token_hash,
 			apns_token, apns_token_ciphertext, apns_token_nonce, apns_token_key_version,
 			apns_environment, topic, app_bundle_id,
-			app_version, locale, categories_json, disabled, invalid, created_at, updated_at,
-			moment_opt_in_id, moment_opt_in_at_ms
+			app_version, locale, categories_json, disabled, invalid, created_at, updated_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'), ?,
-			CASE WHEN ? IS NOT NULL THEN CAST(unixepoch('subsec') * 1000 AS INTEGER) END)
+		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
 		ON CONFLICT(ha_install_id, device_id, client_type, apns_token_hash) DO UPDATE SET
 			ha_user_hash = excluded.ha_user_hash,
 			apns_token = excluded.apns_token,
@@ -53,14 +40,6 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 			app_version = excluded.app_version,
 			locale = excluded.locale,
 			categories_json = excluded.categories_json,
-			moment_opt_in_id = CASE
-				WHEN ${preservesMomentOptIn}
-				THEN registrations.moment_opt_in_id
-				ELSE excluded.moment_opt_in_id END,
-			moment_opt_in_at_ms = CASE
-				WHEN ${preservesMomentOptIn}
-				THEN registrations.moment_opt_in_at_ms
-				ELSE excluded.moment_opt_in_at_ms END,
 			disabled = 0,
 			invalid = 0,
 			updated_at = datetime('now'),
@@ -82,8 +61,6 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		input.app_version ?? null,
 		input.locale ?? null,
 		categories,
-		momentOptInID,
-		momentOptInID,
 	);
 	// The last authenticated registration to commit owns this recipient's
 	// categories and token. D1 batches commit both writes atomically.

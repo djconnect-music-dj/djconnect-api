@@ -35,9 +35,13 @@ const testEnv = {
 
 describe("DJConnect API worker", () => {
 	beforeAll(async () => {
-		for (const statement of (TEST_SCHEMA + appMomentOptInMigration).split(";").map((part) => part.trim()).filter(Boolean)) {
+		for (const statement of TEST_SCHEMA.split(";").map((part) => part.trim()).filter(Boolean)) {
 			await env.DB.prepare(statement).run();
 		}
+		const statements = appMomentOptInMigration.replace(/^--.*\n/gm, "")
+			.match(/CREATE TRIGGER[\s\S]*?^END;|ALTER TABLE[^;]+;/gm) ?? [];
+		expect(statements).toHaveLength(4);
+		for (const statement of statements) await env.DB.prepare(statement).run();
 	});
 
 	beforeEach(async () => {
