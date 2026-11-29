@@ -421,6 +421,25 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		expect(response.status).toBe(200); expect(checked).toBe(1); expect(response.headers.get("cache-control")).toBe("no-store");
 		expect(await response.json()).toEqual({ version: VERSION, event_id: e.event_id, state: "provider_accepted", provider_status: 200, transport_expires_at_ms: e.expires_at_ms, retry_at_ms: null });
 	});
+	it.each([
+		["ios", "dev.djconnect.ios"],
+		["macos", "dev.djconnect.mac"],
+	] as const)("allows the authenticated HTTP route to select %s", async (clientType, topic) => {
+		await selectAppRegistration(clientType, topic, "production");
+		const { ports, send } = setup();
+		const envelope = publish();
+		const request = () => new Request("https://example.invalid/", { method: "POST",
+			headers: { "content-type": "application/json" }, body: JSON.stringify(envelope) });
+		const watchRoute = createMomentHttpHandler(async () => ports);
+		expect((await watchRoute(request(), "send")).status).toBe(403);
+		expect(send).not.toHaveBeenCalled();
+		const appRoute = createMomentHttpHandler(async () => ports, clientType);
+		const response = await appRoute(request(), "send");
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({ state: "provider_accepted" });
+		expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ client_type: clientType, topic }),
+			expect.anything(), expect.anything());
+	});
 	it("denies an unauthenticated HTTP sender without admitting or sending anything", async () => {
 		const base = setup(), admit = vi.spyOn(base.ports, "admit");
 		const handle = createMomentHttpHandler(async () => { throw new MomentError("moment_auth_required", 401); });

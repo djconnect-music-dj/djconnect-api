@@ -1,3 +1,4 @@
+import type { ClientType } from "../types";
 import { boundedWork, createMomentTransport, type MomentPorts } from "./service";
 import { MomentError, VERSION, need, readEnvelope, type MomentEvent } from "./wire";
 
@@ -13,7 +14,8 @@ const headers = { "content-type": "application/json; charset=utf-8", "cache-cont
 const json = (body: unknown, status: number, extra: Record<string, string> = {}) =>
 	new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } });
 
-export function createMomentHttpHandler(authenticate: AuthenticatedPorts) {
+/** The receiving Worker selects its platform when composing the authenticated route. */
+export function createMomentHttpHandler(authenticate: AuthenticatedPorts, clientType: ClientType = "watchos") {
 	need(typeof authenticate === "function", "moment_configuration", 503);
 	return async (request: Request, action: HttpAction): Promise<Response> => {
 		let service: ReturnType<typeof createMomentTransport> | undefined;
@@ -25,7 +27,7 @@ export function createMomentHttpHandler(authenticate: AuthenticatedPorts) {
 			const authSignal = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
 			const ports = await boundedWork(authenticate(request, event, action, bytes, authSignal), authSignal);
 			need(!signal.aborted, "moment_cancelled", 408);
-			service = createMomentTransport(ports);
+			service = createMomentTransport(ports, clientType);
 			const result = action === "send" ? await service.dispatch(event, signal)
 				: action === "cancel" ? await service.cancel(event, signal) : await service.status(event, signal);
 			if (!result) return json({ version: VERSION, error: "moment_operation_missing" }, 404);

@@ -253,14 +253,14 @@ async function macWidgetLayer() {
 }
 
 const appleMomentPlatformPath = "docs/rendezvous/apple-moment-platform-source-delta-v1.json";
-const appleMomentPlatformPin = "6437e2fe2d4676a1668ef8a76a2bbb39617abb46e207f4f1ef43b50e82eb6035";
+const appleMomentPlatformPin = "5c7321a9158661e0eb4e9e2b9cc140a6d81acb52754eae9ac00104cc502d2f41";
 const appleMomentPlatformReference = "qualification/watch-moment/source-manifest.json";
 async function appleMomentPlatformLayer() {
  const raw=await readFile(join(repo,appleMomentPlatformPath));
  need(sha(raw)===appleMomentPlatformPin);
  const layer=JSON.parse(raw);
  need(layer.schema_version===1 && layer.scope==="APPLE_MOMENT_PLATFORM_SOURCE_ONLY" &&
-      layer.base_source==="5a5a974c202a807c37ad897eac995ba68acda598" && layer.production_effect_authorized===false &&
+      layer.base_source==="286456cef6a3c7398a9d2c41645ae65f350b4015" && layer.production_effect_authorized===false &&
       Object.keys(layer.reference_changes).join(",")===appleMomentPlatformReference);
  return layer;
 }
@@ -285,9 +285,32 @@ async function npmDependencyLayer() {
  return delta;
 }
 
+const privateAskDJReplyPath='docs/rendezvous/ask-dj-private-reply-source-delta-v1.json';
+const privateAskDJReplyPin='c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51';
+
+async function privateAskDJReplyLayer() {
+ const raw=await readFile(join(repo,privateAskDJReplyPath));
+ need(sha(raw)===privateAskDJReplyPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1&&delta.scope==='PRIVATE_ASK_DJ_REPLY_TRANSPORT_SOURCE_ONLY'&&
+      delta.base_source==='5a5a974c202a807c37ad897eac995ba68acda598'&&delta.public_activation_allowed===false&&
+      Object.keys(delta.changes).sort().join(',')==='src/apns.ts,src/handlers/push.ts,src/services/pushDelivery.ts'&&
+      Object.keys(delta.reference_changes).join(',')==='qualification/watch-moment/source-manifest.json');
+ return delta;
+}
+
+async function privateAskDJReplyPrevious(name,raw,layer) {
+ const delta=layer ?? await privateAskDJReplyLayer();
+ const change=delta.changes[name] ?? delta.reference_changes[name];
+ if (!change) return raw;
+ const previous=Buffer.from(change.previous_bytes_b64,"base64");
+ need(Object.keys(change).sort().join(',')==='after,before,previous_bytes_b64'&&
+      sha(raw)===change.after&&sha(previous)===change.before&&change.before!==change.after);
+ return previous;
+}
+
 async function macWidgetPrevious(name,raw) {
- raw=await appleMomentPlatformPrevious(name,raw);
- raw=wrangler4164Previous(name,raw,await npmDependencyLayer());
+ raw=wrangler4164Previous(name,await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,raw)),await npmDependencyLayer());
  const layer=await macWidgetLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if (!change) return raw;
@@ -338,6 +361,20 @@ export async function sourceSnapshot(){
  await appleMomentPlatformPrevious(appleMomentPlatformReference,await readFile(join(repo,appleMomentPlatformReference)));
  plan.reference_hashes[appleMomentPlatformReference]=momentChange.before;
  delete plan.reference_hashes[appleMomentPlatformPath];
+ const privateReply=await privateAskDJReplyLayer();
+ need(plan.reference_hashes[privateAskDJReplyPath]===privateAskDJReplyPin&&
+      plan.source_provenance.private_ask_dj_reply_delta_sha256===privateAskDJReplyPin&&
+      plan.source_provenance.private_ask_dj_reply_source_map_sha256===privateReply.effective_source_map_sha256&&
+      mapHash(plan.source_hashes)===privateReply.effective_source_map_sha256);
+ for (const [hashes,changes] of [[plan.source_hashes,privateReply.changes],[plan.reference_hashes,privateReply.reference_changes]]) {
+  for (const [name,change] of Object.entries(changes)) {
+   need(hashes[name]===change.after);
+   await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readFile(join(repo,name))),privateReply);
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[privateAskDJReplyPath];
+ need(mapHash(plan.source_hashes)===privateReply.baseline_source_map_sha256);
  const npmDependency=await npmDependencyLayer();
  need(plan.reference_hashes[npmDependencyPath]===npmDependencyPin&&
       plan.source_provenance.npm_dependency_delta_sha256===npmDependencyPin&&
@@ -350,8 +387,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,npmDependency.changes],[plan.reference_hashes,npmDependency.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   const effective=await appleMomentPlatformPrevious(name,await readFile(join(repo,name)));
-   wrangler4164Previous(name,effective,npmDependency);
+   wrangler4164Previous(name,await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readFile(join(repo,name))),privateReply),npmDependency);
    hashes[name]=change.before;
   }
  }
@@ -407,7 +443,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes) === push.effective_source_map_sha256);
  for (const [name,change] of Object.entries(push.changes)) {
   need(plan.source_hashes[name] === change.after);
-  await applePushRoutingPrevious(name,await readFile(join(repo,name)));
+  await applePushRoutingPrevious(name,await privateAskDJReplyPrevious(name,await readFile(join(repo,name)),privateReply));
   plan.source_hashes[name] = change.before;
  }
  for (const [name,pin] of Object.entries(push.reference_additions)) {
