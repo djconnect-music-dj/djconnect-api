@@ -4,6 +4,7 @@ import worker from "../src/index";
 import { apnsEndpoint, buildApnsPayload } from "../src/apns";
 import { assertCompleteTranslations, MESSAGES, SUPPORTED_LANGUAGES } from "../src/messages";
 import erasureMigration from "../migrations/0013_push_registration_erasure.sql?raw";
+import appMomentOptInMigration from "../migrations/0019_app_moment_opt_in.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
@@ -34,7 +35,7 @@ const testEnv = {
 
 describe("DJConnect API worker", () => {
 	beforeAll(async () => {
-		for (const statement of TEST_SCHEMA.split(";").map((part) => part.trim()).filter(Boolean)) {
+		for (const statement of (TEST_SCHEMA + appMomentOptInMigration).split(";").map((part) => part.trim()).filter(Boolean)) {
 			await env.DB.prepare(statement).run();
 		}
 	});
@@ -674,6 +675,30 @@ describe("DJConnect API worker", () => {
 		expect(await (await send()).json()).toMatchObject({ matched: 0, delivered: 0 });
 		expect(provider).not.toHaveBeenCalled();
 		expect(await activeCount(owner)).toBe(1);
+	});
+
+	it("records a fresh app Moment opt-in only for the current authorized alert registration", async () => {
+		const authorization = await issueInstallAuth("example-ha-install");
+		const owner = "a".repeat(64);
+		const device_id = "djconnect-ios-ABCDEFGHIJKL";
+		const payload = { device_id, ha_user_hash: owner, apns_token: "example-moment-token" };
+		const read = () => env.DB.prepare(
+			"SELECT moment_opt_in_id, moment_opt_in_at_ms FROM registrations WHERE device_id=? AND ha_user_hash=?",
+		).bind(device_id, owner).first<{ moment_opt_in_id: string | null; moment_opt_in_at_ms: number | null }>();
+		await registerDevice(authorization, { ...payload, categories: ["ask_dj"] });
+		expect(await read()).toEqual({ moment_opt_in_id: null, moment_opt_in_at_ms: null });
+		await registerDevice(authorization, { ...payload, categories: ["ask_dj", "dj_moments_v1"] });
+		const original = await read();
+		expect(original).toEqual({ moment_opt_in_id: expect.any(String), moment_opt_in_at_ms: expect.any(Number) });
+		await registerDevice(authorization, { ...payload, categories: ["dj_moments_v1"], locale: "nl" });
+		expect(await read()).toEqual(original);
+		await registerDevice(authorization, { ...payload, categories: [] });
+		expect(await read()).toEqual({ moment_opt_in_id: null, moment_opt_in_at_ms: null });
+		await registerDevice(authorization, { ...payload, categories: ["dj_moments_v1"] });
+		const optedBackIn = await read();
+		expect(optedBackIn?.moment_opt_in_id).not.toBe(original?.moment_opt_in_id);
+		await registerDevice(authorization, { ...payload, apns_token: "example-moment-new-token", categories: ["dj_moments_v1"] });
+		expect((await read())?.moment_opt_in_id).not.toBe(optedBackIn?.moment_opt_in_id);
 	});
 
 	it("does not deliver Ask DJ alerts to Moment-only or explicitly disabled app registrations", async () => {
