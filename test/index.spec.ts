@@ -642,6 +642,48 @@ describe("DJConnect API worker", () => {
 		expect(String(provider.mock.calls[1]?.[0])).toContain("example-rotated-apns");
 	});
 
+	it("sends private Ask DJ locators only to the opted-in origin device and within the original deadline", async () => {
+		const authorization = await issueInstallAuth("example-ha-install");
+		const device = "djconnect-ios-ABCDEFGHIJKL";
+		const owner = "a".repeat(64);
+		const messageID = "efc42bae-f518-4fd2-a98c-b35483a64139";
+		const expires = Math.floor(Date.now() / 1000) + 60;
+		await registerDevice(authorization, { device_id: device, ha_user_hash: owner, apns_token: "example-origin-apns" });
+		await registerDevice(authorization, { device_id: "djconnect-ios-ABCDEFGHIJKM", ha_user_hash: owner, apns_token: "example-other-apns" });
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+		const input = {
+			event_type: "ask_dj_private_device_response", ha_install_id: "example-ha-install",
+			ha_user_hash: owner, client_types: ["ios"], target_device_id: device,
+			client_message_id: messageID, private_reply_expires_at: expires,
+		};
+		for (const invalid of [
+			{ client_message_id: "not-a-locator" }, { history_revision: 1 }, { text: "private text" },
+			{ private_reply_expires_at: expires - 120 }, { private_reply_expires_at: expires + 300 },
+			{ target_device_id: undefined }, { event_type: "ask_dj_response" },
+		]) {
+			expect((await dispatch("/v1/push/event", { ...input, ...invalid }, authorization)).status).toBe(400);
+		}
+		expect(provider).not.toHaveBeenCalled();
+		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0 });
+		expect(provider).not.toHaveBeenCalled();
+		await registerDevice(authorization, { device_id: device, ha_user_hash: owner, apns_token: "example-origin-apns",
+			categories: ["ask_dj", "ask_dj_private_reply_v1"] });
+		const response = await dispatch("/v1/push/event", input, authorization);
+		expect(await response.json()).toMatchObject({ delivered: 1 });
+		expect(provider).toHaveBeenCalledOnce();
+		const [endpoint, options] = provider.mock.calls[0]!;
+		expect(String(endpoint)).toContain("example-origin-apns");
+		expect(new Headers(options?.headers).get("apns-expiration")).toBe(String(expires));
+		expect(JSON.parse(String(options?.body))).toEqual({
+			aps: { alert: expect.any(Object), sound: "default", "thread-id": "ask-dj", "interruption-level": "active" },
+			event_type: "ask_dj_response", open_target: "ask_dj_private", client_message_id: messageID,
+		});
+		await registerDevice(authorization, { device_id: device, ha_user_hash: owner,
+			apns_token: "example-origin-opted-out", categories: [] });
+		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0 });
+		expect(provider).toHaveBeenCalledOnce();
+	});
+
 	it("settles racing alert token replacements within the exact recipient scope", async () => {
 		const authorization = await issueInstallAuth("example-ha-install");
 		const device_id = "djconnect-ios-ABCDEFGHIJKL";
