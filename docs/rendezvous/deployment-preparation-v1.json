@@ -101,7 +101,7 @@
     "coordinator/installation-registry/source-manifest.json": "b0b75e83f2e4ffe9474b3c0f237b1ec0068ae8c2ce28c65b15bad10c5de70071",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "0109b088494c4f526ddb4c8673b305ea0324c4c89f9c40f66a5e423a2ac25d7a",
+    "qualification/watch-moment/source-manifest.json": "cfdb637accc0c2eec93bc60eb0cd661a9f32a1cfac224bbada8d14fcaf963862",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -160,7 +160,7 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json": "85b9ec1a54f6060565917c330eb193e9e262c9a7213a0c9bcbdc695971cb6e85",
     "docs/rendezvous/npm-dependency-source-delta-v1.json": "75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd",
     "docs/rendezvous/ask-dj-private-reply-source-delta-v1.json": "c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51",
-    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "5c7321a9158661e0eb4e9e2b9cc140a6d81acb52754eae9ac00104cc502d2f41"
+    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "01c9bc88dfde95c1c6282f4dfaec203639ef4d5c85e7aae047e91bc16a7ef39b"
   },
   "schema_version": 1,
   "secret_names": [
@@ -421,7 +421,7 @@
     "npm_dependency_source_map_sha256": "7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082",
     "private_ask_dj_reply_delta_sha256": "c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51",
     "private_ask_dj_reply_source_map_sha256": "9be544b5cda88e3184023a885d7f41945cfe34258179e5d5cce0974359fc5cb7",
-    "apple_moment_platform_delta_sha256": "5c7321a9158661e0eb4e9e2b9cc140a6d81acb52754eae9ac00104cc502d2f41"
+    "apple_moment_platform_delta_sha256": "01c9bc88dfde95c1c6282f4dfaec203639ef4d5c85e7aae047e91bc16a7ef39b"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

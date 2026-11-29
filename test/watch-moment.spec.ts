@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../src/watch-moment/schema.sql?raw";
+import ledgerMigration from "../migrations/0020_watch_moment_operations.sql?raw";
 import { encryptSecret, sha256Hex } from "../src/crypto";
 import { buildMomentNotification } from "../src/watch-moment/payload";
 import { existingRelaySender, type Sender } from "../src/watch-moment/relay";
@@ -41,7 +42,11 @@ function setup(overrides: Partial<MomentPorts> = {}, clientType?: ClientType) {
 
 describe("Watch Moment transport — actual local SQLite, synthetic original authority/provider", () => {
 	beforeAll(async () => {
-		for (const part of schema.split(";").map(v => v.trim()).filter(Boolean)) await env.DB.prepare(part).run();
+		const sql = (source: string) => source.replace(/^--.*$/gm, "").trim();
+		expect(sql(ledgerMigration)).toBe(sql(schema));
+		for (const part of sql(ledgerMigration).split(";").map(v => v.trim()).filter(Boolean)) {
+			await env.DB.prepare(part).run();
+		}
 		await env.DB.prepare(`CREATE TABLE registrations(id TEXT PRIMARY KEY,apns_token_hash TEXT,ha_install_id TEXT,ha_user_hash TEXT,
 		 device_id TEXT,topic TEXT,apns_environment TEXT,disabled INTEGER,invalid INTEGER,last_error_code TEXT,
 		 client_type TEXT,app_bundle_id TEXT,categories_json TEXT,apns_token_ciphertext TEXT,apns_token_nonce TEXT,

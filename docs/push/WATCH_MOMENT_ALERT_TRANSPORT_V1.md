@@ -95,9 +95,10 @@ the notification timestamp neither grants access nor changes content retention.
 Core/Apple must adopt the same pinned fixture or identify concrete corrections.
 Core must supply the actual original publication/current recipient authority;
 Apple must adopt the notification category/preference and exact cold-start-open
-decoder/detail read. Only then can API bind the genuine verifier and root assembly,
-select and migrate the existing database schema through the normal protected
-deployment procedure, and qualify a concrete test plan. No inferred permission
+decoder/detail read. The numbered additive migration prepares the same operation ledger used in the
+standalone qualification. It does not activate a route. Activating delivery
+still requires the genuine verifier and root assembly, protected deployment,
+and qualification with real devices. No inferred permission
 tuple or fake native key is an acceptable substitute.
 
 Local workerd tests use real SQLite and real WebCrypto with synthetic authority
