@@ -1965,7 +1965,7 @@ def mac_widget_delta():
 
 
 NPM_DEPENDENCY_DELTA = 'docs/rendezvous/npm-dependency-source-delta-v1.json'
-NPM_DEPENDENCY_PIN = '7c0f643d3d7158403d30327d82b4fc490ffd5cfb116961fba65cb63511ee716c'
+NPM_DEPENDENCY_PIN = '75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd'
 NPM_DEPENDENCY_MAP = '7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082'
 NPM_DEPENDENCY_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json'
 NPM_DEPENDENCY_SCOPE = 'EXACT_NPM_DEPENDENCY_REFRESH_NOT_ACTIVATION'

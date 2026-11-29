@@ -86,7 +86,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "030cad35aa60fdf13ea6c0547fefcdc738616e8172e2399e61a66c3bea6e6df1",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "75cda5aca7a1f98fa32da2572764b13e1e35af74192453a3bcf3e60f881d9554",
     "coordinator/installation-principal/source-manifest.json": "2cf32b84436c75d8a21b18af2e9efb721495b5c709a83c3da987a4e832eed97b",
     "coordinator/host-app-wake/source-manifest.json": "ec571ce31d42852c2ecabfd204c6cf45c8c04c609868e1f9a17dce677c2a2366",
     "coordinator/principal-possession/source-manifest.json": "aa3fc2d084fd8b7cdb3eec4f3dfad16ee7f0f95876a639bb9a12d222c32695a3",
@@ -158,7 +158,7 @@
     "docs/rendezvous/alert-token-rotation-source-delta-v1.json": "06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1",
     "docs/rendezvous/native-macos-widget-source-delta-v1.json": "d70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json": "85b9ec1a54f6060565917c330eb193e9e262c9a7213a0c9bcbdc695971cb6e85",
-    "docs/rendezvous/npm-dependency-source-delta-v1.json": "7c0f643d3d7158403d30327d82b4fc490ffd5cfb116961fba65cb63511ee716c"
+    "docs/rendezvous/npm-dependency-source-delta-v1.json": "75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd"
   },
   "schema_version": 1,
   "secret_names": [
@@ -415,7 +415,7 @@
     "alert_token_rotation_source_map_sha256": "5edcc2f5de8e3b9ab62cede641993d9c41e7e448dd5cd617b163f6f3ab998439",
     "native_macos_widget_delta_sha256": "d70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4",
     "native_macos_widget_source_map_sha256": "55f5b4832e031ee011cf46ab1f49f77519621c25d48adb91167f747822a6f757",
-    "npm_dependency_delta_sha256": "7c0f643d3d7158403d30327d82b4fc490ffd5cfb116961fba65cb63511ee716c",
+    "npm_dependency_delta_sha256": "75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd",
     "npm_dependency_source_map_sha256": "7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082"
   },
   "status": "NOT_AUTHORIZED",

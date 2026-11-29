@@ -320,8 +320,13 @@
   "reference_changes": {
     "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
       "before": "e7f458d13460fa640587d2c7775c335b14c1f06b945b91c7191edf4939f902f5",
-      "after": "030cad35aa60fdf13ea6c0547fefcdc738616e8172e2399e61a66c3bea6e6df1",
+      "after": "75cda5aca7a1f98fa32da2572764b13e1e35af74192453a3bcf3e60f881d9554",
       "revert": [
+        {
+          "offset": 5370,
+          "remove": 143,
+          "restore": "      \"version\": \"4.0.0\",\n      \"integrity\": \"sha512-81NlooYbXCbBWL2+p1/ivGyT4AR2+bnfKYlPq/3rCoIPJSuLbdS8G70XYt561wOJnbaYfBS2HQDMENaX5hM2vA==\"\n"
+        },
         {
           "offset": 20008,
           "remove": 218,
