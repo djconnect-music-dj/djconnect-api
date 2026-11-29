@@ -1991,7 +1991,45 @@ def npm_dependency_delta():
     return delta
 
 
+PRIVATE_ASK_DJ_REPLY_DELTA = 'docs/rendezvous/ask-dj-private-reply-source-delta-v1.json'
+PRIVATE_ASK_DJ_REPLY_PIN = 'c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51'
+PRIVATE_ASK_DJ_REPLY_MAP = '9be544b5cda88e3184023a885d7f41945cfe34258179e5d5cce0974359fc5cb7'
+PRIVATE_ASK_DJ_REPLY_SOURCES = {'src/apns.ts', 'src/handlers/push.ts', 'src/services/pushDelivery.ts'}
+PRIVATE_ASK_DJ_REPLY_REFERENCES = {'qualification/watch-moment/source-manifest.json'}
+SOURCE_PROVENANCE.update(private_ask_dj_reply_delta_sha256=PRIVATE_ASK_DJ_REPLY_PIN,
+                         private_ask_dj_reply_source_map_sha256=PRIVATE_ASK_DJ_REPLY_MAP)
+
+
+def private_ask_dj_reply_delta():
+    delta = pinned_working_proof(PRIVATE_ASK_DJ_REPLY_DELTA, PRIVATE_ASK_DJ_REPLY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes', 'public_activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'PRIVATE_ASK_DJ_REPLY_TRANSPORT_SOURCE_ONLY'
+            and delta['base_source'] == '5a5a974c202a807c37ad897eac995ba68acda598'
+            and delta['baseline_source_map_sha256'] == NPM_DEPENDENCY_MAP
+            and delta['effective_source_map_sha256'] == PRIVATE_ASK_DJ_REPLY_MAP
+            and delta['public_activation_allowed'] is False
+            and set(delta['changes']) == PRIVATE_ASK_DJ_REPLY_SOURCES
+            and set(delta['reference_changes']) == PRIVATE_ASK_DJ_REPLY_REFERENCES)
+    return delta
+
+
+def private_ask_dj_reply_previous_bytes(name, raw):
+    if name not in PRIVATE_ASK_DJ_REPLY_SOURCES | PRIVATE_ASK_DJ_REPLY_REFERENCES:
+        return raw
+    import base64
+    delta = private_ask_dj_reply_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 def npm_dependency_previous_bytes(name, raw):
+    raw = private_ask_dj_reply_previous_bytes(name, raw)
     if name not in NPM_DEPENDENCY_SOURCES | WRANGLER_4164_REFERENCES:
         return raw
     delta = npm_dependency_delta()
@@ -2122,7 +2160,8 @@ def baseline():
     refs[SUPPORTED_BUILDS_DELTA_PATH] = SUPPORTED_BUILDS_DELTA_PIN
     push = apple_push_routing_delta()
     for name, change in push['changes'].items():
-        require(sources[name] == change['before'] == digest(apple_push_routing_previous_bytes(name, safe_path(name).read_bytes())))
+        previous = private_ask_dj_reply_previous_bytes(name, safe_path(name).read_bytes())
+        require(sources[name] == change['before'] == digest(apple_push_routing_previous_bytes(name, previous)))
         sources[name] = change['after']
     require(source_map_digest(sources) == APPLE_PUSH_ROUTING_MAP)
     require(APPLE_PUSH_ROUTING_REFERENCE not in refs and APPLE_PUSH_ROUTING_REFERENCE not in sources)
@@ -2176,6 +2215,14 @@ def baseline():
             and current['unchanged_installed_inputs'] == len(current_inputs) - len(changes))
     refs[NPM_DEPENDENCY_PROVENANCE] = dependency_pin
     refs[NPM_DEPENDENCY_DELTA] = NPM_DEPENDENCY_PIN
+    private_reply = private_ask_dj_reply_delta()
+    for hashes, changes in ((sources, private_reply['changes']), (refs, private_reply['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before']
+                    == digest(private_ask_dj_reply_previous_bytes(name, safe_path(name).read_bytes())))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == PRIVATE_ASK_DJ_REPLY_MAP)
+    refs[PRIVATE_ASK_DJ_REPLY_DELTA] = PRIVATE_ASK_DJ_REPLY_PIN
     return sources, refs
 
 
