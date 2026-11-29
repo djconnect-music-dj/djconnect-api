@@ -253,7 +253,7 @@ async function macWidgetLayer() {
 }
 
 const npmDependencyPath='docs/rendezvous/npm-dependency-source-delta-v1.json';
-const npmDependencyPin='fcb998712da36778850a57dbe57d88bbf0280480bf0df15a8f4a89c8ff846ade';
+const npmDependencyPin='7c0f643d3d7158403d30327d82b4fc490ffd5cfb116961fba65cb63511ee716c';
 const npmDependencyProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json';
 
 async function npmDependencyLayer() {
