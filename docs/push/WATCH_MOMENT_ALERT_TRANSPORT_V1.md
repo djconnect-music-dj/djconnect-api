@@ -49,7 +49,13 @@ The send marker atomically checks that registration, and the provider handoff
 reads it again to deny a shared-store opt-out, owner switch or token rotation
 even when a caller still holds an earlier admission snapshot.
 Publications from before current opt-in or
-pairing are denied. Final checks occur after asynchronous work, including after
+pairing are denied.
+For iPhone, iPad and Mac, an app registration must carry a recorded opt-in
+incarnation and timestamp. Both are checked at the atomic send claim, at the
+provider handoff, and when invalidating a provider-rejected token. Turning the
+category off and back on with the same token cannot admit the old publication.
+Watch continues to use the separately signed preference. Historical app rows
+start without an incarnation until an authenticated registration records one. Final checks occur after asynchronous work, including after
 token decryption/provider signing and directly before provider fetch. Expiry,
 revocation, cancellation and local clock rollback deny new effects.
 

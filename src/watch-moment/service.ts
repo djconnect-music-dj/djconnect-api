@@ -1,8 +1,8 @@
 import { sha256Hex } from "../crypto";
-import type { ClientType, Registration } from "../types";
+import type { ClientType } from "../types";
 import { buildMomentNotification } from "./payload";
 import type { Sender } from "./relay";
-import { MomentStore, type Limits, type Operation, type State } from "./store";
+import { MomentStore, type Limits, type MomentRegistration, type Operation, type State } from "./store";
 import { CATEGORY, canonical, decodeEvent, need, type MomentEvent } from "./wire";
 
 export interface Admission {
@@ -13,7 +13,7 @@ export interface Admission {
 	eligible_since_ms: number;
 	expires_at_ms: number;
 	/** Required for send; original withdrawal needs no active native credential. */
-	registration?: Registration;
+	registration?: MomentRegistration;
 }
 type Action = "send" | "cancel";
 const alertTopics: Readonly<Record<ClientType, string>> = Object.freeze({
@@ -85,6 +85,13 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 			need(r.disabled === 0 && r.invalid === 0 && Array.isArray(categories) && categories.includes(CATEGORY), "moment_opt_out", 403);
 			// No notification backlog after opting in, reconnecting or changing owner/pairing.
 			need(event.created_at_ms >= admission.eligible_since_ms, "moment_historical", 409);
+			if (clientType !== "watchos") {
+				const optInAt = r.moment_opt_in_at_ms;
+				need(typeof r.moment_opt_in_id === "string" && /^[a-f0-9]{32}$/.test(r.moment_opt_in_id)
+					&& typeof optInAt === "number" && Number.isSafeInteger(optInAt) && optInAt > 0, "moment_opt_in_missing", 403);
+				need(event.created_at_ms >= optInAt, "moment_historical", 409);
+			}
+
 		}
 		let previous = 0;
 		const guard = (expiry?: number) => {
@@ -193,11 +200,8 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 				else if (retry && selected.attempts < 3 && at + delay < Math.min(selected.expires_at_ms, p.admission.expires_at_ms)) state = "retryable";
 				await store.finish(selected, state, result.status || null, at + delay);
 				if (result.status === 410 || result.reason === "BadDeviceToken" || result.reason === "Unregistered") {
-					p.guard(); const r = registration;
-					await ports.db.prepare(`UPDATE registrations SET disabled=1,invalid=1,last_error_code='InvalidWatchToken'
-					 WHERE id=? AND apns_token_hash=? AND ha_install_id=? AND ha_user_hash=? AND device_id=? AND topic=? AND apns_environment=?
-					 AND apns_token_nonce IS ?`)
-						.bind(r.id, r.apns_token_hash, r.ha_install_id, r.ha_user_hash, r.device_id, r.topic, r.apns_environment, r.apns_token_nonce).run();
+					p.guard();
+					await store.invalidateRejectedRegistration(registration);
 				}
 				p.guard(); const finished = await store.get(p.key); p.guard();
 				return finished ? receipt(p.event, finished) : { ...receipt(p.event, selected), state: "unknown", provider_status: null };

@@ -1965,7 +1965,7 @@ def mac_widget_delta():
 
 
 APPLE_MOMENT_PLATFORM_PATH = 'docs/rendezvous/apple-moment-platform-source-delta-v1.json'
-APPLE_MOMENT_PLATFORM_PIN = '31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa'
+APPLE_MOMENT_PLATFORM_PIN = '47b39ef1119d28a2ba66c6acaeecc539dbf58588a6d4e19e9efbb3f7edbe3d63'
 APPLE_MOMENT_PLATFORM_REFERENCE = 'qualification/watch-moment/source-manifest.json'
 SOURCE_PROVENANCE.update(apple_moment_platform_delta_sha256=APPLE_MOMENT_PLATFORM_PIN)
 

@@ -253,7 +253,7 @@ async function macWidgetLayer() {
 }
 
 const appleMomentPlatformPath = "docs/rendezvous/apple-moment-platform-source-delta-v1.json";
-const appleMomentPlatformPin = "31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa";
+const appleMomentPlatformPin = "47b39ef1119d28a2ba66c6acaeecc539dbf58588a6d4e19e9efbb3f7edbe3d63";
 const appleMomentPlatformReference = "qualification/watch-moment/source-manifest.json";
 async function appleMomentPlatformLayer() {
  const raw=await readFile(join(repo,appleMomentPlatformPath));

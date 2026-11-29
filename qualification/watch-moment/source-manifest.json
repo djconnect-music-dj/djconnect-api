@@ -18,7 +18,7 @@
     "src/watch-moment/wire.ts"
   ],
   "inputs_sha256": {
-    "docs/push/WATCH_MOMENT_ALERT_TRANSPORT_V1.md": "3c12143dc91aead4f94a307f9db003287fdcf1749128fc9d0948316e9901fb03",
+    "docs/push/WATCH_MOMENT_ALERT_TRANSPORT_V1.md": "f68b3c1789ef6fe7d5c73475ec864ed8fef2a90d21d057f4f937111157d8f90c",
     "docs/push/watch-moment-alert-proposal-v1.json": "236f9a840015463e8d2f6962c7f759bb6bc24999c373ec697a076b9632da982c",
     "package-lock.json": "caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96",
     "package.json": "2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614",
@@ -36,10 +36,10 @@
     "src/watch-moment/payload.ts": "1f86511528493ccd9f1472f0192ea6e89d2e139641e9235bb1a3f3978e4dafd8",
     "src/watch-moment/relay.ts": "28f8da925d3ca90537c3e3917c091895b86db634c62bc61debc713874bc43acd",
     "src/watch-moment/schema.sql": "5085069dd97cf0eefc53a8c84272ffb3e089fd88be1b59093c804ff8eb389431",
-    "src/watch-moment/service.ts": "1c476f757f996097d110a5952774dc78f5a3e1c75a77febafea817a236e8aef7",
-    "src/watch-moment/store.ts": "bdec76d497fbb62cb87c751355ff4f245e57739cda99595ce81c85e1afa46559",
+    "src/watch-moment/service.ts": "d08a3b84521f8b629204b4e03d3ecfd4a2fe64a1aacfa78165d558c58048036b",
+    "src/watch-moment/store.ts": "bdc5d2663e85e72f95fce6259ce16084e07f0806909f663d500ff06da64fd7de",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
-    "test/watch-moment.spec.ts": "089ee9c698d8f4fb7abc7c8d2237148ce9e232c2c6fdcba621c59811d8401d1e",
+    "test/watch-moment.spec.ts": "5304167e8b9f9ef02f1ed7d5b25bedad90b7bc142d3d7bf5db885a7adfea9751",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "1003bdb1be07ff380278e6713b08768d41be6c98ee21dcfaf799b9c2c4441738",
     ".github/workflows/watch-moment-alert-source.yml": "da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007",

@@ -101,7 +101,7 @@
     "coordinator/installation-registry/source-manifest.json": "5bb9dceee74f74fc549965b1f31f4c68d0068f589ed025f53c8c7abf1928859a",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "3dbd1f86416d15dce2827e257011b30ab4b5c5807c8882beec1e1e8ac9b749b7",
+    "qualification/watch-moment/source-manifest.json": "0180a7333d532d1a9c1da2ca11a2f9b52aeb16cc4c566a16b9e7db49098732ca",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -157,7 +157,7 @@
     "docs/rendezvous/native-widget-continuous-admission-source-delta-v1.json": "db0b03fa5ddb43d796cae00672683d8e48430acd250b27fbf96e23132f4b2c54",
     "docs/rendezvous/alert-token-rotation-source-delta-v1.json": "06504c0e5f7a6b329642c19bac1b63f11954100474861be7caa1b54af635acc1",
     "docs/rendezvous/native-macos-widget-source-delta-v1.json": "d70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4",
-    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa"
+    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "47b39ef1119d28a2ba66c6acaeecc539dbf58588a6d4e19e9efbb3f7edbe3d63"
   },
   "schema_version": 1,
   "secret_names": [
@@ -414,7 +414,7 @@
     "alert_token_rotation_source_map_sha256": "5edcc2f5de8e3b9ab62cede641993d9c41e7e448dd5cd617b163f6f3ab998439",
     "native_macos_widget_delta_sha256": "d70681cb959081a7199a939be067a84911010d6c4f587cfe235a75fbb18396d4",
     "native_macos_widget_source_map_sha256": "55f5b4832e031ee011cf46ab1f49f77519621c25d48adb91167f747822a6f757",
-    "apple_moment_platform_delta_sha256": "31340014f33fd959660f1ff1451256538adc4b33112f047414ee2060a8c8ccaa"
+    "apple_moment_platform_delta_sha256": "47b39ef1119d28a2ba66c6acaeecc539dbf58588a6d4e19e9efbb3f7edbe3d63"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

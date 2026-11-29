@@ -6,8 +6,9 @@ import { buildMomentNotification } from "../src/watch-moment/payload";
 import { existingRelaySender, type Sender } from "../src/watch-moment/relay";
 import { createMomentTransport, type Admission, type MomentPorts } from "../src/watch-moment/service";
 import { canonical, CATEGORY, decodeEvent, readEvent, VERSION, type MomentEvent } from "../src/watch-moment/wire";
-import type { AppEnv, ClientType, Registration } from "../src/types";
+import type { AppEnv, ClientType } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
+import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
 import proposal from "../docs/push/watch-moment-alert-proposal-v1.json";
 
@@ -16,7 +17,7 @@ const signal = () => new AbortController().signal;
 const key = btoa("0123456789abcdef0123456789abcdef");
 const event = (overrides: Partial<MomentEvent> = {}): MomentEvent => ({ ...proposal.shared_synthetic_fixture.event,
 	version: VERSION, event_type: "dj_moment_published", ...overrides });
-let registration: Registration;
+let registration: MomentRegistration;
 let now: number, allowed: boolean, admittedUntil: number, eligibleSince: number, registrationBinding: string, recipientBinding: string;
 let publications: Map<string, string>;
 const publish = (overrides: Partial<MomentEvent> = {}) => {
@@ -43,7 +44,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		for (const part of schema.split(";").map(v => v.trim()).filter(Boolean)) await env.DB.prepare(part).run();
 		await env.DB.prepare(`CREATE TABLE registrations(id TEXT PRIMARY KEY,apns_token_hash TEXT,ha_install_id TEXT,ha_user_hash TEXT,
 		 device_id TEXT,topic TEXT,apns_environment TEXT,disabled INTEGER,invalid INTEGER,last_error_code TEXT,
-		 client_type TEXT,app_bundle_id TEXT,categories_json TEXT,apns_token_ciphertext TEXT,apns_token_nonce TEXT)`).run();
+		 client_type TEXT,app_bundle_id TEXT,categories_json TEXT,apns_token_ciphertext TEXT,apns_token_nonce TEXT,
+		 moment_opt_in_id TEXT,moment_opt_in_at_ms INTEGER)`).run();
 	});
 	beforeEach(async () => {
 		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations");
@@ -55,7 +57,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			apns_token_key_version: encrypted.keyVersion, apns_environment: "sandbox", topic: "dev.djconnect.ios.watch", app_bundle_id: "dev.djconnect.ios.watch",
 			app_version: "example", locale: "nl-NL", categories_json: JSON.stringify([CATEGORY]), disabled: 0, invalid: 0,
 			created_at: "example", updated_at: "example", last_success_at: null, last_error_code: null };
-		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?)")
+		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?,NULL,NULL)")
 			.bind(registration.id, registration.apns_token_hash, registration.ha_install_id, registration.ha_user_hash,
 				registration.device_id, registration.topic, registration.apns_environment, registration.client_type,
 				registration.app_bundle_id, registration.categories_json, registration.apns_token_ciphertext, registration.apns_token_nonce).run();
@@ -290,6 +292,49 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const rows = JSON.stringify((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results);
 		for (const value of ["example-install", "example-watch", "example-session", "example-moment", "Je DJ", registration.apns_token_ciphertext!]) expect(rows).not.toContain(value);
 	});
+	async function selectAppRegistration(clientType: ClientType, topic: string, environment: "sandbox" | "production") {
+		const app = clientType !== "watchos";
+		Object.assign(registration, { client_type: clientType, topic, app_bundle_id: topic, apns_environment: environment,
+			moment_opt_in_id: app ? "3".repeat(32) : null, moment_opt_in_at_ms: app ? NOW - 1000 : null });
+		await env.DB.prepare(`UPDATE registrations SET client_type=?, topic=?, app_bundle_id=?, apns_environment=?,
+			moment_opt_in_id=?, moment_opt_in_at_ms=? WHERE id=?`).bind(clientType, topic, topic, environment,
+				registration.moment_opt_in_id, registration.moment_opt_in_at_ms, registration.id).run();
+	}
+	it("requires recorded app opt-in and excludes Moments from before that opt-in", async () => {
+		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
+		eligibleSince = NOW - 3000;
+		const { service, send } = setup({}, "ios");
+		await expect(service.dispatch(publish({ created_at_ms: NOW - 2000 }), signal())).rejects.toThrow("moment_historical");
+		registration.moment_opt_in_id = null;
+		await expect(service.dispatch(publish(), signal())).rejects.toThrow("moment_opt_in_missing");
+		expect(send).not.toHaveBeenCalled();
+	});
+	it("rejects an app opt-out and re-opt-in using the same token at provider handoff", async () => {
+		await selectAppRegistration("macos", "dev.djconnect.mac", "production");
+		let effects = 0;
+		const { service } = setup({ send: async (_r, _p, context) => {
+			await env.DB.prepare("UPDATE registrations SET moment_opt_in_id=? WHERE id=?").bind("4".repeat(32), registration.id).run();
+			await context.beforeFetch();
+			effects++;
+			return { status: 200 };
+		} }, "macos");
+		expect((await service.dispatch(publish(), signal())).state).toBe("unknown");
+		expect(effects).toBe(0);
+	});
+
+
+	it("keeps a new app opt-in active when APNs rejects a handed-off request", async () => {
+		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
+		const { service } = setup({ send: async (_r, _p, context) => {
+			await context.beforeFetch();
+			await env.DB.prepare("UPDATE registrations SET moment_opt_in_id=? WHERE id=?").bind("4".repeat(32), registration.id).run();
+			return { status: 410, reason: "Unregistered" };
+		} }, "ios");
+		expect((await service.dispatch(publish(), signal())).state).toBe("provider_rejected");
+		expect(await env.DB.prepare("SELECT disabled,invalid FROM registrations WHERE id=?").bind(registration.id).first())
+			.toEqual({ disabled: 0, invalid: 0 });
+	});
+
 	it.each([
 		["ios", "dev.djconnect.ios", "sandbox"],
 		["ios", "dev.djconnect.ios", "production"],
@@ -298,9 +343,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		["watchos", "dev.djconnect.ios.watch", "sandbox"],
 		["watchos", "dev.djconnect.ios.watch", "production"],
 	] as const)("signs a bounded exact-target alert for %s %s %s with mock provider egress", async (clientType, topic, environment) => {
-		Object.assign(registration, { client_type: clientType, topic, app_bundle_id: topic, apns_environment: environment });
-		await env.DB.prepare("UPDATE registrations SET client_type=?, topic=?, app_bundle_id=?, apns_environment=? WHERE id=?")
-			.bind(clientType, topic, topic, environment, registration.id).run();
+		await selectAppRegistration(clientType, topic, environment);
 		const hasWrongPlatform = setup({}, clientType === "watchos" ? "ios" : "watchos");
 		const e = publish();
 		await expect(hasWrongPlatform.service.dispatch(e, signal())).rejects.toThrow("moment_recipient");
