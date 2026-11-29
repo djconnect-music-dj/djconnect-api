@@ -252,7 +252,21 @@ async function macWidgetLayer() {
  return layer;
 }
 
+const npmDependencyPath='docs/rendezvous/npm-dependency-source-delta-v1.json';
+const npmDependencyPin='75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd';
+const npmDependencyProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json';
+
+async function npmDependencyLayer() {
+ const raw=await readFile(join(repo,npmDependencyPath));
+ need(sha(raw)===npmDependencyPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1&&delta.scope==='EXACT_NPM_DEPENDENCY_REFRESH_NOT_ACTIVATION'&&
+      delta.base_source==='68dfa865f57e02f55f0078e1ab327131c87dd849'&&delta.public_activation_allowed===false);
+ return delta;
+}
+
 async function macWidgetPrevious(name,raw) {
+ raw=wrangler4164Previous(name,raw,await npmDependencyLayer());
  const layer=await macWidgetLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if (!change) return raw;
@@ -296,6 +310,25 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const npmDependency=await npmDependencyLayer();
+ need(plan.reference_hashes[npmDependencyPath]===npmDependencyPin&&
+      plan.source_provenance.npm_dependency_delta_sha256===npmDependencyPin&&
+      plan.source_provenance.npm_dependency_source_map_sha256===npmDependency.effective_source_map_sha256&&
+      mapHash(plan.source_hashes)===npmDependency.effective_source_map_sha256);
+ const dependencyProofRaw=await readFile(join(repo,npmDependencyProvenance));
+ const dependencyProof=JSON.parse(dependencyProofRaw);
+ need(sha(dependencyProofRaw)===npmDependency.reference_additions[npmDependencyProvenance]&&
+      plan.reference_hashes[npmDependencyProvenance]===sha(dependencyProofRaw));
+ for(const [hashes,changes] of [[plan.source_hashes,npmDependency.changes],[plan.reference_hashes,npmDependency.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   wrangler4164Previous(name,await readFile(join(repo,name)),npmDependency);
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[npmDependencyPath];
+ delete plan.reference_hashes[npmDependencyProvenance];
+ need(mapHash(plan.source_hashes)===npmDependency.baseline_source_map_sha256);
  const mac=await macWidgetLayer();
  need(plan.reference_hashes[macWidgetPath]===macWidgetPin &&
       plan.source_provenance.native_macos_widget_delta_sha256===macWidgetPin &&
@@ -700,6 +733,10 @@ export async function sourceSnapshot(){
  const pins={...root.source_hashes,...publishedPlan.source_hashes,...publishedPlan.reference_hashes};
  const installed=Object.keys(root.source_hashes).filter(p=>p.startsWith('node_modules/'));need(installed.length===50);
  for(const [name,change] of Object.entries(dependency.installed_changes)){need(name==='node_modules/pkijs/build/index.js'&&pins[name]===change.before);pins[name]=change.after;}
+ for(const [name,change] of Object.entries(dependencyProof.installed_changes)){
+  need(name==='node_modules/asn1js/build/index.js'&&pins[name]===change.before);
+  pins[name]=change.after;
+ }
  await checkSourcePins(pins,repo);
  for(const p of toolFiles)pins[p]=sha(await readFile(join(repo,p)));
  const head=gitRead(['rev-parse','HEAD']);need(head.status===0&&/^[0-9a-f]{40}\n$/.test(head.stdout));

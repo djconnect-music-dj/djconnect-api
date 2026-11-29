@@ -1,0 +1,445 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_NPM_DEPENDENCY_REFRESH_NOT_ACTIVATION",
+  "base_source": "68dfa865f57e02f55f0078e1ab327131c87dd849",
+  "baseline_source_map_sha256": "55f5b4832e031ee011cf46ab1f49f77519621c25d48adb91167f747822a6f757",
+  "effective_source_map_sha256": "7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082",
+  "changes": {
+    "package.json": {
+      "before": "2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614",
+      "after": "fa886868a745be05272e3a0a00e4dc6f7f59585a9d8b5738b0022971cb454972",
+      "revert": [
+        {
+          "offset": 1185,
+          "remove": 30,
+          "restore": "    \"@types/node\": \"^26.6.6\",\n"
+        },
+        {
+          "offset": 1312,
+          "remove": 27,
+          "restore": "    \"wrangler\": \"^4.164.0\"\n"
+        },
+        {
+          "offset": 1602,
+          "remove": 34,
+          "restore": "    \"workerd@1.20261117.1\": true,\n"
+        },
+        {
+          "offset": 1683,
+          "remove": 23,
+          "restore": "    \"asn1js\": \"4.0.0\",\n"
+        }
+      ]
+    },
+    "package-lock.json": {
+      "before": "caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96",
+      "after": "5edc0bbf0bd464897a2b9f0dc9a7070452fc66ed829e48a922040ee0e89b568b",
+      "revert": [
+        {
+          "offset": 202,
+          "remove": 27,
+          "restore": "        \"asn1js\": \"4.0.0\",\n"
+        },
+        {
+          "offset": 371,
+          "remove": 34,
+          "restore": "        \"@types/node\": \"^26.6.6\",\n"
+        },
+        {
+          "offset": 514,
+          "remove": 31,
+          "restore": "        \"wrangler\": \"^4.164.0\"\n"
+        },
+        {
+          "offset": 16192,
+          "remove": 693,
+          "restore": ""
+        },
+        {
+          "offset": 64178,
+          "remove": 223,
+          "restore": "      \"version\": \"26.6.6\",\n      \"resolved\": \"https://registry.npmjs.org/@types/node/-/node-26.6.6.tgz\",\n      \"integrity\": \"sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==\",\n"
+        },
+        {
+          "offset": 64509,
+          "remove": 1124,
+          "restore": ""
+        },
+        {
+          "offset": 81608,
+          "remove": 889,
+          "restore": ""
+        },
+        {
+          "offset": 82526,
+          "remove": 218,
+          "restore": "      \"version\": \"4.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/asn1js/-/asn1js-4.0.0.tgz\",\n      \"integrity\": \"sha512-81NlooYbXCbBWL2+p1/ivGyT4AR2+bnfKYlPq/3rCoIPJSuLbdS8G70XYt561wOJnbaYfBS2HQDMENaX5hM2vA==\",\n"
+        },
+        {
+          "offset": 83287,
+          "remove": 302,
+          "restore": ""
+        },
+        {
+          "offset": 85850,
+          "remove": 498,
+          "restore": ""
+        },
+        {
+          "offset": 87776,
+          "remove": 456,
+          "restore": ""
+        },
+        {
+          "offset": 88551,
+          "remove": 1788,
+          "restore": ""
+        },
+        {
+          "offset": 91646,
+          "remove": 374,
+          "restore": ""
+        },
+        {
+          "offset": 92373,
+          "remove": 1299,
+          "restore": ""
+        },
+        {
+          "offset": 94449,
+          "remove": 743,
+          "restore": ""
+        },
+        {
+          "offset": 95508,
+          "remove": 987,
+          "restore": ""
+        },
+        {
+          "offset": 98818,
+          "remove": 379,
+          "restore": ""
+        },
+        {
+          "offset": 100085,
+          "remove": 1375,
+          "restore": ""
+        },
+        {
+          "offset": 101935,
+          "remove": 397,
+          "restore": ""
+        },
+        {
+          "offset": 102684,
+          "remove": 1709,
+          "restore": ""
+        },
+        {
+          "offset": 104760,
+          "remove": 1381,
+          "restore": ""
+        },
+        {
+          "offset": 106448,
+          "remove": 367,
+          "restore": ""
+        },
+        {
+          "offset": 120152,
+          "remove": 1154,
+          "restore": ""
+        },
+        {
+          "offset": 122759,
+          "remove": 1289,
+          "restore": ""
+        },
+        {
+          "offset": 135016,
+          "remove": 290,
+          "restore": ""
+        },
+        {
+          "offset": 143715,
+          "remove": 1151,
+          "restore": ""
+        },
+        {
+          "offset": 146227,
+          "remove": 226,
+          "restore": "      \"version\": \"4.164.0\",\n      \"resolved\": \"https://registry.npmjs.org/wrangler/-/wrangler-4.164.0.tgz\",\n      \"integrity\": \"sha512-WwM+DL4F+zvz1id0CAPa06CAmTb6nOq1adR+Dy5AdwDsDXH5xDjSmDUUBQQN8KgSEuPCOLvzkrdMDUODIDml1A==\",\n"
+        },
+        {
+          "offset": 146534,
+          "remove": 49,
+          "restore": "        \"@cloudflare/kv-asset-handler\": \"0.5.0\",\n"
+        },
+        {
+          "offset": 146629,
+          "remove": 47,
+          "restore": ""
+        },
+        {
+          "offset": 146726,
+          "remove": 110,
+          "restore": "        \"blake3-wasm\": \"2.1.5\",\n"
+        },
+        {
+          "offset": 146865,
+          "remove": 42,
+          "restore": "        \"miniflare\": \"5.20261117.0-beta\",\n"
+        },
+        {
+          "offset": 146942,
+          "remove": 28,
+          "restore": ""
+        },
+        {
+          "offset": 147002,
+          "remove": 34,
+          "restore": "        \"workerd\": \"1.20261117.1\"\n"
+        },
+        {
+          "offset": 147345,
+          "remove": 53,
+          "restore": "        \"@cloudflare/workers-types\": \"^5.20261117.1\"\n"
+        },
+        {
+          "offset": 147515,
+          "remove": 441,
+          "restore": ""
+        },
+        {
+          "offset": 148633,
+          "remove": 266,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/@cloudflare/workerd-darwin-64/-/workerd-darwin-64-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-qfAYw6iPoey0BmPsp4z5ARWOa+XSBD3gQzmcBI2ql9pKTSA5eEC8F1oI6BIk/FVguhomfSn5gS4RzbWhTd/EpQ==\",\n"
+        },
+        {
+          "offset": 149185,
+          "remove": 272,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/@cloudflare/workerd-darwin-arm64/-/workerd-darwin-arm64-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-cInx5Cr9O27oW+ujyI49lTRQZra/lMgWUFiKmGY3jxDncATSxzfQ6udXHkVvK4//1/PfxQTDyMjdQUIN8m6Aqg==\",\n"
+        },
+        {
+          "offset": 149741,
+          "remove": 264,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/@cloudflare/workerd-linux-64/-/workerd-linux-64-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-gZLA8X11m/luZwn+YA3+mDu61vdxNJzpksP/QZqjydKTQ+VUCulsK5gtn9Bqst1p3KJu2kafQpJ1nDQv4B23jA==\",\n"
+        },
+        {
+          "offset": 150289,
+          "remove": 270,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/@cloudflare/workerd-linux-arm64/-/workerd-linux-arm64-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-gxWngFojq41ULKNKb9rpWYvKotN5hT2I/xot+Bpy31cXzrwcTgtDLSMb2t75sW5BJxH7hihFvikgYb577kB3Zg==\",\n"
+        },
+        {
+          "offset": 150844,
+          "remove": 268,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/@cloudflare/workerd-windows-64/-/workerd-windows-64-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-0OR2Btx5EDonOKvvuGDq8rxBSggxoF1ThQjbZN3vsu3GlaF/oXW5f9/iB78OgV0CzMPTi+hZgzc1NR95UJCURA==\",\n"
+        },
+        {
+          "offset": 166186,
+          "remove": 248,
+          "restore": "      \"version\": \"5.20261117.0-beta\",\n      \"resolved\": \"https://registry.npmjs.org/miniflare/-/miniflare-5.20261117.0-beta.tgz\",\n      \"integrity\": \"sha512-D2ygY04wQUmbpwgBhj828piErZoj7UMlXNGr4EWQp/c1PNGHyYOh0dMIyobjwOXiD5Ifl1EaEVAoNuBHK+qtkw==\",\n"
+        },
+        {
+          "offset": 166578,
+          "remove": 63,
+          "restore": "        \"undici\": \"7.30.1\",\n        \"workerd\": \"1.20261117.1\",\n"
+        },
+        {
+          "offset": 166987,
+          "remove": 234,
+          "restore": "      \"version\": \"1.20261117.1\",\n      \"resolved\": \"https://registry.npmjs.org/workerd/-/workerd-1.20261117.1.tgz\",\n      \"integrity\": \"sha512-iakDbGVtJRiErpWSM5fYT0z3spJ2Mo1x/POsEajBNLqUbTRwm8vMqbB7g8zPN2tzs6eZYNiO5ECyEnAXO9Foxw==\",\n"
+        },
+        {
+          "offset": 167443,
+          "remove": 289,
+          "restore": "        \"@cloudflare/workerd-darwin-64\": \"1.20261117.1\",\n        \"@cloudflare/workerd-darwin-arm64\": \"1.20261117.1\",\n        \"@cloudflare/workerd-linux-64\": \"1.20261117.1\",\n        \"@cloudflare/workerd-linux-arm64\": \"1.20261117.1\",\n        \"@cloudflare/workerd-windows-64\": \"1.20261117.1\"\n"
+        }
+      ]
+    },
+    "rendezvous-build-inputs.json": {
+      "before": "789a90ad0d146d4f9779e98dc89f583ed5cff4d654d9c5c7e33e4cb97eb7a49d",
+      "after": "0b7f8b54edb19ecb2a3d3e628df656900e7fa46019935afe83e723882c6e9fe3",
+      "revert": [
+        {
+          "offset": 422,
+          "remove": 23,
+          "restore": "    \"asn1js\": \"4.0.0\",\n"
+        }
+      ]
+    },
+    "scripts/qualify_rendezvous_product_build.mjs": {
+      "before": "c257ebf0ea42b2d83f2aa93e602648d63d1d234bb80da38b274dc87e3b3f1526",
+      "after": "623b7055a7b525243729a527fd096419166f9a890272522389a59fce058ae9d1",
+      "revert": [
+        {
+          "offset": 3094,
+          "remove": 74,
+          "restore": "\tfor(const file of ['compatible-runtime-dependency-provenance-v8.json']){\n"
+        },
+        {
+          "offset": 3899,
+          "remove": 495,
+          "restore": "\tfor(const file of ['src/index.ts','src/rendezvous/perimeter.ts','src/rendezvous/coordinators.ts','src/rendezvous/trust.ts','package.json','package-lock.json','wrangler.jsonc','tsconfig.json','vitest.config.mts','rendezvous-build-inputs.json','scripts/qualify_rendezvous_product_build.mjs','qualification/rendezvous/compatible-runtime-dependency-provenance-v3.json','qualification/rendezvous/compatible-runtime-dependency-provenance-v8.json'])sources[file]=sha(await readFile(join(repo,file)));\n"
+        }
+      ]
+    },
+    "qualification/rendezvous/run_challenge_budget_workerd.mjs": {
+      "before": "2f07d30358092e802407859bb372fc7de5275644c99c74fb1dc5c0e7217dd549",
+      "after": "edba482d122dcf397ee839276a7eff03cfaa0b80f9e4fc18db68b800c4a2d88c",
+      "revert": [
+        {
+          "offset": 764,
+          "remove": 385,
+          "restore": " const deps=await realpath(resolve(dependencyArg));if(deps===repo||deps.startsWith(repo+sep))throw new Error('isolated_required');const rd=createRequire(join(deps,'package.json'));for(const [n,v] of Object.entries({cbor:'10.0.12',pkijs:'4.0.1',asn1js:'4.0.0'}))if(rd(n+'/package.json').version!==v)throw new Error('pin');\n"
+        },
+        {
+          "offset": 11172,
+          "remove": 1311,
+          "restore": " phase='summary';const summary={scope:'LOCAL_TRANSACTION_CHALLENGE_ATTEMPTS_NO_NATIVE_OR_PUBLIC_GO',genuine_diagnostic_assertions:fixture.genuine.length,genuine_attestation_replays:fixture.genuine.length,trust_sha256:Object.fromEntries(Object.entries(trust).map(([k,v])=>[k,hash(v)])),libraries:{cbor:'10.0.12',pkijs:'4.0.1',asn1js:'4.0.0'},tests_passed:result.numPassedTests,typecheck:'PASS',cases:result.testResults.flatMap(f=>f.assertionResults.map(t=>({name:t.fullName,status:t.status}))),source_sha256:sources,node:process.version,typescript:rr('typescript/package.json').version,pool:pool.version,miniflare:mf.version,workerd:wd.version,compatibility_date:'2026-06-20',not_run:['fresh genuine native enrollment positive','production routing/edge admission and all-default-adapter coverage','native signed action wire','public HTTP integration and operational allocator enablement','complete invalid-attempt/challenge/global edge-cost containment','genuine private diagnostic Apple assertions','provider deployment/physical deletion/backups/cleanup monitoring','production/HA/iPhone/TV chain']};await put('summary-sanitized.json',JSON.stringify(summary,null,2)+'\\n');console.log('PASS: '+summary.tests_passed+' local HTTP/key-routing/index/budget/transaction/framing/registration/assertion/storage cases and isolated types; no native or runtime GO.');\n"
+        }
+      ]
+    },
+    "qualification/rendezvous/run_shared_key_workerd.mjs": {
+      "before": "b146889e51f97ed932946515064f222c3cca56d2ba5c2ba8b5f8f9123dc38bf4",
+      "after": "c44b1823bab3035d96dae2798e39c1661959600abea146974df7f779792e9e4f",
+      "revert": [
+        {
+          "offset": 764,
+          "remove": 385,
+          "restore": " const deps=await realpath(resolve(dependencyArg));if(deps===repo||deps.startsWith(repo+sep))throw new Error('isolated_required');const rd=createRequire(join(deps,'package.json'));for(const [n,v] of Object.entries({cbor:'10.0.12',pkijs:'4.0.1',asn1js:'4.0.0'}))if(rd(n+'/package.json').version!==v)throw new Error('pin');\n"
+        },
+        {
+          "offset": 12696,
+          "remove": 4796,
+          "restore": " phase='summary';const summary={scope:'LOCAL_SHARED_APP_KEY_API_NOT_NATIVE_EDGE_OR_RELEASE_GO',genuine_diagnostic_assertions:fixture.genuine.length,genuine_attestation_replays:fixture.genuine.length,trust_sha256:Object.fromEntries(Object.entries(trust).map(([k,v])=>[k,hash(v)])),libraries:{cbor:'10.0.12',pkijs:'4.0.1',asn1js:'4.0.0'},tests_passed:result.numPassedTests,typecheck:'PASS',cases:result.testResults.flatMap(f=>f.assertionResults.map(t=>({name:t.fullName,status:t.status}))),source_sha256:sources,node:process.version,typescript:rr('typescript/package.json').version,pool:pool.version,miniflare:mf.version,workerd:wd.version,compatibility_date:'2026-06-20',not_run:['fresh genuine native enrollment positive','production routing/edge admission and all-default-adapter coverage','native signed action wire','public HTTP integration and operational allocator enablement','complete invalid-attempt/challenge/global edge-cost containment','genuine private diagnostic Apple assertions','provider deployment/physical deletion/backups/cleanup monitoring','production/HA/iPhone/TV chain']};const observations=(await readFile(join(output,'capacity-private.jsonl'),'utf8')).trim().split('\\n').map(line=>JSON.parse(line)),testStates=(await readFile(join(output,'capacity-tests-private.jsonl'),'utf8')).trim().split('\\n').map(line=>JSON.parse(line));const expected=result.testResults.filter(f=>f.name.endsWith('/partition-capacity.check.mjs')).flatMap(f=>f.assertionResults);if(expected.length!==66||expected.length!==observations.length||expected.length!==testStates.length||new Set(testStates.map(t=>t.id)).size!==expected.length||new Set(testStates.map(t=>t.name)).size!==expected.length)throw new Error('incomplete_capacity_evidence');summary.capacity_scenarios=testStates.map(t=>{const matches=observations.filter(o=>o.task_id===t.id),test=expected.find(e=>e.fullName===t.name);if(matches.length!==1||t.state!=='passed'||test?.status!=='passed'||typeof matches[0].observation?.name!=='string'||typeof matches[0].observation?.target_met!=='boolean')throw new Error('invalid_capacity_evidence');return {test_case:t.name,test_status:t.state,...matches[0].observation};});if(new Set(summary.capacity_scenarios.map(o=>o.name)).size!==expected.length)throw new Error('duplicate_capacity_evidence');const recoveryObservations=(await readFile(join(output,'create-private.jsonl'),'utf8')).trim().split('\\n').map(JSON.parse),recoveryStates=(await readFile(join(output,'create-tests-private.jsonl'),'utf8')).trim().split('\\n').map(JSON.parse),recoveryExpected=result.testResults.filter(f=>f.name.endsWith('/create-recovery.check.mjs')).flatMap(f=>f.assertionResults);if(recoveryExpected.length!==6||recoveryObservations.length!==6||recoveryStates.length!==6||new Set(recoveryStates.map(t=>t.id)).size!==6||new Set(recoveryStates.map(t=>t.name)).size!==6)throw new Error('incomplete_create_evidence');summary.create_recovery_scenarios=recoveryStates.map(t=>{const matches=recoveryObservations.filter(o=>o.task_id===t.id),test=recoveryExpected.find(e=>e.fullName===t.name);if(matches.length!==1||t.state!=='passed'||test?.status!=='passed'||typeof matches[0].observation?.name!=='string'||matches[0].observation?.target_met!==true)throw new Error('invalid_create_evidence');return {test_case:t.name,test_status:t.state,...matches[0].observation};});if(new Set(summary.create_recovery_scenarios.map(o=>o.name)).size!==6)throw new Error('duplicate_create_evidence');const sharedObservations=(await readFile(join(output,'shared-private.jsonl'),'utf8')).trim().split('\\n').map(JSON.parse),sharedStates=(await readFile(join(output,'shared-tests-private.jsonl'),'utf8')).trim().split('\\n').map(JSON.parse),sharedExpected=result.testResults.filter(f=>f.name.endsWith('/shared-key.check.mjs')).flatMap(f=>f.assertionResults);if(sharedExpected.length!==24||sharedObservations.length!==24||sharedStates.length!==24||new Set(sharedStates.map(t=>t.id)).size!==24||new Set(sharedStates.map(t=>t.name)).size!==24)throw new Error('incomplete_shared_evidence');summary.shared_key_scenarios=sharedStates.map(t=>{const matches=sharedObservations.filter(o=>o.task_id===t.id),test=sharedExpected.find(e=>e.fullName===t.name);if(matches.length!==1||t.state!=='passed'||test?.status!=='passed'||typeof matches[0].observation?.name!=='string'||matches[0].observation?.target_met!==true)throw new Error('invalid_shared_evidence');return {test_case:t.name,test_status:t.state,...matches[0].observation};});if(new Set(summary.shared_key_scenarios.map(o=>o.name)).size!==24)throw new Error('duplicate_shared_evidence');await put('summary-sanitized.json',JSON.stringify(summary,null,2)+'\\n');console.log('PASS: '+summary.tests_passed+' local HTTP/key-routing/index/budget/transaction/framing/registration/assertion/storage cases and isolated types; no native or runtime GO.');\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "e7f458d13460fa640587d2c7775c335b14c1f06b945b91c7191edf4939f902f5",
+      "after": "75cda5aca7a1f98fa32da2572764b13e1e35af74192453a3bcf3e60f881d9554",
+      "revert": [
+        {
+          "offset": 5370,
+          "remove": 143,
+          "restore": "      \"version\": \"4.0.0\",\n      \"integrity\": \"sha512-81NlooYbXCbBWL2+p1/ivGyT4AR2+bnfKYlPq/3rCoIPJSuLbdS8G70XYt561wOJnbaYfBS2HQDMENaX5hM2vA==\"\n"
+        },
+        {
+          "offset": 20008,
+          "remove": 218,
+          "restore": "    \"node_modules/asn1js/build/index.js\": \"4a3cfe45a598edb62cbfcf89426f6a2556dd505bf3838935c106829fbfe32024\",\n    \"node_modules/asn1js/package.json\": \"5357a3d4eb020db7343a991aacd3a7dbf7a674c03f3431ded3a4880ef1a3e346\",\n"
+        },
+        {
+          "offset": 23796,
+          "remove": 409,
+          "restore": "    \"node_modules/wrangler/package.json\": \"2e7c654f0599ecbd57b4b8c75647993921143273f71a3612f480e1b8c17ed35e\",\n    \"node_modules/wrangler/wrangler-dist/cli.js\": \"50bd3c6995d8465f264a64615777fb82e8b199e0eeb80ad32775e9d048dce65c\",\n    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n    \"package.json\": \"2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614\",\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake/source-manifest.json": {
+      "before": "d44246da056923d80a4b2e67d7546f59d4e770afa820dbc9ee00fa06d4b823d7",
+      "after": "ec571ce31d42852c2ecabfd204c6cf45c8c04c609868e1f9a17dce677c2a2366",
+      "revert": [
+        {
+          "offset": 1977,
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n    \"package.json\": \"2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-principal/source-manifest.json": {
+      "before": "05f39e78da07cca2bda1863aa6847fc00af175733fed501eb9ab66039033d419",
+      "after": "2cf32b84436c75d8a21b18af2e9efb721495b5c709a83c3da987a4e832eed97b",
+      "revert": [
+        {
+          "offset": 2800,
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n    \"package.json\": \"2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-registry/source-manifest.json": {
+      "before": "5bb9dceee74f74fc549965b1f31f4c68d0068f589ed025f53c8c7abf1928859a",
+      "after": "b0b75e83f2e4ffe9474b3c0f237b1ec0068ae8c2ce28c65b15bad10c5de70071",
+      "revert": [
+        {
+          "offset": 240,
+          "remove": 129,
+          "restore": "  \"wrangler_version\": \"4.164.0\",\n  \"wrangler_schema_sha256\": \"fdf17b1ee9a637182af0678cd3725ad2845e63394fec9cb324765b4ec9ae46d0\",\n"
+        },
+        {
+          "offset": 2631,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n"
+        }
+      ]
+    },
+    "coordinator/principal-possession/source-manifest.json": {
+      "before": "0402e8c08190b17b1c7a3afd060e2701161ddd7ea0f61ac212e6c7646ad4aea8",
+      "after": "aa3fc2d084fd8b7cdb3eec4f3dfad16ee7f0f95876a639bb9a12d222c32695a3",
+      "revert": [
+        {
+          "offset": 1645,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n"
+        }
+      ]
+    },
+    "coordinator/rich-delivery/source-manifest.json": {
+      "before": "fcce78a0c681595094c64617214efa732ada1948d3c1c790152c4104dc49f786",
+      "after": "8af338634adf589f7e9a178dccd243dfdc5acc45590f4cc03c5a36cc52ea5100",
+      "revert": [
+        {
+          "offset": 1956,
+          "remove": 180,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n    \"package.json\": \"2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614\"\n"
+        }
+      ]
+    },
+    "coordinator/rich-session/source-manifest.json": {
+      "before": "ed530727fc80c554aae1bf0bb478fba5c5b15362fe0e08a8eed83220fb2660dc",
+      "after": "7e1f580d7dd4aaeaba804c11a89eec79476d02cc447944f8fc9ac50cfb91d487",
+      "revert": [
+        {
+          "offset": 7590,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n"
+        }
+      ]
+    },
+    "coordinator/worker-do/source-manifest.json": {
+      "before": "055a00fca9ef71612d9f5a32cf9d098fedbc0d36b573934f8e82a796ca1685cd",
+      "after": "9a4f5e35d904aa14276d91430ce9caf000382daab04f0d20f943914a10ff25d8",
+      "revert": [
+        {
+          "offset": 417,
+          "remove": 129,
+          "restore": "  \"wrangler_version\": \"4.164.0\",\n  \"wrangler_schema_sha256\": \"fdf17b1ee9a637182af0678cd3725ad2845e63394fec9cb324765b4ec9ae46d0\",\n"
+        },
+        {
+          "offset": 1742,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "a55585071d633d826063b75366f7a8faf627e0613a4b1b8d9d5020504ad3ae17",
+      "after": "70a2599c2dd553a40810f048f8c5fa65c80f7401de280f078cb556d2745cb3ba",
+      "revert": [
+        {
+          "offset": 850,
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"caef9a00f2feb228f310ef624914677093fce237e090ae67becc347d3d07de96\",\n    \"package.json\": \"2e766e0433100a62061272262bdba6b7563d97ab3c62df7d4fbed5beaae87614\",\n"
+        }
+      ]
+    }
+  },
+  "reference_additions": {
+    "qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json": "85b9ec1a54f6060565917c330eb193e9e262c9a7213a0c9bcbdc695971cb6e85"
+  },
+  "public_activation_allowed": false
+}

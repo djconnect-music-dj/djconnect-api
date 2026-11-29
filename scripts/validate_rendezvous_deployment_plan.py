@@ -1964,7 +1964,43 @@ def mac_widget_delta():
     return delta
 
 
+NPM_DEPENDENCY_DELTA = 'docs/rendezvous/npm-dependency-source-delta-v1.json'
+NPM_DEPENDENCY_PIN = '75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd'
+NPM_DEPENDENCY_MAP = '7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082'
+NPM_DEPENDENCY_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json'
+NPM_DEPENDENCY_SCOPE = 'EXACT_NPM_DEPENDENCY_REFRESH_NOT_ACTIVATION'
+NPM_DEPENDENCY_SOURCES = DEPENDENCY_SOURCES
+SOURCE_PROVENANCE.update(npm_dependency_delta_sha256=NPM_DEPENDENCY_PIN,
+                         npm_dependency_source_map_sha256=NPM_DEPENDENCY_MAP)
+
+
+def npm_dependency_delta():
+    delta = pinned_working_proof(NPM_DEPENDENCY_DELTA, NPM_DEPENDENCY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'reference_additions', 'public_activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == NPM_DEPENDENCY_SCOPE
+            and delta['base_source'] == '68dfa865f57e02f55f0078e1ab327131c87dd849'
+            and delta['baseline_source_map_sha256'] == MAC_WIDGET_MAP
+            and delta['effective_source_map_sha256'] == NPM_DEPENDENCY_MAP
+            and delta['public_activation_allowed'] is False
+            and set(delta['changes']) == NPM_DEPENDENCY_SOURCES
+            and set(delta['reference_changes']) == WRANGLER_4164_REFERENCES
+            and set(delta['reference_additions']) == {NPM_DEPENDENCY_PROVENANCE})
+    return delta
+
+
+def npm_dependency_previous_bytes(name, raw):
+    if name not in NPM_DEPENDENCY_SOURCES | WRANGLER_4164_REFERENCES:
+        return raw
+    delta = npm_dependency_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
 def mac_widget_previous_bytes(name, raw):
+    raw = npm_dependency_previous_bytes(name, raw)
     if name not in MAC_WIDGET_SOURCES | MAC_WIDGET_REFERENCES:
         return raw
     import base64
@@ -2035,6 +2071,10 @@ def wrangler_4164_previous_bytes(name):
         return raw
     delta = wrangler_4164_delta()
     change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def restore_pinned_dependency_input(raw, change):
     require(set(change) == {'before', 'after', 'revert'} and change['before'] != change['after']
             and digest(raw) == change['after'] and isinstance(change['revert'], list) and change['revert'])
     previous_offset = len(raw) + 1
@@ -2112,6 +2152,30 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == MAC_WIDGET_MAP)
     refs[MAC_WIDGET_PATH] = MAC_WIDGET_PIN
+    dependency = npm_dependency_delta()
+    for hashes, changes in ((sources, dependency['changes']), (refs, dependency['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before']
+                    == digest(npm_dependency_previous_bytes(name, safe_path(name).read_bytes())))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == NPM_DEPENDENCY_MAP)
+    dependency_pin = dependency['reference_additions'][NPM_DEPENDENCY_PROVENANCE]
+    current = pinned_working_proof(NPM_DEPENDENCY_PROVENANCE, dependency_pin)
+    previous_inputs = new['installed_inputs_sha256']
+    current_inputs = current['installed_inputs_sha256']
+    require(current['previous_provenance_sha256'] == new_pin
+            and current['previous_lock_sha256'] == new['dependency_lock_sha256']
+            and current['dependency_lock_sha256'] == sources['package-lock.json']
+            and current['scope'] == NPM_DEPENDENCY_SCOPE
+            and current['real_native_or_production_effect'] is False
+            and set(current_inputs) == set(previous_inputs))
+    changes = {path: {'before': pin, 'after': current_inputs[path]}
+               for path, pin in previous_inputs.items() if current_inputs[path] != pin}
+    require(set(changes) == {'node_modules/asn1js/build/index.js'}
+            and changes == current['installed_changes']
+            and current['unchanged_installed_inputs'] == len(current_inputs) - len(changes))
+    refs[NPM_DEPENDENCY_PROVENANCE] = dependency_pin
+    refs[NPM_DEPENDENCY_DELTA] = NPM_DEPENDENCY_PIN
     return sources, refs
 
 
