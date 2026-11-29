@@ -169,6 +169,7 @@ class PreparationTests(unittest.TestCase):
                          v.WIDGET_ADMISSION_PATH, *v.WIDGET_ADMISSION_SOURCES, *v.WIDGET_ADMISSION_REFERENCES,
                          v.ALERT_ROTATION_PATH, v.ALERT_ROTATION_SOURCE, v.ALERT_ROTATION_REFERENCE,
                          v.MAC_WIDGET_PATH, *v.MAC_WIDGET_SOURCES, *v.MAC_WIDGET_REFERENCES,
+                         v.NPM_DEPENDENCY_DELTA, v.NPM_DEPENDENCY_PROVENANCE, *v.NPM_DEPENDENCY_SOURCES,
                          v.APPLE_MOMENT_PLATFORM_PATH, v.APPLE_MOMENT_PLATFORM_REFERENCE,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
@@ -216,6 +217,8 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in {**rotation['changes'], **rotation['reference_changes']}.items()})
             mac_widget = v.mac_widget_delta()
             pinned.update({name: change['after'] for name, change in {**mac_widget['changes'], **mac_widget['reference_changes']}.items()})
+            npm_dependency = v.npm_dependency_delta()
+            pinned.update({name: change['after'] for name, change in {**npm_dependency['changes'], **npm_dependency['reference_changes']}.items()})
             moment_platform = v.apple_moment_platform_delta()
             pinned.update({name: change['after'] for name, change in moment_platform['reference_changes'].items()})
             for path in dict.fromkeys(additions):
