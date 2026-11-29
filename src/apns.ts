@@ -18,6 +18,7 @@ export function buildApnsPayload(input: {
 	event_type: EventType;
 	history_revision?: string | number;
 	client_message_id?: string;
+	private_reply_expires_at?: number;
 	open_target?: string;
 	locale?: string | null;
 	language?: SupportedLanguage;
@@ -35,6 +36,7 @@ export function buildApnsPayload(input: {
 		event_type: input.event_type,
 		history_revision: input.history_revision == null ? undefined : String(input.history_revision),
 		client_message_id: input.client_message_id,
+		private_reply_expires_at: input.private_reply_expires_at,
 		open_target: input.open_target ?? "ask_dj",
 		announcement,
 	};

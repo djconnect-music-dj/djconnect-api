@@ -447,7 +447,7 @@ the current registration and deadline again before APNs and sets
 The registration must include both `ask_dj` and
 `ask_dj_private_reply_v1`. APNs receives the ordinary localized generic alert,
 `event_type: ask_dj_response`, `open_target: ask_dj_private` and the opaque
-UUID. The reply body and history revision stay absent. The original paired
+UUID and the same deadline for ephemeral display. The reply body and history revision stay absent. The original paired
 app retrieves the reply from Core, where origin, source and expiry are checked.
 
 ## GET /v1/admin/registrations

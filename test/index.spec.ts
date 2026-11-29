@@ -677,6 +677,7 @@ describe("DJConnect API worker", () => {
 		expect(JSON.parse(String(options?.body))).toEqual({
 			aps: { alert: expect.any(Object), sound: "default", "thread-id": "ask-dj", "interruption-level": "active" },
 			event_type: "ask_dj_response", open_target: "ask_dj_private", client_message_id: messageID,
+			private_reply_expires_at: expires,
 		});
 		await registerDevice(authorization, { device_id: device, ha_user_hash: owner,
 			apns_token: "example-origin-opted-out", categories: [] });
