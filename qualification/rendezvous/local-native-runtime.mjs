@@ -394,8 +394,25 @@ async function ordinaryPushCapabilityLayer(){
  return delta;
 }
 
-async function readBeforeOrdinaryPushCapability(name){
+const hostWakeConsentEffectPath='docs/rendezvous/host-wake-consent-effect-source-delta-v1.json';
+const hostWakeConsentEffectPin='832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45';
+
+async function hostWakeConsentEffectLayer(){
+ const raw=await readFile(join(repo,hostWakeConsentEffectPath));
+ need(sha(raw)===hostWakeConsentEffectPin);
+ const layer=JSON.parse(raw);
+ need(layer.schema_version===1 && layer.scope==='EXACT_HOST_WAKE_CONSENT_EFFECT_FENCE_SOURCE_ONLY' &&
+      layer.base_source==='ce3f0a3d5617123df12b35f8c1f70f00208b868b' && layer.production_effect_authorized===false);
+ return layer;
+}
+
+async function readBeforeHostWakeConsentEffect(name){
  const raw=await readFile(join(repo,name));
+ return wrangler4164Previous(name,raw,await hostWakeConsentEffectLayer());
+}
+
+async function readBeforeOrdinaryPushCapability(name){
+ const raw=await readBeforeHostWakeConsentEffect(name);
  const layer=await ordinaryPushCapabilityLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if(!change) return raw;
@@ -454,6 +471,20 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const consent=await hostWakeConsentEffectLayer();
+ need(plan.reference_hashes[hostWakeConsentEffectPath]===hostWakeConsentEffectPin &&
+      plan.source_provenance.host_wake_consent_effect_delta_sha256===hostWakeConsentEffectPin &&
+      plan.source_provenance.host_wake_consent_effect_source_map_sha256===consent.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===consent.effective_source_map_sha256);
+ for(const [hashes,changes] of [[plan.source_hashes,consent.changes],[plan.reference_hashes,consent.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   await readBeforeHostWakeConsentEffect(name);
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[hostWakeConsentEffectPath];
+ need(mapHash(plan.source_hashes)===consent.baseline_source_map_sha256);
  const capability=await ordinaryPushCapabilityLayer();
  need(plan.reference_hashes[ordinaryPushCapabilityPath]===ordinaryPushCapabilityPin &&
       plan.source_provenance.ordinary_push_receipt_capability_delta_sha256===ordinaryPushCapabilityPin &&

@@ -1,0 +1,49 @@
+# Private Core consent readback
+
+The API custodian performs two independent, authenticated reads before starting
+an operator effect. Its destination comes from a protected installation
+assignment. The connection is HTTPS to that exact origin and fixed Core route.
+It refuses redirects and does not send an installation bearer or a provider
+secret.
+
+The API's per-installation P-256 signer and the Core P-256 witness signer
+are distinct. Each host keeps its own private key and trusts the other's
+independently selected public key. Both signatures use ECDSA SHA-256 with raw
+64-byte IEEE P1363 signatures encoded as canonical unpadded base64url. Separate
+request and response domains precede the canonical JSON bytes. A signed
+request binds the selected installation, operator authorization, preparatory
+handoff, role scope and signed iPhone release. Each read uses a fresh,
+locally generated challenge, including after any error.
+
+Core must hand the authenticated callback to the original parked owning task.
+That task freshly checks the original registration, native signed host, consent
+and deadline, then signs the reply. A cached reply, changed generation, stale
+scope, wrong signer, altered receipt or expired original does not authorize an
+effect. The reader keeps the earlier of the trusted policy, original handoff
+and local request deadlines. This protocol carries only bounded scope and
+replay metadata. The iPhone still receives rich contents directly from Core.
+
+The private Worker exports the named `HostWakeConsentOperator` service
+entrypoint with `publishNativePolicy`. Its default fetch returns 404. There is
+no public route or default deployment binding. Only the API operator holding
+the existing API HMAC can call the policy effect. The policy must reference
+an existing exact operator authorization. Both Core reads must succeed
+before the call to the existing policy store. The writer rechecks that
+authorization and fences the database write at the earliest applicable
+deadline.
+
+The protected `HOST_WAKE_CONSENT_ASSIGNMENT` has schema version 1 and selects
+an exact Core HTTPS `origin`, `installation_id` and `authorization_id`, the
+`selected_ha_origin_sha256`, `signed_artifact_sha256` and
+`signed_environment_receipt_sha256` digests, and an
+`original_policy_expires_at_ms` from the independent assignment. It also
+binds `operator_private_pkcs8_b64`, `operator_public_spki_b64` and
+`core_public_spki_b64` as canonical standard Base64 of DER. Core's private
+witness key stays in Core custody. The API HMAC and this new signing key stay
+in API custody. Neither secret authenticates as an iPhone or substitutes for
+App Attest. There is no assignment or migration created by this source.
+
+A production caller still needs a protected service binding to this named
+entrypoint, the approved installed iPhone release evidence, and a live Core
+handoff parked by the same paired request that owns its original consent.
+Normal pairing does not select or arm a protected operator assignment.

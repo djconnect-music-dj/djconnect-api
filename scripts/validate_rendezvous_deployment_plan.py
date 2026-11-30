@@ -2271,8 +2271,42 @@ def ordinary_push_capability_delta():
     return delta
 
 
-def read_before_ordinary_push_capability(name):
+HOST_WAKE_CONSENT_EFFECT_PATH = 'docs/rendezvous/host-wake-consent-effect-source-delta-v1.json'
+HOST_WAKE_CONSENT_EFFECT_PIN = '832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45'
+HOST_WAKE_CONSENT_EFFECT_MAP = '9d5e5f71aa5e5b7e0f45236254da3cdeeb98cd76733ea21e1f992e1b8867b928'
+HOST_WAKE_CONSENT_EFFECT_SOURCES = {'coordinator/host-app-wake-receiving/native-policy-store.ts'}
+HOST_WAKE_CONSENT_EFFECT_REFERENCES = {'coordinator/host-app-wake-receiving/runtime/source-inputs.json'}
+SOURCE_PROVENANCE.update(host_wake_consent_effect_delta_sha256=HOST_WAKE_CONSENT_EFFECT_PIN,
+                         host_wake_consent_effect_source_map_sha256=HOST_WAKE_CONSENT_EFFECT_MAP)
+
+
+def host_wake_consent_effect_delta():
+    delta = pinned_working_proof(HOST_WAKE_CONSENT_EFFECT_PATH, HOST_WAKE_CONSENT_EFFECT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_HOST_WAKE_CONSENT_EFFECT_FENCE_SOURCE_ONLY'
+            and delta['base_source'] == 'ce3f0a3d5617123df12b35f8c1f70f00208b868b'
+            and delta['baseline_source_map_sha256'] == ORDINARY_PUSH_CAPABILITY_MAP
+            and delta['effective_source_map_sha256'] == HOST_WAKE_CONSENT_EFFECT_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == HOST_WAKE_CONSENT_EFFECT_SOURCES
+            and set(delta['reference_changes']) == HOST_WAKE_CONSENT_EFFECT_REFERENCES)
+    return delta
+
+
+def read_before_host_wake_consent_effect(name):
     raw = safe_path(name).read_bytes()
+    if name not in HOST_WAKE_CONSENT_EFFECT_SOURCES | HOST_WAKE_CONSENT_EFFECT_REFERENCES:
+        return raw
+    delta = host_wake_consent_effect_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_ordinary_push_capability(name):
+    raw = read_before_host_wake_consent_effect(name)
     if name not in ORDINARY_PUSH_CAPABILITY_SOURCES | ORDINARY_PUSH_CAPABILITY_REFERENCES:
         return raw
     import base64
@@ -2490,6 +2524,13 @@ def baseline():
             and not ORDINARY_PUSH_CAPABILITY_ADDITIONS.intersection(sources.keys() | refs.keys()))
     refs.update(capability['reference_additions'])
     refs[ORDINARY_PUSH_CAPABILITY_PATH] = ORDINARY_PUSH_CAPABILITY_PIN
+    consent = host_wake_consent_effect_delta()
+    for hashes, changes in ((sources, consent['changes']), (refs, consent['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_host_wake_consent_effect(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == HOST_WAKE_CONSENT_EFFECT_MAP)
+    refs[HOST_WAKE_CONSENT_EFFECT_PATH] = HOST_WAKE_CONSENT_EFFECT_PIN
     return sources, refs
 
 

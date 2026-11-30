@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_HOST_WAKE_CONSENT_EFFECT_FENCE_SOURCE_ONLY",
+  "base_source": "ce3f0a3d5617123df12b35f8c1f70f00208b868b",
+  "baseline_source_map_sha256": "66ebee76d642f15b9451926aa89afe9a25a912da5305c1eb554ff52d70576eb5",
+  "effective_source_map_sha256": "9d5e5f71aa5e5b7e0f45236254da3cdeeb98cd76733ea21e1f992e1b8867b928",
+  "changes": {
+    "coordinator/host-app-wake-receiving/native-policy-store.ts": {
+      "before": "14cd32feb9de4b85211ad72eb5e51bf5173a2c3e71806d06ac0518f846e38517",
+      "after": "4a612334776e7c27fece97f9f0f2bcb7118487d935fd2fc43e6979ddf9bf6206",
+      "revert": [
+        {
+          "offset": 1064,
+          "remove": 250,
+          "restore": "export async function authorizeNativePolicy(db:D1Database,value:NativePolicy,hash:string,captured:number,at:number,capacity:number){\n"
+        },
+        {
+          "offset": 1673,
+          "remove": 108,
+          "restore": ""
+        },
+        {
+          "offset": 2463,
+          "remove": 50,
+          "restore": ""
+        },
+        {
+          "offset": 2687,
+          "remove": 387,
+          "restore": "  .bind(p.native_key_ref,p.native_key_id_b64,p.authorization_id,p.operation_id,hash,canonical(p),p.original_policy_issued_at_ms,p.original_policy_expires_at_ms,at,captured+30000,at,p.original_policy_expires_at_ms,captured+30000,p.original_policy_expires_at_ms,captured+30000,p.authorization_id,auth.authorization_json,at,at,p.native_key_id_b64,p.native_key_ref,capacity).run();\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "f752c57a2b986d239c8c2f38178cf53a55674d337335cc7ccdc4c5b226007825",
+      "after": "b76bbc6492fc2ebc91a3c6cda39fc8987c0fd48e74043bc639a7a8a373e5dad0",
+      "revert": [
+        {
+          "offset": 11197,
+          "remove": 134,
+          "restore": "    \"coordinator/host-app-wake-receiving/native-policy-store.ts\": \"14cd32feb9de4b85211ad72eb5e51bf5173a2c3e71806d06ac0518f846e38517\",\n"
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}
