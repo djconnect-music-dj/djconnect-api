@@ -1,7 +1,7 @@
 import { sha256Hex } from "./crypto";
 import { diagnostics, listRegistrations, revokeToken } from "./handlers/admin";
 import { issueBootstrapProofHandler, issueInstallTokenHandler, issuePairingBootstrapProofHandler, rotateInstallTokenHandler } from "./handlers/install";
-import { registerDevice, sendPushEvent, unregisterDevice } from "./handlers/push";
+import { readOrdinaryPushRegistrationStatus, registerDevice, sendPushEvent, unregisterDevice } from "./handlers/push";
 import { errorJson, HttpError, json } from "./http";
 import { purgePushDeliveryDiagnostics, recordApiDiagnostic } from "./repository";
 import { RELEASE_SOURCE_SHA, RELEASE_VERSION } from "./releaseMetadata";
@@ -57,6 +57,11 @@ const routes: Array<{ method: string; path: string; handler: RouteHandler }> = [
 		method: "POST",
 		path: "/v1/push/register",
 		handler: (request, env) => registerDevice(request, env),
+	},
+	{
+		method: "POST",
+		path: "/v1/push/registration/status",
+		handler: (request, env) => readOrdinaryPushRegistrationStatus(request, env),
 	},
 	{
 		method: "POST",

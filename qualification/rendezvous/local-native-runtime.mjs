@@ -370,8 +370,32 @@ async function applePushDeliveryLayer(){
  return delta;
 }
 
-async function readBeforeApplePushDelivery(name){
+const ordinaryPushRevocationPath='docs/rendezvous/ordinary-push-revocation-source-delta-v1.json';
+const ordinaryPushRevocationPin='b754ccfde00ade285a6f3def064fd0969860e0be3db6e4446bb7a5463eb7a142';
+
+async function ordinaryPushRevocationLayer(){
+ const raw=await readFile(join(repo,ordinaryPushRevocationPath));
+ need(sha(raw)===ordinaryPushRevocationPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_PUSH_REVOCATION_SOURCE_ONLY' &&
+      delta.base_source==='30c75a09a0c3d8038a54af13cd94a62f3a25f117' && delta.production_effect_authorized===false);
+ return delta;
+}
+
+async function readBeforeOrdinaryPushRevocation(name){
  const raw=await readFile(join(repo,name));
+ const layer=await ordinaryPushRevocationLayer();
+ const change=layer.changes[name] ?? layer.reference_changes[name];
+ if(!change) return raw;
+ if(name==='package-lock.json') return wrangler4164Previous(name,raw,layer);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+     previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeApplePushDelivery(name){
+ const raw=await readBeforeOrdinaryPushRevocation(name);
  const layer=await applePushDeliveryLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if(!change) return raw;
@@ -407,6 +431,25 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const revocation=await ordinaryPushRevocationLayer();
+ need(plan.reference_hashes[ordinaryPushRevocationPath]===ordinaryPushRevocationPin &&
+      plan.source_provenance.ordinary_push_revocation_delta_sha256===ordinaryPushRevocationPin &&
+      plan.source_provenance.ordinary_push_revocation_source_map_sha256===revocation.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===revocation.effective_source_map_sha256);
+ for(const [hashes,changes] of [[plan.source_hashes,revocation.changes],[plan.reference_hashes,revocation.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   await readBeforeOrdinaryPushRevocation(name);
+   hashes[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(revocation.reference_additions)){
+  need(plan.reference_hashes[name]===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[ordinaryPushRevocationPath];
+ need(mapHash(plan.source_hashes)===revocation.baseline_source_map_sha256);
+
  const delivery=await applePushDeliveryLayer();
  need(plan.reference_hashes[applePushDeliveryPath]===applePushDeliveryPin &&
       plan.source_provenance.apple_push_delivery_wiring_delta_sha256===applePushDeliveryPin &&

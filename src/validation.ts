@@ -123,6 +123,15 @@ export function validateRegister(input: RegisterRequest): void {
 	if (input.apns_environment && !VALID_ENVIRONMENTS.has(input.apns_environment)) {
 		throw new HttpError(400, "invalid_apns_environment");
 	}
+	if (input.replaces_revoked_registration_id !== undefined) {
+		if (typeof input.replaces_revoked_registration_id !== "string" ||
+			!/^[A-Za-z0-9_-]{1,160}$/.test(input.replaces_revoked_registration_id)) {
+			throw new HttpError(400, "unsafe_payload");
+		}
+		if (!Array.isArray(input.categories) || !input.categories.some(category => category === "ask_dj" || category === "dj_moments_v1")) {
+			throw new HttpError(400, "unsafe_payload");
+		}
+	}
 	if (input.moment_owner_hash !== undefined && (input.client_type === "watchos" ||
 		typeof input.moment_owner_hash !== "string" || !/^[a-f0-9]{64}$/.test(input.moment_owner_hash) ||
 		!Array.isArray(input.categories) || !input.categories.includes("dj_moments_v1"))) {

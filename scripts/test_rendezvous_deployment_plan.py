@@ -187,6 +187,8 @@ class PreparationTests(unittest.TestCase):
                          v.WATCH_WIDGET_INSTALLATION_PATH, *v.WATCH_WIDGET_INSTALLATION_SOURCES,
                          v.APPLE_PUSH_DELIVERY_PATH, *v.APPLE_PUSH_DELIVERY_SOURCES,
                          *v.APPLE_PUSH_DELIVERY_REFERENCES, *v.APPLE_PUSH_DELIVERY_ADDITIONS,
+                         v.ORDINARY_PUSH_REVOCATION_PATH, *v.ORDINARY_PUSH_REVOCATION_SOURCES,
+                         *v.ORDINARY_PUSH_REVOCATION_REFERENCES, *v.ORDINARY_PUSH_REVOCATION_ADDITIONS,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -244,6 +246,9 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in watch_widget['changes'].items()})
             delivery = v.apple_push_delivery_delta()
             for changes in (delivery['changes'], delivery['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
+            revocation = v.ordinary_push_revocation_delta()
+            for changes in (revocation['changes'], revocation['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
