@@ -153,6 +153,28 @@ before use. A rerun requires a new authorized store or rotation procedure.
 These commands perform local staging. They do not select a real device,
 rotate a credential, register a producer, or change any running service.
 
+### Stage the callback key in the protected signer environment
+
+The separately designated callback signer operator can use their existing
+GitHub admin login from their own host and owner-only signer store:
+
+`node deployment/moments/stage-callback-operator-secret.mjs /absolute/signer-store API_SOURCE_SHA PRIVATE_ARTIFACT_ID`
+
+The initial operation verifies the package and protected environment, refuses
+an existing remote key or existing local preparation, and passes the one
+role-local key directly to GitHub's encrypted environment secret
+`MOMENT_CALLBACK_OPERATOR_KEY`. Ensure there is one designated writer for
+that initial secret. Only the public key, fingerprint, and package identifiers
+are printed. The key stays in the signer operator store and the existing
+protected environment. A separate GitHub secret-writer credential is unnecessary.
+
+For proof, hand the approved original intent directly to signer custody as
+the protected environment secret `MOMENT_CALLBACK_ENROLLMENT_INTENT`. Dispatch
+`Stage private Moment callback signer custody` with the original package and
+the exact canonical Core manifest. The job emits only the public proof and
+checks approval expiry, key and transcript scope. Combine that proof with the
+independent Core proof before the protected deploy.
+
 ### Initial protected Worker deployment
 
 The standalone `Deploy private DJ Moment Workers` workflow accepts an
@@ -171,9 +193,13 @@ to contain the following protected decision:
 
 The `moment-private-workers-production` environment requires a reviewer
 and the protected main branch. Its Cloudflare custodian supplies the
-account-scoped `MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN`,
-`MOMENT_CALLBACK_SIGNING_ASSIGNMENTS` (the inner assignment JSON), and
-`MOMENT_PRIVATE_APPROVED_PROPOSAL` (the exact two-proof proposal).
+account-scoped `MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN` and
+`MOMENT_PRIVATE_APPROVED_PROPOSAL` (the exact two-proof proposal). The signer
+can use one of the two existing custody formats, either
+`MOMENT_CALLBACK_OPERATOR_KEY` staged above or
+`MOMENT_CALLBACK_SIGNING_ASSIGNMENTS` supplied by the approved signer
+operator. With the role key, the protected job derives the exact assignment
+and deletes its local copy after the deploy step.
 The HA private key remains in its own Core custody. Archive verification
 requires both private configurations and exact source-bound bytes before
 either Cloudflare operation. The signer step verifies that the supplied
