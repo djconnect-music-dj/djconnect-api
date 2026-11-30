@@ -115,10 +115,11 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	it("keeps the app Moment ingress closed without its separate authority binding", async () => {
 		const original = publish();
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
+		const { MOMENT_CORE_AUTHORITY: _, ...withoutAuthority } = env;
 		const response = await dispatchAppMoment(new Request("https://test.invalid/v1/push/moments/ios", {
 			method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + credential.token },
 			body: JSON.stringify(original),
-		}), env, () => now);
+		}), withoutAuthority, () => now);
 		expect(response?.status).toBe(503);
 		expect((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results).toHaveLength(0);
 	});
