@@ -749,6 +749,27 @@ describe("DJConnect API worker", () => {
 		expect((await read())?.moment_opt_in_id).not.toBe(optedBackIn?.moment_opt_in_id);
 	});
 
+	it("retires the previous Moments scope on same-token profile rebinding", async () => {
+		const authorization = await issueInstallAuth("example-ha-install");
+		const device_id = "djconnect-ios-ABCDEFGHIJKL";
+		const ha_user_hash = "a".repeat(64);
+		const payload = { device_id, ha_user_hash, apns_token: "example-owner-token",
+			categories: ["ask_dj", "dj_moments_v1"] };
+		const read = () => env.DB.prepare(
+			"SELECT id, ha_user_hash, moment_owner_hash, moment_opt_in_id FROM registrations WHERE device_id=?",
+		).bind(device_id).first<{ id: string; ha_user_hash: string; moment_owner_hash: string; moment_opt_in_id: string }>();
+		await registerDevice(authorization, { ...payload, moment_owner_hash: "b".repeat(64) });
+		const initial = await read();
+		expect(initial).toMatchObject({ ha_user_hash, moment_owner_hash: "b".repeat(64), moment_opt_in_id: expect.any(String) });
+		await registerDevice(authorization, { ...payload, moment_owner_hash: "b".repeat(64), locale: "nl" });
+		expect(await read()).toEqual(initial);
+		await registerDevice(authorization, { ...payload, moment_owner_hash: "c".repeat(64) });
+		expect(await read()).toMatchObject({ id: initial?.id, ha_user_hash, moment_owner_hash: "c".repeat(64) });
+		expect((await read())?.moment_opt_in_id).not.toBe(initial?.moment_opt_in_id);
+		await registerDevice(authorization, { ...payload, categories: ["ask_dj"] });
+		expect(await read()).toMatchObject({ id: initial?.id, ha_user_hash, moment_owner_hash: null, moment_opt_in_id: null });
+	});
+
 	it("does not deliver Ask DJ alerts to Moment-only or explicitly disabled app registrations", async () => {
 		const authorization = await issueInstallAuth("example-ha-install");
 		await registerDevice(authorization, {
