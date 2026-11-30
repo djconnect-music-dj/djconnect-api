@@ -123,6 +123,9 @@ export function validateRegister(input: RegisterRequest): void {
 	if (input.apns_environment && !VALID_ENVIRONMENTS.has(input.apns_environment)) {
 		throw new HttpError(400, "invalid_apns_environment");
 	}
+	if (input.registration_receipt_version !== undefined && input.registration_receipt_version !== 1) {
+		throw new HttpError(400, "unsafe_payload");
+	}
 	if (input.replaces_revoked_registration_id !== undefined) {
 		if (typeof input.replaces_revoked_registration_id !== "string" ||
 			!/^[A-Za-z0-9_-]{1,160}$/.test(input.replaces_revoked_registration_id)) {

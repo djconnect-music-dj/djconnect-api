@@ -72,6 +72,7 @@ export interface RegisterRequest {
 	app_version?: string;
 	locale?: string;
 	categories?: string[];
+	registration_receipt_version?: 1;
 	replaces_revoked_registration_id?: string;
 }
 
