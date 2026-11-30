@@ -36,3 +36,39 @@ Production sequencing:
 The packages do not create signer assignments, enroll a producer, or authorize
 a device. Keep the public API binding absent until the installed private services
 and independent authority evidence are verified.
+
+## Protected release and enrollment
+
+The `Private DJ Moment Worker artifact` workflow packages a successful
+`Validate` push on canonical API main. Its evidence ties the tarball digest,
+the artifact ID, and the validation run to the source SHA. The package includes
+the exact service and configuration SHA-256 digests and source SHA. Use those
+values for the separate Core-approved deployment record. The public API
+artifact and deployment workflow are separate.
+
+Before scheduling a protected private release, the production operator must
+establish these inputs:
+
+- A dedicated deployment identity with write access to the two named Workers
+  in the verified Cloudflare account, and a protected Core release record
+  approving the private artifact, account and both Worker names.
+- An independently confirmed active HA-dev ConfigEntry, its active DJConnect
+  install credential ID and installation ID, and its canonical HTTPS callback
+  endpoint on that original HA installation. Bind the actual audience,
+  generation and expiry to those identifiers in the protected assignment.
+- A distinct P-256 key in each service's custody. HA/Core generates and keeps
+  its producer private key in its protected local startup assignment. The
+  Cloudflare signer keeps its callback private key in its own Worker secret.
+  Each side publishes only the matching public SPKI and fingerprint for
+  reciprocal verification. Keep secrets out of GitHub artifacts and workflow
+  output. Neither Apple registration nor a bare install credential approves an
+  assignment.
+- A protected D1 enrollment operation that verifies the exact credential and
+  installation are still linked and enabled before writing to
+  `app_moment_producers`. Install and verify each private service before
+  enabling the public API service binding. A revoked or mismatched assignment
+  must continue to fail closed.
+
+The artifact workflow has no Cloudflare credential and performs no deployment
+or enrollment. Store-side key installation and readback belong to the
+separate protected release and enrollment authority.

@@ -1,0 +1,73 @@
+name: Private DJ Moment Worker artifact
+
+on:
+  workflow_run:
+    workflows: [Validate]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.id == 1275206655
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Package private service Worker bytes without deployment credentials
+        env:
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          npm ci
+          npm test -- --run test/moment-private-services.spec.ts
+          package="$RUNNER_TEMP/moment-private-workers"
+          node scripts/package_moment_private_services.mjs "$package"
+          jq -n --arg sha "$CANDIDATE_SHA" '{schema:1,source_sha:$sha}' > "$package/source.json"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -C "$package" -cf - . | gzip -n > moment-private-workers.tar.gz
+          sha256sum moment-private-workers.tar.gz | cut -d' ' -f1 > moment-private-workers.sha256
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moment-private-workers-${{ github.event.workflow_run.head_sha }}
+          path: moment-private-workers.tar.gz
+          if-no-files-found: error
+      - name: Write exact artifact and Validate provenance
+        env:
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+          VALIDATE_RUN_ID: ${{ github.event.workflow_run.id }}
+          ARTIFACT_ID: ${{ steps.package.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          jq -n \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg source_sha "$CANDIDATE_SHA" \
+            --arg validate_run_id "$VALIDATE_RUN_ID" \
+            --arg artifact_id "$ARTIFACT_ID" \
+            --arg artifact_sha256 "$(cat moment-private-workers.sha256)" \
+            '{schema:1,kind:"moment_private_worker_artifact",repository:$repository,
+              source_sha:$source_sha,validate_run_id:$validate_run_id,
+              artifact_id:$artifact_id,artifact_sha256:$artifact_sha256}' \
+            > moment-private-workers-evidence.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moment-private-workers-evidence-${{ github.event.workflow_run.head_sha }}
+          path: moment-private-workers-evidence.json
+          if-no-files-found: error
