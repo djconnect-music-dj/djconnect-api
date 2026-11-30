@@ -106,11 +106,23 @@ class PreparationTests(unittest.TestCase):
     def test_mac_widget_successor_retains_exact_historical_inputs(self):
         delta = v.mac_widget_delta()
         for name, change in {**delta['changes'], **delta['reference_changes']}.items():
-            raw = (v.ROOT / name).read_bytes()
+            raw = v.read_before_watch_widget_installation(name)
             with self.subTest(source=name):
                 self.assertEqual(v.digest(v.mac_widget_previous_bytes(name, raw)), change['before'])
                 with self.assertRaises(ValueError):
                     v.mac_widget_previous_bytes(name, raw + b'\n')
+
+    def test_watch_widget_successor_retains_historical_inputs_and_rejects_tampering(self):
+        delta = v.watch_widget_installation_delta()
+        safe_path = v.safe_path
+        with tempfile.TemporaryDirectory() as directory:
+            modified = Path(directory) / 'modified'
+            for name, change in delta['changes'].items():
+                self.assertEqual(v.digest(v.read_before_watch_widget_installation(name)), change['before'])
+                modified.write_bytes((v.ROOT / name).read_bytes() + b'\n')
+                with self.subTest(source=name), patch.object(v, 'safe_path',
+                        side_effect=lambda path: modified if path == name else safe_path(path)):
+                    self.rejects(self.plan)
 
     def test_protected_supplier_survives_squash_and_branch_cleanup(self):
         # Model main checkout with no PR/intermediate history or object fallback.
@@ -171,6 +183,10 @@ class PreparationTests(unittest.TestCase):
                          v.MAC_WIDGET_PATH, *v.MAC_WIDGET_SOURCES, *v.MAC_WIDGET_REFERENCES,
                          v.NPM_DEPENDENCY_DELTA, v.NPM_DEPENDENCY_PROVENANCE, *v.NPM_DEPENDENCY_SOURCES,
                          v.PRIVATE_ASK_DJ_REPLY_DELTA, *v.PRIVATE_ASK_DJ_REPLY_SOURCES, *v.PRIVATE_ASK_DJ_REPLY_REFERENCES,
+                         v.APPLE_MOMENT_PLATFORM_PATH, v.APPLE_MOMENT_PLATFORM_REFERENCE,
+                         v.WATCH_WIDGET_INSTALLATION_PATH, *v.WATCH_WIDGET_INSTALLATION_SOURCES,
+                         v.APPLE_PUSH_DELIVERY_PATH, *v.APPLE_PUSH_DELIVERY_SOURCES,
+                         *v.APPLE_PUSH_DELIVERY_REFERENCES, *v.APPLE_PUSH_DELIVERY_ADDITIONS,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -221,6 +237,13 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in {**npm_dependency['changes'], **npm_dependency['reference_changes']}.items()})
             private_reply = v.private_ask_dj_reply_delta()
             for changes in (private_reply['changes'], private_reply['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
+            moment_platform = v.apple_moment_platform_delta()
+            pinned.update({name: change['after'] for name, change in moment_platform['reference_changes'].items()})
+            watch_widget = v.watch_widget_installation_delta()
+            pinned.update({name: change['after'] for name, change in watch_widget['changes'].items()})
+            delivery = v.apple_push_delivery_delta()
+            for changes in (delivery['changes'], delivery['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()

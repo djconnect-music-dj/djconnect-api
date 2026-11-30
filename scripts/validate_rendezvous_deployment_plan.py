@@ -1964,6 +1964,34 @@ def mac_widget_delta():
     return delta
 
 
+APPLE_MOMENT_PLATFORM_PATH = 'docs/rendezvous/apple-moment-platform-source-delta-v1.json'
+APPLE_MOMENT_PLATFORM_PIN = '3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8'
+APPLE_MOMENT_PLATFORM_REFERENCE = 'qualification/watch-moment/source-manifest.json'
+SOURCE_PROVENANCE.update(apple_moment_platform_delta_sha256=APPLE_MOMENT_PLATFORM_PIN)
+
+
+def apple_moment_platform_delta():
+    delta = pinned_working_proof(APPLE_MOMENT_PLATFORM_PATH, APPLE_MOMENT_PLATFORM_PIN)
+    require(type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'APPLE_MOMENT_PLATFORM_SOURCE_ONLY'
+            and delta['base_source'] == '286456cef6a3c7398a9d2c41645ae65f350b4015'
+            and delta['production_effect_authorized'] is False
+            and set(delta['reference_changes']) == {APPLE_MOMENT_PLATFORM_REFERENCE})
+    return delta
+
+
+def apple_moment_platform_previous_bytes(name, raw):
+    if name != APPLE_MOMENT_PLATFORM_REFERENCE:
+        return raw
+    import base64
+    change = apple_moment_platform_delta()['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 NPM_DEPENDENCY_DELTA = 'docs/rendezvous/npm-dependency-source-delta-v1.json'
 NPM_DEPENDENCY_PIN = '75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd'
 NPM_DEPENDENCY_MAP = '7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082'
@@ -2029,6 +2057,7 @@ def private_ask_dj_reply_previous_bytes(name, raw):
 
 
 def npm_dependency_previous_bytes(name, raw):
+    raw = apple_moment_platform_previous_bytes(name, raw)
     raw = private_ask_dj_reply_previous_bytes(name, raw)
     if name not in NPM_DEPENDENCY_SOURCES | WRANGLER_4164_REFERENCES:
         return raw
@@ -2102,9 +2131,102 @@ def supported_builds_previous_bytes(name, raw):
     return previous
 
 
+WATCH_WIDGET_INSTALLATION_PATH = 'docs/rendezvous/watch-widget-installation-source-delta-v1.json'
+WATCH_WIDGET_INSTALLATION_PIN = 'a79de4bb84740bd29f9139264bc3c3d6e81a360641ff793f02519fc0f3d746a2'
+WATCH_WIDGET_INSTALLATION_MAP = 'fb33ac76060c19d540ab4c7f2b7d7c0dcfaa770bc55956c509ba52efd16ba109'
+WATCH_WIDGET_INSTALLATION_SOURCES = {
+    'src/native-push/installation-first-key.ts', 'src/native-push/installation-policy.ts',
+    'src/native-push/installation-reauthorization.ts', 'src/native-push/installation-surface-enrol.ts',
+}
+SOURCE_PROVENANCE.update(watch_widget_installation_delta_sha256=WATCH_WIDGET_INSTALLATION_PIN,
+                         watch_widget_installation_source_map_sha256=WATCH_WIDGET_INSTALLATION_MAP)
+
+
+def watch_widget_installation_delta():
+    delta = pinned_working_proof(WATCH_WIDGET_INSTALLATION_PATH, WATCH_WIDGET_INSTALLATION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'candidate', 'changes',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_WATCH_WIDGET_INSTALLATION_SOURCE_ONLY'
+            and delta['base_source'] == 'f4a25141f6aa8f47f538d8da42d9ff7a6fc57e00'
+            and delta['candidate'] == 'd840aca3bcef81cf82d249285cce557d78a61e51'
+            and delta['baseline_source_map_sha256'] == PRIVATE_ASK_DJ_REPLY_MAP
+            and delta['effective_source_map_sha256'] == WATCH_WIDGET_INSTALLATION_MAP
+            and set(delta['changes']) == WATCH_WIDGET_INSTALLATION_SOURCES
+            and delta['production_effect_authorized'] is False)
+    return delta
+
+
+APPLE_PUSH_DELIVERY_PATH = 'docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json'
+APPLE_PUSH_DELIVERY_PIN = '61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346'
+APPLE_PUSH_DELIVERY_MAP = '4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04'
+APPLE_PUSH_DELIVERY_SOURCES = {'rendezvous-build-inputs.json', 'src/index.ts',
+                               'src/repositories/registrations.ts', 'src/validation.ts'}
+APPLE_PUSH_DELIVERY_REFERENCES = {'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+                                  'qualification/watch-moment/source-manifest.json',
+                                  'scripts/test_production_d1_migrations.py'}
+APPLE_PUSH_DELIVERY_ADDITIONS = {'docs/push/APP_MOMENT_CORE_CALLBACK_V1.md',
+    'migrations/0019_app_moment_opt_in.sql', 'migrations/0020_watch_moment_operations.sql',
+    'migrations/0021_app_moment_owner.sql', 'migrations/0022_app_moment_producers.sql',
+    'migrations/0023_host_app_wake_receiving.sql', 'src/types.ts', 'src/watch-lifecycle/restore-dispatch.ts',
+    'src/watch-moment/callback-signer.ts', 'src/watch-moment/core-authority.ts',
+    'src/watch-moment/dispatch.ts', 'src/watch-moment/producer-proof.ts',
+    'src/watch-lifecycle/dispatch-fence.ts', 'src/watch-lifecycle/dispatch-identity.ts',
+    'src/watch-lifecycle/registry-scope.ts', 'src/watch-lifecycle/restore-authority.ts',
+    'src/watch-moment/http.ts', 'src/watch-moment/payload.ts',
+    'src/watch-moment/relay.ts', 'src/watch-moment/service.ts',
+    'src/watch-moment/store.ts', 'src/watch-moment/wire.ts'}
+SOURCE_PROVENANCE.update(apple_push_delivery_wiring_delta_sha256=APPLE_PUSH_DELIVERY_PIN,
+                         apple_push_delivery_wiring_source_map_sha256=APPLE_PUSH_DELIVERY_MAP)
+
+
+def apple_push_delivery_delta():
+    delta = pinned_working_proof(APPLE_PUSH_DELIVERY_PATH, APPLE_PUSH_DELIVERY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PUSH_DELIVERY_WIRING_SOURCE_ONLY'
+            and delta['base_source'] == '9d03f8f051c30b787e7f15c7cb34b97e50763e4d'
+            and delta['baseline_source_map_sha256'] == WATCH_WIDGET_INSTALLATION_MAP
+            and delta['effective_source_map_sha256'] == APPLE_PUSH_DELIVERY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == APPLE_PUSH_DELIVERY_SOURCES
+            and set(delta['reference_changes']) == APPLE_PUSH_DELIVERY_REFERENCES
+            and set(delta['reference_additions']) == APPLE_PUSH_DELIVERY_ADDITIONS)
+    return delta
+
+
+def read_before_apple_push_delivery(name):
+    raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_DELIVERY_SOURCES | APPLE_PUSH_DELIVERY_REFERENCES:
+        return raw
+    import base64
+    delta = apple_push_delivery_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
+def read_before_watch_widget_installation(name):
+    raw = read_before_apple_push_delivery(name)
+    if name not in WATCH_WIDGET_INSTALLATION_SOURCES:
+        return raw
+    import base64
+    change = watch_widget_installation_delta()['changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
 def wrangler_4164_previous_bytes(name):
     raw = supported_builds_previous_bytes(name, apple_push_routing_previous_bytes(
-        name, widget_admission_previous_bytes(name, safe_path(name).read_bytes())))
+        name, widget_admission_previous_bytes(name, read_before_watch_widget_installation(name))))
     if name not in WRANGLER_4160_SOURCES | WRANGLER_4164_REFERENCES:
         return raw
     delta = wrangler_4164_delta()
@@ -2160,7 +2282,7 @@ def baseline():
     refs[SUPPORTED_BUILDS_DELTA_PATH] = SUPPORTED_BUILDS_DELTA_PIN
     push = apple_push_routing_delta()
     for name, change in push['changes'].items():
-        previous = private_ask_dj_reply_previous_bytes(name, safe_path(name).read_bytes())
+        previous = private_ask_dj_reply_previous_bytes(name, read_before_watch_widget_installation(name))
         require(sources[name] == change['before'] == digest(apple_push_routing_previous_bytes(name, previous)))
         sources[name] = change['after']
     require(source_map_digest(sources) == APPLE_PUSH_ROUTING_MAP)
@@ -2171,7 +2293,7 @@ def baseline():
     for hashes, changes in ((sources, widget['changes']), (refs, widget['reference_changes'])):
         for name, change in changes.items():
             require(hashes[name] == change['before']
-                    == digest(widget_admission_previous_bytes(name, safe_path(name).read_bytes())))
+                    == digest(widget_admission_previous_bytes(name, read_before_watch_widget_installation(name))))
             hashes[name] = change['after']
     require(source_map_digest(sources) == WIDGET_ADMISSION_MAP)
     refs[WIDGET_ADMISSION_PATH] = WIDGET_ADMISSION_PIN
@@ -2179,7 +2301,7 @@ def baseline():
     for hashes, changes in ((sources, rotation['changes']), (refs, rotation['reference_changes'])):
         for name, change in changes.items():
             require(hashes[name] == change['before']
-                    == digest(alert_rotation_previous_bytes(name, safe_path(name).read_bytes())))
+                    == digest(alert_rotation_previous_bytes(name, read_before_watch_widget_installation(name))))
             hashes[name] = change['after']
     require(source_map_digest(sources) == ALERT_ROTATION_MAP)
     refs[ALERT_ROTATION_PATH] = ALERT_ROTATION_PIN
@@ -2187,7 +2309,7 @@ def baseline():
     for hashes, changes in ((sources, mac['changes']), (refs, mac['reference_changes'])):
         for name, change in changes.items():
             require(hashes[name] == change['before']
-                    == digest(mac_widget_previous_bytes(name, safe_path(name).read_bytes())))
+                    == digest(mac_widget_previous_bytes(name, read_before_watch_widget_installation(name))))
             hashes[name] = change['after']
     require(source_map_digest(sources) == MAC_WIDGET_MAP)
     refs[MAC_WIDGET_PATH] = MAC_WIDGET_PIN
@@ -2195,7 +2317,7 @@ def baseline():
     for hashes, changes in ((sources, dependency['changes']), (refs, dependency['reference_changes'])):
         for name, change in changes.items():
             require(hashes[name] == change['before']
-                    == digest(npm_dependency_previous_bytes(name, safe_path(name).read_bytes())))
+                    == digest(npm_dependency_previous_bytes(name, read_before_watch_widget_installation(name))))
             hashes[name] = change['after']
     require(source_map_digest(sources) == NPM_DEPENDENCY_MAP)
     dependency_pin = dependency['reference_additions'][NPM_DEPENDENCY_PROVENANCE]
@@ -2219,10 +2341,33 @@ def baseline():
     for hashes, changes in ((sources, private_reply['changes']), (refs, private_reply['reference_changes'])):
         for name, change in changes.items():
             require(hashes[name] == change['before']
-                    == digest(private_ask_dj_reply_previous_bytes(name, safe_path(name).read_bytes())))
+                    == digest(private_ask_dj_reply_previous_bytes(
+                         name, apple_moment_platform_previous_bytes(name, read_before_watch_widget_installation(name)))))
             hashes[name] = change['after']
     require(source_map_digest(sources) == PRIVATE_ASK_DJ_REPLY_MAP)
     refs[PRIVATE_ASK_DJ_REPLY_DELTA] = PRIVATE_ASK_DJ_REPLY_PIN
+    name = APPLE_MOMENT_PLATFORM_REFERENCE
+    change = apple_moment_platform_delta()['reference_changes'][name]
+    require(refs[name] == change['before']
+            == digest(apple_moment_platform_previous_bytes(name, read_before_watch_widget_installation(name))))
+    refs[name] = change['after']
+    refs[APPLE_MOMENT_PLATFORM_PATH] = APPLE_MOMENT_PLATFORM_PIN
+    delta = watch_widget_installation_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for name, change in delta['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_watch_widget_installation(name)))
+        sources[name] = change['after']
+    require(source_map_digest(sources) == WATCH_WIDGET_INSTALLATION_MAP)
+    refs[WATCH_WIDGET_INSTALLATION_PATH] = WATCH_WIDGET_INSTALLATION_PIN
+    delivery = apple_push_delivery_delta()
+    for hashes, changes in ((sources, delivery['changes']), (refs, delivery['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_apple_push_delivery(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == APPLE_PUSH_DELIVERY_MAP
+            and not APPLE_PUSH_DELIVERY_ADDITIONS.intersection(sources.keys() | refs.keys()))
+    refs.update(delivery['reference_additions'])
+    refs[APPLE_PUSH_DELIVERY_PATH] = APPLE_PUSH_DELIVERY_PIN
     return sources, refs
 
 

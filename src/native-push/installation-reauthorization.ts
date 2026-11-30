@@ -32,7 +32,7 @@ function widget(delegation:Enrolment, env:AppEnv) {
  const target=widgetInstallationTarget(p.platform);
  need(target&&p.token_role==="widget"&&p.activity_profile===null&&!p.external_content_allowed&&
   p.apns_environment===env.APNS_ENVIRONMENT&&p.target.app_bundle_id===target.bundle&&
-  p.target.extension_bundle_id===target.bundle+".track-insight-widget"&&p.target.widget_kind==="DJConnectSessionWidget","native_role_scope_mismatch",403);
+  p.target.extension_bundle_id===target.extensionBundle&&p.target.widget_kind===target.kind,"native_role_scope_mismatch",403);
  return target.apple;
 }
 /** Only this principal's genuine saved Apple key and a newer exact publication qualify. */

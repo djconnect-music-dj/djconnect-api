@@ -1,4 +1,7 @@
 import hashlib
+import json
+import re
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -71,3 +74,48 @@ class ProductionD1MigrationTests(unittest.TestCase):
         (self.directory / "nested").mkdir()
         with self.assertRaisesRegex(ValueError, "Unexpected entry"):
             self.verify(self.first)
+
+
+class HostAppWakeReceivingMigrationTests(unittest.TestCase):
+    root = Path(__file__).resolve().parents[1]
+    filename = "0023_host_app_wake_receiving.sql"
+
+    @staticmethod
+    def schema(db):
+        return dict(db.execute("SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"))
+
+    def test_installs_empty_exact_receiving_schema_and_preserves_existing_state(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("PRAGMA foreign_keys=ON")
+        migrations = self.root / "migrations"
+        for path in sorted(migrations.glob("*.sql")):
+            if path.name >= self.filename:
+                break
+            db.executescript(path.read_text())
+        db.execute(
+            "INSERT INTO install_tokens (id, ha_install_id, token_hash, token_prefix) VALUES (?, ?, ?, ?)",
+            ("preserved-install", "example-ha", "sample-token-hash", "example"),
+        )
+        before = self.schema(db)
+        db.executescript((migrations / self.filename).read_text())
+        after = self.schema(db)
+        self.assertEqual({name: after[name] for name in before}, before)
+        added = set(after) - set(before)
+        self.assertTrue(added)
+        self.assertTrue(all(name.startswith(("host_app_wake_", "host_wake_")) for name in added))
+        self.assertEqual(db.execute("SELECT id FROM install_tokens").fetchall(), [("preserved-install",)])
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(db.execute("SELECT * FROM host_wake_current_verified_targets").fetchall(), [])
+        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+            if name in added:
+                self.assertEqual(db.execute(f'SELECT count(*) FROM "{name}"').fetchone(), (0,))
+        receiving_guard = self.root / "coordinator/host-app-wake-receiving/guard-schema.ts"
+        expected = json.loads(re.search(r"const expected = (\{[^\n]+\}) as const", receiving_guard.read_text())[1])
+        self.assertEqual(len(expected), 7)
+        for name, digest in expected.items():
+            with self.subTest(name=name):
+                text = re.sub(r"--[^\n]*", "", after[name]).strip()
+                text = re.sub(r"CREATE (VIEW|TRIGGER) IF NOT EXISTS", r"CREATE \1", text)
+                text = re.sub(r"\s+", " ", text).removesuffix(";").strip()
+                self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), digest)

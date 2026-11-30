@@ -8,16 +8,33 @@ export interface Operation {
 }
 export interface Limits { capacity: number; installationCapacity: number; recipientBurst: number }
 
+export interface MomentRegistration extends Registration {
+	moment_opt_in_id?: string | null;
+	moment_opt_in_at_ms?: number | null;
+}
+
+function optInFence(registration: MomentRegistration, prefix = "") {
+	// Watch preference authority is independently verified and predates app opt-in columns.
+	if (registration.client_type === "watchos") return { clause: "", values: [] };
+	return {
+		clause: ` AND ${prefix}moment_opt_in_id=? AND ${prefix}moment_opt_in_at_ms=? AND ${prefix}moment_owner_hash IS ?`,
+		values: [registration.moment_opt_in_id, registration.moment_opt_in_at_ms, registration.moment_owner_hash ?? null],
+	};
+}
+
 export class MomentStore {
 	constructor(private readonly db: D1Database) {}
 	get(key: string) { return this.db.prepare("SELECT * FROM watch_moment_operations WHERE operation_key=?").bind(key).first<Operation>(); }
 	publication(key: string) { return this.db.prepare("SELECT * FROM watch_moment_operations WHERE publication_key=?").bind(key).first<Operation>(); }
-	async current(registration: Registration, active: boolean, originalCipher = false) {
-		const actual = await this.db.prepare("SELECT * FROM registrations WHERE id=?").bind(registration.id).first<Registration>();
+	async current(registration: MomentRegistration, active: boolean, originalCipher = false) {
+		const actual = await this.db.prepare("SELECT * FROM registrations WHERE id=?").bind(registration.id).first<MomentRegistration>();
 		if (!actual) return false;
 		for (const key of ["id", "ha_install_id", "ha_user_hash", "device_id", "client_type", "apns_token_hash", "topic", "app_bundle_id", "apns_environment"] as const) {
 			if (actual[key] !== registration[key]) return false;
 		}
+		if (registration.client_type !== "watchos" && ((actual.moment_owner_hash ?? null) !== (registration.moment_owner_hash ?? null)
+			|| actual.moment_opt_in_id !== registration.moment_opt_in_id
+			|| actual.moment_opt_in_at_ms !== registration.moment_opt_in_at_ms)) return false;
 		if (originalCipher && (actual.apns_token_ciphertext !== registration.apns_token_ciphertext || actual.apns_token_nonce !== registration.apns_token_nonce)) return false;
 		return !active || (actual.disabled === 0 && actual.invalid === 0 && actual.categories_json === registration.categories_json);
 	}
@@ -40,29 +57,41 @@ export class MomentStore {
 		 AND attempts<3 AND next_attempt_ms<=? AND expires_at_ms>?`).bind(lease, row.operation_key, row.request_hash, row.registration_hash, now, now).run();
 		return (r.meta.changes ?? 0) === 1;
 	}
-	async mark(row: Operation, now: number, r: Registration) {
+	async mark(row: Operation, now: number, r: MomentRegistration) {
+		const optIn = optInFence(r);
 		const result = await this.db.prepare(`UPDATE watch_moment_operations SET state='dispatching'
 		 WHERE operation_key=? AND lease_id=? AND state='reserved' AND expires_at_ms>?
 		 AND EXISTS(SELECT 1 FROM registrations WHERE id=? AND ha_install_id=? AND ha_user_hash=? AND device_id=?
-		 AND client_type='watchos' AND apns_token_hash=? AND topic=? AND app_bundle_id=? AND apns_environment=?
-		 AND categories_json=? AND disabled=0 AND invalid=0)`)
-			.bind(row.operation_key, row.lease_id, now, r.id, r.ha_install_id, r.ha_user_hash, r.device_id,
-				r.apns_token_hash, r.topic, r.app_bundle_id, r.apns_environment, r.categories_json).run();
+		 AND client_type=? AND apns_token_hash=? AND topic=? AND app_bundle_id=? AND apns_environment=?
+		 AND categories_json=? AND disabled=0 AND invalid=0${optIn.clause})`)
+			.bind(row.operation_key, row.lease_id, now, r.id, r.ha_install_id, r.ha_user_hash, r.device_id, r.client_type,
+				r.apns_token_hash, r.topic, r.app_bundle_id, r.apns_environment, r.categories_json, ...optIn.values).run();
 		return (result.meta.changes ?? 0) === 1;
 	}
-	async canDispatch(row: Operation, r: Registration) {
+	async canDispatch(row: Operation, r: MomentRegistration) {
+		const optIn = optInFence(r, "reg.");
 		const active = await this.db.prepare(`SELECT 1 FROM watch_moment_operations AS op
 		 JOIN registrations AS reg ON reg.id=?
 		 WHERE op.operation_key=? AND op.lease_id=? AND op.state='dispatching'
 		 AND op.request_hash=? AND op.registration_hash=?
-		 AND reg.ha_install_id=? AND reg.ha_user_hash=? AND reg.device_id=? AND reg.client_type='watchos'
+		 AND reg.ha_install_id=? AND reg.ha_user_hash=? AND reg.device_id=? AND reg.client_type=?
 		 AND reg.apns_token_hash=? AND reg.topic=? AND reg.app_bundle_id=? AND reg.apns_environment=?
 		 AND reg.categories_json=? AND reg.disabled=0 AND reg.invalid=0
-		 AND reg.apns_token_ciphertext IS ? AND reg.apns_token_nonce IS ?`)
+		 AND reg.apns_token_ciphertext IS ? AND reg.apns_token_nonce IS ?${optIn.clause}`)
 			.bind(r.id, row.operation_key, row.lease_id, row.request_hash, row.registration_hash,
-				r.ha_install_id, r.ha_user_hash, r.device_id, r.apns_token_hash, r.topic,
-				r.app_bundle_id, r.apns_environment, r.categories_json, r.apns_token_ciphertext, r.apns_token_nonce).first();
+				r.ha_install_id, r.ha_user_hash, r.device_id, r.client_type, r.apns_token_hash, r.topic,
+				r.app_bundle_id, r.apns_environment, r.categories_json, r.apns_token_ciphertext, r.apns_token_nonce, ...optIn.values).first();
 		return active !== null;
+	}
+	async invalidateRejectedRegistration(registration: MomentRegistration) {
+		const r = registration;
+		const optIn = optInFence(r);
+		const code = r.client_type === "watchos" ? "InvalidWatchToken" : "InvalidMomentToken";
+		await this.db.prepare(`UPDATE registrations SET disabled=1,invalid=1,last_error_code=?
+		 WHERE id=? AND apns_token_hash=? AND ha_install_id=? AND ha_user_hash=? AND device_id=? AND topic=? AND apns_environment=?
+		 AND apns_token_nonce IS ?${optIn.clause}`)
+			.bind(code, r.id, r.apns_token_hash, r.ha_install_id, r.ha_user_hash, r.device_id, r.topic, r.apns_environment,
+				r.apns_token_nonce, ...optIn.values).run();
 	}
 	async finish(row: Operation, state: State, status: number | null, next: number) {
 		await this.db.prepare(`UPDATE watch_moment_operations SET state=?,provider_status=?,next_attempt_ms=?

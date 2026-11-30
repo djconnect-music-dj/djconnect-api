@@ -1,4 +1,4 @@
-import { installationNativePolicy, macWidgetApplePolicy } from "./installation-policy";
+import { installationNativePolicy, macWidgetApplePolicy, watchWidgetApplePolicy } from "./installation-policy";
 import { canonical } from "../surface-push/wire";
 import type { NativeAppleEvidencePolicy } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { createWidgetFirstKeyAppleVerifier } from "./first-key-apple";
@@ -69,6 +69,7 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
    });
    const verifyIOS = createWidgetFirstKeyAppleVerifier(selected.apple);
    const verifyMac = createWidgetFirstKeyAppleVerifier(macWidgetApplePolicy);
+   const verifyWatch = createWidgetFirstKeyAppleVerifier(watchWidgetApplePolicy);
    const policy: WidgetFirstKeyPolicy = {
     id: selected.id, expiresAt: selected.expiresAt, isCurrent: live,
     async isPairCurrent(credentialId, original) {
@@ -79,10 +80,10 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
     pairSqlGuard(credentialId, original) {
      return credentialId === credential.id && live() ? query(original) : { sql: "0", values: [] };
     },
-    // Both verifier results carry the Apple-signed app identity. The role
+    // Verifier results carry the Apple-signed app identity. The role
     // endpoints bind the requested platform to that stored identity.
     async verifyApple(...proof) {
-     return await verifyIOS(...proof) || await verifyMac(...proof);
+     return await verifyIOS(...proof) || await verifyMac(...proof) || await verifyWatch(...proof);
     },
    };
    return await createWidgetFirstKeyHandler(db, origin, live, policy, async (_request, decision) => {

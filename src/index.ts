@@ -11,6 +11,9 @@ import { dispatchSurfaceRequest } from "./surface-push/dispatch";
 import { dispatchInstallationSurfaceRequest } from "./native-push/installation-surface-dispatch";
 import { dispatchNativeInstallationRequest } from "./native-push/installation-dispatch";
 import { dispatchPrivateReceivingRequest } from "./host-wake-receiving/dispatch";
+import { dispatchAppMoment } from "./watch-moment/dispatch";
+export { AppMomentCoreAuthority } from "./watch-moment/core-authority";
+export { AppMomentCallbackSigner } from "./watch-moment/callback-signer";
 
 type RouteHandler = (request: Request, env: AppEnv, ctx: ExecutionContext, url: URL) => Promise<Response>;
 
@@ -78,6 +81,8 @@ export default {
 		if (nativeInstallation) return await nativeInstallation;
 		const privateReceiving = dispatchPrivateReceivingRequest(request, env, Date.now, fetch);
 		if (privateReceiving) return await privateReceiving;
+		const moment = dispatchAppMoment(request, env);
+		if (moment) return await moment;
 		const issuerUnavailable = await dispatchSurfaceRequest(request, env);
 		if (issuerUnavailable) return issuerUnavailable;
 		const rendezvousUnavailable = await dispatchRendezvousRequest(request, env);

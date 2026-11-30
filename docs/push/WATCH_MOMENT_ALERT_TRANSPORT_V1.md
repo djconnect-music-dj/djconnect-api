@@ -39,14 +39,26 @@ against its once record. It does not require a currently active registration,
 encrypted token or current-owner credential. Its server-supplied authority must
 remain specific to that original withdrawal; no send authority is inferred.
 
-The exact registered Watch app, owner, installation, device, environment and
-encrypted token binding must match an actual row in the existing API database.
+The existing Watch composition selects the Watch app. An independent server
+composition can select the iPhone/iPad app or the Mac app only when it supplies
+the same original publication and current recipient checks. The selected app
+must match the exact registration's platform, bundle and APNs topic. The owner,
+installation, device, environment and encrypted token binding must match the
+same database row. The request cannot select the transport's platform.
 The send marker atomically checks that registration, and the provider handoff
 reads it again to deny a shared-store opt-out, owner switch or token rotation
 even when a caller still holds an earlier admission snapshot.
 Publications from before current opt-in or
-pairing are denied. Final checks occur after asynchronous work, including after
-token decryption/provider signing and directly before provider fetch. Expiry,
+pairing are denied.
+For iPhone, iPad and Mac, an app registration must carry a recorded opt-in
+incarnation and timestamp. Both are checked at the atomic send claim, at the
+provider handoff, and when invalidating a provider-rejected token. Turning the
+category off and back on with the same token cannot admit the old publication.
+Watch continues to use the separately signed preference. Historical app rows
+start without an incarnation until an authenticated registration records one. Final checks occur after asynchronous work, including after
+token decryption/provider signing and directly before provider fetch. At that boundary the
+transport asks the original authority to recheck the same publication and
+recipient, then reads the operation and device opt-in together. Expiry,
 revocation, cancellation and local clock rollback deny new effects.
 
 `store.ts` uses actual SQLite conditional writes and unique original identities.
@@ -85,9 +97,10 @@ the notification timestamp neither grants access nor changes content retention.
 Core/Apple must adopt the same pinned fixture or identify concrete corrections.
 Core must supply the actual original publication/current recipient authority;
 Apple must adopt the notification category/preference and exact cold-start-open
-decoder/detail read. Only then can API bind the genuine verifier and root assembly,
-select and migrate the existing database schema through the normal protected
-deployment procedure, and qualify a concrete test plan. No inferred permission
+decoder/detail read. The numbered additive migration prepares the same operation ledger used in the
+standalone qualification. It does not activate a route. Activating delivery
+still requires the genuine verifier and root assembly, protected deployment,
+and qualification with real devices. No inferred permission
 tuple or fake native key is an acceptable substitute.
 
 Local workerd tests use real SQLite and real WebCrypto with synthetic authority

@@ -1,10 +1,21 @@
 import type { Fetcher } from "../apns";
+import { sha256Hex } from "../crypto";
 import type { AppEnv } from "../types";
 import { existingRelaySender, type Sender } from "../watch-moment/relay";
 import { WatchDispatchFence } from "./dispatch-fence";
-import { watchRestoreActorName, type WatchDispatchScope } from "./dispatch-identity";
+import { watchDispatchScopeBinding, watchRestoreActorName, type WatchDispatchScope } from "./dispatch-identity";
 import { WatchRestoreAuthority, type WatchPreferenceState } from "./restore-authority";
 import { readWatchPreferenceState } from "./registry-scope";
+
+const restoredScopes = new WeakMap<Sender, Readonly<WatchDispatchScope>>();
+
+/** Only the stable restore actor's sender can use separate Watch preference. */
+export async function matchesRestoredWatchRecipient(sender: Sender, installation: string, recipientBinding: string) {
+	const scope = restoredScopes.get(sender);
+	if (!scope || scope.installation !== installation) return false;
+	const binding = watchDispatchScopeBinding(scope);
+	return binding !== null && await sha256Hex(binding) === recipientBinding;
+}
 
 /** Closed sender inside the stable actor. Its owner must authorize the exact attempt and scope. */
 export function createRestoredWatchSender(
@@ -12,7 +23,7 @@ export function createRestoredWatchSender(
 	scope: WatchDispatchScope, now: () => number, fetcher: Fetcher = fetch,
 ): Sender {
 	const enrolled = Object.freeze({ ...scope });
-	return async (registration, payload, context) => {
+	const sender: Sender = async (registration, payload, context) => {
 		if (!context.attempt) throw new Error("watch_dispatch_unavailable");
 		const { operation, lease } = context.attempt;
 		const name = await watchRestoreActorName(enrolled);
@@ -38,4 +49,6 @@ export function createRestoredWatchSender(
 			},
 		});
 	};
+	restoredScopes.set(sender, enrolled);
+	return sender;
 }

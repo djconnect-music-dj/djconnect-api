@@ -29,7 +29,7 @@ import { ISSUER_PREFIX, signingBytes, type Enrolment, type Statement } from "../
 import { createInstallationPublisher } from "../src/native-push/installation-publisher";
 import { createInstallationSurfaceEnrol, installationEnrolPath, installationEnrolSigningBytes } from "../src/native-push/installation-surface-enrol";
 import { createInstallationSurfaceService } from "../src/native-push/installation-surface-dispatch";
-import { installationNativePolicy, macWidgetApplePolicy } from "../src/native-push/installation-policy";
+import { installationNativePolicy, macWidgetApplePolicy, watchWidgetApplePolicy } from "../src/native-push/installation-policy";
 import type { AppEnv } from "../src/types";
 
 const db = env.DB, origin = "https://api.djconnect.dev";
@@ -165,6 +165,31 @@ it("requires the saved Apple app identity to match the macOS WidgetKit role", as
    receipt.operation_id).run();
  expect((await send(declaration)).status).toBe(403);
  const reply = await send(mac);
+ expect(reply.status).toBe(200);
+ expect(await reply.json()).toMatchObject({ success: true, state: "enrolled" });
+});
+
+it("admits only the exact native Watch identity and Smart Stack target for the Watch WidgetKit role", async () => {
+ const watch = structuredClone(declaration);
+ watch.policy.platform = "watchos";
+ watch.policy.target = { app_bundle_id: "dev.djconnect.ios.watch",
+  extension_bundle_id: "dev.djconnect.ios.watch.complications", widget_kind: "DJConnectComplication" };
+ const enrol = createInstallationSurfaceEnrol(config, () => true);
+ const send = async (target: Enrolment) => enrol(post(installationEnrolPath, await enrolBody(target), credential.token));
+ expect((await send(watch)).status).toBe(403); // iPhone App Attest cannot authorize the Watch.
+ await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=? WHERE operation_id=?")
+  .bind(canonical({ profile: "host_wake_apple_assertion_properties_v2", app_identifier: watchWidgetApplePolicy.app_identifier,
+   bundle_version: "40600", launch_validation_category_b64: "AwAAAA==" }), receipt.operation_id).run();
+ expect((await send(declaration)).status).toBe(403);
+ for (const target of [
+  { extension_bundle_id: "dev.djconnect.ios.watch.track-insight-widget" },
+  { widget_kind: "DJConnectSessionWidget" },
+ ]) {
+  const wrong = structuredClone(watch);
+  Object.assign(wrong.policy.target, target);
+  expect((await send(wrong)).status).toBe(403);
+ }
+ const reply = await send(watch);
  expect(reply.status).toBe(200);
  expect(await reply.json()).toMatchObject({ success: true, state: "enrolled" });
 });
