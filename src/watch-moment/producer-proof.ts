@@ -1,8 +1,11 @@
 import { base64Url, sha256Hex } from "../crypto";
-import type { ClientType } from "../types";
+import type { Fetcher } from "../apns";
+import type { AppEnv, ClientType } from "../types";
 import { createMomentHttpHandler, type HttpAction } from "./http";
-import { boundedWork, type Admission, type MomentPorts } from "./service";
-import { canonical, need, type MomentEvent } from "./wire";
+import { existingRelaySender } from "./relay";
+import { boundedWork, momentAlertTopics, type Admission, type MomentPorts } from "./service";
+import type { MomentRegistration } from "./store";
+import { canonical, CATEGORY, need, type MomentEvent } from "./wire";
 
 export interface MomentProducer {
 	/** Resolved independently by the receiving service, never from request JSON. */
@@ -69,4 +72,46 @@ export function createVerifiedMomentHandler(ports: VerifiedPorts, clientType: Cl
 			},
 		};
 	}, clientType);
+}
+
+/** Content-free iOS/macOS alerts read their actual recipient directly from D1.
+ * The ingress still needs an independently enrolled Core producer. */
+export function createVerifiedAppMomentDispatch(
+	env: AppEnv, clientType: "ios" | "macos", resolveProducer: VerifiedPorts["resolveProducer"],
+	limits: MomentPorts["limits"], now: MomentPorts["now"] = Date.now, fetcher: Fetcher = fetch,
+) {
+	const topic = momentAlertTopics[clientType];
+	const handler = createVerifiedMomentHandler({
+		db: env.DB, resolveProducer, limits, now,
+		send: existingRelaySender(env, now, fetcher),
+		assertCurrent() { /* Recipient currentness is fenced in the final D1 query. */ },
+		async admitRecipient(event, action, signal) {
+			need(action === "send" && new RegExp(`^djconnect-${clientType}-[A-Za-z0-9]{12}$`).test(event.device_id),
+				"moment_recipient", 403);
+			const result = await env.DB.prepare(`SELECT * FROM registrations
+				WHERE ha_install_id=? AND ha_user_hash=? AND device_id=? AND client_type=?
+				AND topic=? AND app_bundle_id=? AND disabled=0 AND invalid=0 LIMIT 2`)
+				.bind(event.ha_install_id, event.ha_user_hash, event.device_id, clientType, topic, topic)
+				.all<MomentRegistration>();
+			need(!signal.aborted && result.results.length === 1, "moment_recipient", 403);
+			const original = result.results[0];
+			const eligibleSince = original.moment_opt_in_at_ms, optIn = original.moment_opt_in_id;
+			let categories: unknown;
+			try { categories = JSON.parse(original.categories_json); } catch { /* Denied below. */ }
+			need(Array.isArray(categories) && categories.includes(CATEGORY) &&
+				typeof optIn === "string" && /^[a-f0-9]{32}$/.test(optIn) &&
+				typeof eligibleSince === "number" && Number.isSafeInteger(eligibleSince) && eligibleSince > 0,
+				"moment_opt_out", 403);
+			const [eventHash, recipient, registration] = await Promise.all([
+				sha256Hex(canonical(event)),
+				sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, clientType])),
+				sha256Hex(canonical([original.id, original.apns_token_hash, original.apns_environment,
+					topic, optIn, eligibleSince])),
+			]);
+			need(!signal.aborted, "moment_cancelled", 409);
+			return { event_hash: eventHash, recipient_binding: recipient, registration_binding: registration,
+				eligible_since_ms: eligibleSince, expires_at_ms: event.expires_at_ms, registration: original };
+		},
+	}, clientType);
+	return (request: Request) => handler(request, "send");
 }

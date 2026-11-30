@@ -17,7 +17,7 @@ export interface Admission {
 	registration?: MomentRegistration;
 }
 type Action = "send" | "cancel";
-const alertTopics: Readonly<Record<ClientType, string>> = Object.freeze({
+export const momentAlertTopics: Readonly<Record<ClientType, string>> = Object.freeze({
 	ios: "dev.djconnect.ios",
 	macos: "dev.djconnect.mac",
 	watchos: "dev.djconnect.ios.watch",
@@ -52,7 +52,7 @@ export async function boundedWork<T>(work: Promise<T>, signal: AbortSignal): Pro
 }
 
 export function createMomentTransport(ports: MomentPorts, clientType: ClientType = "watchos") {
-	const topic = Object.hasOwn(alertTopics, clientType) ? alertTopics[clientType] : undefined;
+	const topic = Object.hasOwn(momentAlertTopics, clientType) ? momentAlertTopics[clientType] : undefined;
 	need(topic, "moment_configuration", 503);
 	need(ports && [ports.admit, ports.assertCurrent, ports.now, ports.send].every(v => typeof v === "function"), "moment_configuration", 503);
 	const limits = Object.freeze({ ...ports.limits });

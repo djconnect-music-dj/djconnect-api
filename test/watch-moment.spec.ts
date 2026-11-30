@@ -9,7 +9,7 @@ import { createMomentTransport, type Admission, type MomentPorts } from "../src/
 import { canonical, CATEGORY, decodeEvent, readEvent, VERSION, type MomentEvent } from "../src/watch-moment/wire";
 import type { AppEnv, ClientType } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
-import { createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
+import { createVerifiedAppMomentDispatch, createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
 import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
 import proposal from "../docs/push/watch-moment-alert-proposal-v1.json";
@@ -340,6 +340,38 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			moment_opt_in_id=?, moment_opt_in_at_ms=? WHERE id=?`).bind(clientType, topic, topic, environment,
 				registration.moment_opt_in_id, registration.moment_opt_in_at_ms, registration.id).run();
 	}
+	it.each(["exact", "withdrawn", "other-owner"])("resolves the iOS recipient directly from D1, %s", async outcome => {
+		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
+		registration.device_id = "djconnect-ios-ABCDEF123456";
+		await env.DB.prepare("UPDATE registrations SET device_id=? WHERE id=?").bind(registration.device_id, registration.id).run();
+		const original = publish({ device_id: registration.device_id,
+			...(outcome === "other-owner" ? { ha_user_hash: "b".repeat(64) } : {}) });
+		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey));
+		const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...providerBytes)) + "\n-----END PRIVATE KEY-----";
+		const appEnv = { DB: env.DB, APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: pem,
+			APNS_TOKEN_ENCRYPTION_KEY: key } as AppEnv;
+		const fetcher = vi.fn(async () => new Response("{}", { status: 200 }));
+		let proofs = 0;
+		const handler = createVerifiedAppMomentDispatch(appEnv, "ios", async () => ({
+			installation: original.ha_install_id, audience: "test-moments", publicKey: producer.publicKey,
+			assertCurrent() {},
+			async signCurrentPublication(e, challenge, action, deadline) {
+				if (++proofs === 2 && outcome === "withdrawn") {
+					await env.DB.prepare("UPDATE registrations SET categories_json='[]', moment_opt_in_id=NULL WHERE id=?")
+						.bind(registration.id).run();
+				}
+				const transcript = momentProducerTranscript("test-moments", await sha256Hex(canonical(e)), challenge, action, deadline);
+				return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, producer.privateKey, transcript));
+			},
+		}), { capacity: 64, installationCapacity: 32, recipientBurst: 10 }, () => now, fetcher);
+		const response = await handler(new Request("https://test.invalid/moment", {
+			method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(original),
+		}));
+		expect(response.status).toBe(outcome === "exact" ? 200 : outcome === "withdrawn" ? 202 : 403);
+		expect(fetcher).toHaveBeenCalledTimes(outcome === "exact" ? 1 : 0);
+	});
 	it("requires recorded app opt-in and excludes Moments from before that opt-in", async () => {
 		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
 		eligibleSince = NOW - 3000;
