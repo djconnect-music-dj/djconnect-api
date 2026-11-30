@@ -76,13 +76,22 @@ independently through its existing scoped authorization resolver. The
 publish operation requires both fresh signed reads and correlates the final
 original to the accepted intent before writing policy.
 
-The closed Worker has no public or preview URLs. Its production manifest
-must independently bind the existing API D1 database and the operator-only
-`HOST_WAKE_CONSENT_POLICY_PREPARER` service. That service prepares an
-authorized HMAC policy for the selected, independently verified physical
-iPhone release and exact enrolled scope. The scheduler does not generate an
-operator authorization, HMAC credential or signer. If the preparer is
-absent the intent is refused; if it declines, the job is consumed without
-policy publication and the original never becomes ready. A protected
-ingress must explicitly bind to this named service; the API public Worker
-has no forwarding mount here.
+The closed Worker has no public or preview URLs. The checked-in private
+service binding selects the named `HostWakeConsentPolicyPreparer`. The
+production manifest must also independently bind the existing API D1
+database, the existing independent HMAC authority, and exact
+`HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT` data from
+`deployment/host-wake/verified_iphone_release.py`. That verifier validates
+the official protected Apple workflow, exact signed artifact and completed
+physical installation before it can export release data. A submitted receipt
+alone cannot populate this protected assignment. Release metadata contains
+no private signing key or device bearer.
+
+The preparer confirms the exact live independent operator grant and
+verifies two fresh signed observations from the accepted Core original
+before it emits the existing scoped HMAC body in the private job. It uses
+the earlier real expiry from the retained display and independently
+approved authority. The publisher separately rechecks consent and live
+authority before persisting. If release custody or the grant is missing, a
+job does not result in policy. A protected ingress must explicitly bind to
+the named service; the API public Worker has no forwarding mount here.

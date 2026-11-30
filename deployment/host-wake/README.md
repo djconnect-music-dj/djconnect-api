@@ -33,3 +33,13 @@ Before live use, compose the genuine Core consent readback and the preexisting
 HMAC custody in an approved protected operator process. Verify the successful
 signed iPhone installation, Apple attestation, consent withdrawal, provider
 acceptance and the local ActivityKit update independently.
+
+
+The protected release workflow can call
+`export_verified_iphone_release_assignment(run_id)` to materialize the
+allowlisted metadata from both same-run artifacts. Review and apply those
+bytes through protected API release assignment custody. The private
+preparer appends fresh original scope and signs only after checking the
+independently existing live grant. The preparer does not fetch GitHub
+artifacts during the original device request. Rotating the release
+assignment does not require changing product API source.

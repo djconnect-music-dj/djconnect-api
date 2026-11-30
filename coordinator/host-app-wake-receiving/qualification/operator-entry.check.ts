@@ -13,7 +13,7 @@ import type { AppEnv } from '../../../src/types';
 import {
  CONSENT_AUDIENCE, CONSENT_PATH, CONSENT_VERSION, REQUEST_SIGNATURE, RESPONSE_DOMAIN, RESPONSE_SIGNATURE,
 } from '../operator-consent/core-readback';
-import closedWorker, { callbackOriginBinding, publishPreparedNativePolicy } from '../operator-consent/operator-worker';
+import closedWorker, { callbackOriginBinding, prepareAuthorizedNativePolicy, publishPreparedNativePolicy } from '../operator-consent/operator-worker';
 import {
  INTENT_ACK_DOMAIN, INTENT_DOMAIN, INTENT_PATH, receiveOperatorConsentIntent, type AcceptedIntentJob,
 } from '../operator-consent/operator-intent';
@@ -234,8 +234,34 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
    ...job, intent: {...job.intent, original_generation: uuid('5')},
   }}, valid.now, valid.fetcher)).rejects.toThrow('host_wake_consent_intent_changed');
   expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
-  await expect(publishPreparedNativePolicy(configured, {...valid.input, acceptedIntent: job},
-   valid.now, valid.fetcher)).resolves.toEqual({native_key_ref: 'fixture-native-key-ref', outcome: 'pending'});
+  const productionShape = {...configured,
+   HOST_WAKE_CONSENT_INTENT_ASSIGNMENT: canonical({schema_version: 1, ingress_origin: intentOrigin,
+    role_scope_sha256: notice.scope_sha256}),
+   HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical({
+    schema_version: 1, kind: 'verified_internal_iphone_host_release', run_id: '10',
+    relay_source_sha: 'a'.repeat(40), candidate_sha: 'b'.repeat(40),
+    manifest_id: 'release-apple-internal-4.1.0-40562-iphone',
+    signed_receipt_artifact_id: '20', physical_deployment_artifact_id: '30',
+    signed_artifact_sha256: digest('c'), signed_environment_receipt_sha256: digest('d'),
+    bundle_version: '40562', apns_environment: 'sandbox', app_attest_environment: 'development',
+   }),
+  };
+  valid.mockFetcher.mockClear();
+  const badRelease = {...JSON.parse(productionShape.HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT),
+   physical_deployment_artifact_id: '20'};
+  await expect(prepareAuthorizedNativePolicy({...productionShape,
+   HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical(badRelease)}, job, valid.now, valid.fetcher))
+   .rejects.toThrow('host_wake_consent_release_unavailable');
+  expect(valid.mockFetcher).not.toHaveBeenCalled();
+  const prepared = await prepareAuthorizedNativePolicy(productionShape, job, valid.now, valid.fetcher);
+  expect(valid.mockFetcher).toHaveBeenCalledTimes(2);
+  expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
+  expect(JSON.parse(prepared.body)).toMatchObject({bundle_version: '40562',
+   original_policy_expires_at_ms: valid.at + 9000});
+  await expect(publishPreparedNativePolicy(productionShape, {...prepared,
+   lookup: valid.input.lookup, acceptedIntent: job}, valid.now, valid.fetcher))
+   .resolves.toEqual({native_key_ref: 'fixture-native-key-ref', outcome: 'pending'});
+  expect(valid.mockFetcher).toHaveBeenCalledTimes(4);
  });
 
  it('cannot install policy if the stored operator authority is withdrawn before the write', async () => {
