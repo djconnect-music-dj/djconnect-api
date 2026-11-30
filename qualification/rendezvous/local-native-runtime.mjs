@@ -381,7 +381,7 @@ async function readBeforeApplePushDelivery(name){
  return previous;
 }
 
-async function readBeforeWatchWidgetInstallation(name){
+export async function readBeforeWatchWidgetInstallation(name){
  const raw=await readBeforeApplePushDelivery(name);
  if(!watchWidgetInstallationSources.includes(name)) return raw;
  const change=(await watchWidgetInstallationLayer()).changes[name];
