@@ -2158,11 +2158,12 @@ def watch_widget_installation_delta():
 
 
 APPLE_PUSH_DELIVERY_PATH = 'docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json'
-APPLE_PUSH_DELIVERY_PIN = '72ea73857ba67f40446a89da0dc233912c177d4d76c69fdd2d090ddaee423cd7'
+APPLE_PUSH_DELIVERY_PIN = 'db7cc127d1c0061d37e861d81331b57e25a460e2b1336e206fa57a378c106998'
 APPLE_PUSH_DELIVERY_MAP = '4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04'
 APPLE_PUSH_DELIVERY_SOURCES = {'rendezvous-build-inputs.json', 'src/index.ts',
                                'src/repositories/registrations.ts', 'src/validation.ts'}
-APPLE_PUSH_DELIVERY_REFERENCES = {'qualification/watch-moment/source-manifest.json',
+APPLE_PUSH_DELIVERY_REFERENCES = {'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+                                  'qualification/watch-moment/source-manifest.json',
                                   'scripts/test_production_d1_migrations.py'}
 APPLE_PUSH_DELIVERY_ADDITIONS = {'docs/push/APP_MOMENT_CORE_CALLBACK_V1.md',
     'migrations/0019_app_moment_opt_in.sql', 'migrations/0020_watch_moment_operations.sql',
