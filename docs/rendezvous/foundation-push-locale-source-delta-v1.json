@@ -17,5 +17,29 @@
       ]
     }
   },
-  "production_effect_authorized": false
+  "production_effect_authorized": false,
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "2023ff6884f68ed648cabc32f821ac13a6909ebe328489802336cbbd46ba4fa2",
+      "after": "24cea18b650d987ebf24a0831a29b39efa65a24c193d41ffcaea7b1da3384b3a",
+      "revert": [
+        {
+          "offset": 24621,
+          "remove": 64,
+          "restore": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "739ccc21ce584114b9ee993281c276fec3d2fbfb6c6a6b31601462ab7d7b169d",
+      "after": "6183983def3d4012699596106489dfdb20e27c4372f6892328eb28a49c521239",
+      "revert": [
+        {
+          "offset": 1906,
+          "remove": 64,
+          "restore": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f"
+        }
+      ]
+    }
+  }
 }

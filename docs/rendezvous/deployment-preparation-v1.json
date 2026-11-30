@@ -86,7 +86,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "2023ff6884f68ed648cabc32f821ac13a6909ebe328489802336cbbd46ba4fa2",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "24cea18b650d987ebf24a0831a29b39efa65a24c193d41ffcaea7b1da3384b3a",
     "coordinator/installation-principal/source-manifest.json": "e38e92506204d7df69ec7415a7c130a8f77baca8e43899483a55d895484b24ea",
     "coordinator/host-app-wake/source-manifest.json": "933ee718f151ffd99d69929ae1c7f18d667e6a0ef72bc269533c3c2d324262c8",
     "coordinator/principal-possession/source-manifest.json": "d8f33b6319fb6046fa28f8ab0abe346549f750a5c2434a34f8126e0587a830c1",
@@ -101,7 +101,7 @@
     "coordinator/installation-registry/source-manifest.json": "1d55de744fa5843d7e144f8fff018d8b0806edc28b4404aa40d447b4ae2edf5f",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "739ccc21ce584114b9ee993281c276fec3d2fbfb6c6a6b31601462ab7d7b169d",
+    "qualification/watch-moment/source-manifest.json": "6183983def3d4012699596106489dfdb20e27c4372f6892328eb28a49c521239",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -192,7 +192,7 @@
     "docs/rendezvous/ordinary-push-receipt-capability-source-delta-v1.json": "80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677",
     "docs/rendezvous/host-wake-consent-effect-source-delta-v1.json": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476",
     "docs/rendezvous/private-moment-api-binding-source-delta-v1.json": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd",
-    "docs/rendezvous/foundation-push-locale-source-delta-v1.json": "f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b"
+    "docs/rendezvous/foundation-push-locale-source-delta-v1.json": "b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d"
   },
   "schema_version": 1,
   "secret_names": [
@@ -466,7 +466,7 @@
     "host_wake_consent_effect_source_map_sha256": "f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d",
     "private_moment_api_binding_delta_sha256": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd",
     "private_moment_api_binding_source_map_sha256": "e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143",
-    "foundation_push_locale_delta_sha256": "f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b",
+    "foundation_push_locale_delta_sha256": "b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d",
     "foundation_push_locale_source_map_sha256": "9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1"
   },
   "status": "NOT_AUTHORIZED",

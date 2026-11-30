@@ -395,7 +395,7 @@ async function ordinaryPushCapabilityLayer(){
 }
 
 const foundationPushLocalePath='docs/rendezvous/foundation-push-locale-source-delta-v1.json';
-const foundationPushLocalePin='f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b';
+const foundationPushLocalePin='b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d';
 
 async function foundationPushLocaleLayer(){
  const raw=await readFile(join(repo,foundationPushLocalePath));
@@ -420,7 +420,7 @@ async function privateMomentBindingLayer(){
 
 async function readBeforePrivateMomentBinding(name,raw){
  const locale=await foundationPushLocaleLayer();
- const previous=Object.hasOwn(locale.changes,name) ? wrangler4164Previous(name,raw,locale) : raw;
+ const previous=wrangler4164Previous(name,raw,locale);
  return wrangler4164Previous(name,previous,await privateMomentBindingLayer());
 }
 
@@ -506,10 +506,12 @@ export async function sourceSnapshot(){
       plan.source_provenance.foundation_push_locale_delta_sha256===foundationPushLocalePin &&
       plan.source_provenance.foundation_push_locale_source_map_sha256===locale.effective_source_map_sha256 &&
       mapHash(plan.source_hashes)===locale.effective_source_map_sha256);
- for(const [name,change] of Object.entries(locale.changes)){
-  need(plan.source_hashes[name]===change.after);
-  wrangler4164Previous(name,await readFile(join(repo,name)),locale);
-  plan.source_hashes[name]=change.before;
+ for(const [hashes,changes] of [[plan.source_hashes,locale.changes],[plan.reference_hashes,locale.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   wrangler4164Previous(name,await readFile(join(repo,name)),locale);
+   hashes[name]=change.before;
+  }
  }
  delete plan.reference_hashes[foundationPushLocalePath];
  need(mapHash(plan.source_hashes)===locale.baseline_source_map_sha256);

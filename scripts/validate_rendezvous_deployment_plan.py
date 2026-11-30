@@ -2338,7 +2338,7 @@ def private_moment_api_binding_delta():
 
 
 FOUNDATION_PUSH_LOCALE_PATH = 'docs/rendezvous/foundation-push-locale-source-delta-v1.json'
-FOUNDATION_PUSH_LOCALE_PIN = 'f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b'
+FOUNDATION_PUSH_LOCALE_PIN = 'b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d'
 FOUNDATION_PUSH_LOCALE_MAP = '9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1'
 FOUNDATION_PUSH_LOCALE_SOURCE = 'src/messages.ts'
 SOURCE_PROVENANCE.update(foundation_push_locale_delta_sha256=FOUNDATION_PUSH_LOCALE_PIN,
@@ -2348,23 +2348,25 @@ SOURCE_PROVENANCE.update(foundation_push_locale_delta_sha256=FOUNDATION_PUSH_LOC
 def foundation_push_locale_delta():
     delta = pinned_working_proof(FOUNDATION_PUSH_LOCALE_PATH, FOUNDATION_PUSH_LOCALE_PIN)
     require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
-                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+                           'effective_source_map_sha256', 'changes', 'reference_changes', 'production_effect_authorized'}
             and type(delta['schema_version']) is int and delta['schema_version'] == 1
             and delta['scope'] == 'EXACT_FOUNDATION_PUSH_LOCALE_SOURCE_ONLY'
             and delta['base_source'] == '5baf4a3a75626aff6e1307ad294ea6b5513a15f5'
             and delta['baseline_source_map_sha256'] == PRIVATE_MOMENT_API_BINDING_MAP
             and delta['effective_source_map_sha256'] == FOUNDATION_PUSH_LOCALE_MAP
             and delta['production_effect_authorized'] is False
-            and set(delta['changes']) == {FOUNDATION_PUSH_LOCALE_SOURCE})
+            and set(delta['changes']) == {FOUNDATION_PUSH_LOCALE_SOURCE}
+            and set(delta['reference_changes']) == {
+                'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+                'qualification/watch-moment/source-manifest.json'})
     return delta
 
 
 def read_before_foundation_push_locale(name):
     raw = safe_path(name).read_bytes()
-    if name != FOUNDATION_PUSH_LOCALE_SOURCE:
-        return raw
-    change = foundation_push_locale_delta()['changes'][name]
-    return restore_pinned_dependency_input(raw, change)
+    layer = foundation_push_locale_delta()
+    change = layer['changes'].get(name) or layer['reference_changes'].get(name)
+    return restore_pinned_dependency_input(raw, change) if change else raw
 
 
 def read_before_private_moment_api_binding(name):
@@ -2619,9 +2621,10 @@ def baseline():
     require(source_map_digest(sources) == PRIVATE_MOMENT_API_BINDING_MAP)
     refs[PRIVATE_MOMENT_API_BINDING_PATH] = PRIVATE_MOMENT_API_BINDING_PIN
     locale = foundation_push_locale_delta()
-    for name, change in locale['changes'].items():
-        require(sources[name] == change['before'] == digest(read_before_foundation_push_locale(name)))
-        sources[name] = change['after']
+    for hashes, changes in ((sources, locale['changes']), (refs, locale['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_foundation_push_locale(name)))
+            hashes[name] = change['after']
     require(source_map_digest(sources) == FOUNDATION_PUSH_LOCALE_MAP)
     refs[FOUNDATION_PUSH_LOCALE_PATH] = FOUNDATION_PUSH_LOCALE_PIN
     return sources, refs
