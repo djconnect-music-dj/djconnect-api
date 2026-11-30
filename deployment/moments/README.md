@@ -72,3 +72,14 @@ establish these inputs:
 The artifact workflow has no Cloudflare credential and performs no deployment
 or enrollment. Store-side key installation and readback belong to the
 separate protected release and enrollment authority.
+
+For the first signer release, include its required secret with the approved
+Worker bytes using Wrangler's `--secrets-file` option. The protected signer
+operator prepares the JSON inside its own custody boundary and hands it
+directly to the authorized release operation. That file must contain only
+the signer's required secret. No temporary public Worker or placeholder
+assignment is needed. On rotation, compare the prior approved signer and
+producer generation before publishing the new version and keep the operation
+in the same protected lane.
+
+[Cloudflare Worker secrets documentation](https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code)
