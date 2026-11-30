@@ -2198,13 +2198,20 @@ def apple_push_delivery_delta():
 
 
 ORDINARY_PUSH_REVOCATION_PATH = 'docs/rendezvous/ordinary-push-revocation-source-delta-v1.json'
-ORDINARY_PUSH_REVOCATION_PIN = '8cfee94b31c9a66c944a56716508f0afba34b6d79f7acb10c56cb307a1079d7a'
+ORDINARY_PUSH_REVOCATION_PIN = 'c54a02f3841338880c5a7400386b4720bd6a502badc259b1fb6892491113846c'
 ORDINARY_PUSH_REVOCATION_MAP = '67db8ebbea698f0aa50cdcbdd05686903ac1f821b06ec59e5c9d71be520a4d4b'
 ORDINARY_PUSH_REVOCATION_SOURCES = {
     'package-lock.json', 'package.json', 'src/handlers/push.ts', 'src/index.ts',
     'src/repositories/registrations.ts', 'src/validation.ts',
 }
 ORDINARY_PUSH_REVOCATION_REFERENCES = {
+    'coordinator/host-app-wake/source-manifest.json',
+    'coordinator/installation-principal/source-manifest.json',
+    'coordinator/installation-registry/source-manifest.json',
+    'coordinator/principal-possession/source-manifest.json',
+    'coordinator/rich-delivery/source-manifest.json',
+    'coordinator/rich-session/source-manifest.json',
+    'coordinator/worker-do/source-manifest.json',
     'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
     'qualification/watch-moment/source-manifest.json', 'src/types.ts',
 }

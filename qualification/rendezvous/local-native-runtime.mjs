@@ -371,7 +371,7 @@ async function applePushDeliveryLayer(){
 }
 
 const ordinaryPushRevocationPath='docs/rendezvous/ordinary-push-revocation-source-delta-v1.json';
-const ordinaryPushRevocationPin='8cfee94b31c9a66c944a56716508f0afba34b6d79f7acb10c56cb307a1079d7a';
+const ordinaryPushRevocationPin='c54a02f3841338880c5a7400386b4720bd6a502badc259b1fb6892491113846c';
 
 async function ordinaryPushRevocationLayer(){
  const raw=await readFile(join(repo,ordinaryPushRevocationPath));

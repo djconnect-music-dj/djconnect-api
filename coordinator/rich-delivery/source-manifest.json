@@ -17,7 +17,7 @@
     "coordinator/rich-session/profile-data.ts": "d5c6c4755bff698e25aa5a58af5d1c19592d20815792b162f3a499678c985d96",
     "coordinator/rich-session/qualification/apple-fixtures/attributes_original_uuid.json": "f3a40f9865cc311e0dbb7009c8d460b68192e6e7e85e1ad8f402db10b065b132",
     "coordinator/rich-session/qualification/apple-fixtures/state_rich_both.json": "ca6a3ce305d5777226108dd5cf469ecedf9d116afcb4348b01725f6c0e110974",
-    "package-lock.json": "5edc0bbf0bd464897a2b9f0dc9a7070452fc66ed829e48a922040ee0e89b568b",
-    "package.json": "fa886868a745be05272e3a0a00e4dc6f7f59585a9d8b5738b0022971cb454972"
+    "package-lock.json": "de2920258217344b975af61f1b473e99a69006b8eac6127b8cceefe2363ade5c",
+    "package.json": "a3cf3dad0ffddb299c568496a60122c897916771424c5cdb596272aee95e49d0"
   }
 }
