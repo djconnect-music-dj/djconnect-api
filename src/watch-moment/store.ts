@@ -15,9 +15,10 @@ export interface MomentRegistration extends Registration {
 
 function optInFence(registration: MomentRegistration, prefix = "") {
 	// Watch preference authority is independently verified and predates app opt-in columns.
-	return registration.client_type === "watchos" ? { clause: "", values: [] } : {
-		clause: ` AND ${prefix}moment_opt_in_id=? AND ${prefix}moment_opt_in_at_ms=?`,
-		values: [registration.moment_opt_in_id, registration.moment_opt_in_at_ms],
+	if (registration.client_type === "watchos") return { clause: "", values: [] };
+	return {
+		clause: ` AND ${prefix}moment_opt_in_id=? AND ${prefix}moment_opt_in_at_ms=? AND ${prefix}moment_owner_hash IS ?`,
+		values: [registration.moment_opt_in_id, registration.moment_opt_in_at_ms, registration.moment_owner_hash ?? null],
 	};
 }
 
@@ -31,7 +32,8 @@ export class MomentStore {
 		for (const key of ["id", "ha_install_id", "ha_user_hash", "device_id", "client_type", "apns_token_hash", "topic", "app_bundle_id", "apns_environment"] as const) {
 			if (actual[key] !== registration[key]) return false;
 		}
-		if (registration.client_type !== "watchos" && (actual.moment_opt_in_id !== registration.moment_opt_in_id
+		if (registration.client_type !== "watchos" && ((actual.moment_owner_hash ?? null) !== (registration.moment_owner_hash ?? null)
+			|| actual.moment_opt_in_id !== registration.moment_opt_in_id
 			|| actual.moment_opt_in_at_ms !== registration.moment_opt_in_at_ms)) return false;
 		if (originalCipher && (actual.apns_token_ciphertext !== registration.apns_token_ciphertext || actual.apns_token_nonce !== registration.apns_token_nonce)) return false;
 		return !active || (actual.disabled === 0 && actual.invalid === 0 && actual.categories_json === registration.categories_json);

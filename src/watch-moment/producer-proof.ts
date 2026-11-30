@@ -89,7 +89,7 @@ export function createVerifiedAppMomentDispatch(
 			need(action === "send" && new RegExp(`^djconnect-${clientType}-[A-Za-z0-9]{12}$`).test(event.device_id),
 				"moment_recipient", 403);
 			const result = await env.DB.prepare(`SELECT * FROM registrations
-				WHERE ha_install_id=? AND ha_user_hash=? AND device_id=? AND client_type=?
+				WHERE ha_install_id=? AND moment_owner_hash=? AND device_id=? AND client_type=?
 				AND topic=? AND app_bundle_id=? AND disabled=0 AND invalid=0 LIMIT 2`)
 				.bind(event.ha_install_id, event.ha_user_hash, event.device_id, clientType, topic, topic)
 				.all<MomentRegistration>();

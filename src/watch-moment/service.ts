@@ -77,7 +77,8 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 			&& Number.isSafeInteger(admission.expires_at_ms), "moment_authority", 403);
 		if (action === "send") {
 			need(r, "moment_recipient", 403);
-			need(r.client_type === clientType && r.ha_install_id === event.ha_install_id && r.ha_user_hash === event.ha_user_hash
+			const owner = clientType === "watchos" ? r.ha_user_hash : (r.moment_owner_hash ?? r.ha_user_hash);
+			need(r.client_type === clientType && r.ha_install_id === event.ha_install_id && owner === event.ha_user_hash
 				&& r.device_id === event.device_id && r.topic === topic
 				&& r.app_bundle_id === r.topic && ["sandbox", "production"].includes(r.apns_environment)
 				&& hex(r.apns_token_hash)

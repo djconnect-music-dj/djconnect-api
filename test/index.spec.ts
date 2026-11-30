@@ -5,6 +5,7 @@ import { apnsEndpoint, buildApnsPayload } from "../src/apns";
 import { assertCompleteTranslations, MESSAGES, SUPPORTED_LANGUAGES } from "../src/messages";
 import erasureMigration from "../migrations/0013_push_registration_erasure.sql?raw";
 import appMomentOptInMigration from "../migrations/0019_app_moment_opt_in.sql?raw";
+import appMomentOwnerMigration from "../migrations/0021_app_moment_owner.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
@@ -38,9 +39,9 @@ describe("DJConnect API worker", () => {
 		for (const statement of TEST_SCHEMA.split(";").map((part) => part.trim()).filter(Boolean)) {
 			await env.DB.prepare(statement).run();
 		}
-		const statements = appMomentOptInMigration.replace(/^--.*\n/gm, "")
+		const statements = (appMomentOptInMigration + "\n" + appMomentOwnerMigration).replace(/^--.*\n/gm, "")
 			.match(/CREATE TRIGGER[\s\S]*?^END;|ALTER TABLE[^;]+;/gm) ?? [];
-		expect(statements).toHaveLength(4);
+		expect(statements).toHaveLength(6);
 		for (const statement of statements) await env.DB.prepare(statement).run();
 	});
 

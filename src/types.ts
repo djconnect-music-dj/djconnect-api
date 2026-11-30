@@ -63,6 +63,7 @@ export interface RevokeInstallTokenRequest {
 export interface RegisterRequest {
 	ha_install_id: string;
 	ha_user_hash?: string;
+	moment_owner_hash?: string;
 	device_id: string;
 	client_type: ClientType;
 	apns_token: string;
@@ -195,6 +196,7 @@ export interface Registration {
 	id: string;
 	ha_install_id: string;
 	ha_user_hash: string | null;
+	moment_owner_hash?: string | null;
 	device_id: string;
 	client_type: ClientType;
 	apns_token_hash: string;

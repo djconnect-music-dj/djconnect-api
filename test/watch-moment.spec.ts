@@ -57,7 +57,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		await env.DB.prepare(`CREATE TABLE registrations(id TEXT PRIMARY KEY,apns_token_hash TEXT,ha_install_id TEXT,ha_user_hash TEXT,
 		 device_id TEXT,topic TEXT,apns_environment TEXT,disabled INTEGER,invalid INTEGER,last_error_code TEXT,
 		 client_type TEXT,app_bundle_id TEXT,categories_json TEXT,apns_token_ciphertext TEXT,apns_token_nonce TEXT,
-		 moment_opt_in_id TEXT,moment_opt_in_at_ms INTEGER)`).run();
+		 moment_opt_in_id TEXT,moment_opt_in_at_ms INTEGER,moment_owner_hash TEXT)`).run();
 	});
 	beforeEach(async () => {
 		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations; DELETE FROM install_tokens");
@@ -69,7 +69,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			apns_token_key_version: encrypted.keyVersion, apns_environment: "sandbox", topic: "dev.djconnect.ios.watch", app_bundle_id: "dev.djconnect.ios.watch",
 			app_version: "example", locale: "nl-NL", categories_json: JSON.stringify([CATEGORY]), disabled: 0, invalid: 0,
 			created_at: "example", updated_at: "example", last_success_at: null, last_error_code: null };
-		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?,NULL,NULL)")
+		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?,NULL,NULL,NULL)")
 			.bind(registration.id, registration.apns_token_hash, registration.ha_install_id, registration.ha_user_hash,
 				registration.device_id, registration.topic, registration.apns_environment, registration.client_type,
 				registration.app_bundle_id, registration.categories_json, registration.apns_token_ciphertext, registration.apns_token_nonce).run();
@@ -361,8 +361,9 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	"checks current installation, enrolled producer and actual iOS recipient, %s", async outcome => {
 		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
 		registration.device_id = "djconnect-ios-ABCDEF123456";
-		await env.DB.prepare("UPDATE registrations SET device_id=? WHERE id=?").bind(registration.device_id, registration.id).run();
-		const original = publish({ device_id: registration.device_id,
+		await env.DB.prepare("UPDATE registrations SET device_id=?, moment_owner_hash=? WHERE id=?")
+			.bind(registration.device_id, "c".repeat(64), registration.id).run();
+		const original = publish({ device_id: registration.device_id, ha_user_hash: "c".repeat(64),
 			...(outcome === "other-owner" ? { ha_user_hash: "b".repeat(64) } : {}) });
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
 		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
