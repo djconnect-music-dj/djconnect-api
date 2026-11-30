@@ -2197,8 +2197,57 @@ def apple_push_delivery_delta():
     return delta
 
 
-def read_before_apple_push_delivery(name):
+ORDINARY_PUSH_REVOCATION_PATH = 'docs/rendezvous/ordinary-push-revocation-source-delta-v1.json'
+ORDINARY_PUSH_REVOCATION_PIN = '8cfee94b31c9a66c944a56716508f0afba34b6d79f7acb10c56cb307a1079d7a'
+ORDINARY_PUSH_REVOCATION_MAP = '67db8ebbea698f0aa50cdcbdd05686903ac1f821b06ec59e5c9d71be520a4d4b'
+ORDINARY_PUSH_REVOCATION_SOURCES = {
+    'package-lock.json', 'package.json', 'src/handlers/push.ts', 'src/index.ts',
+    'src/repositories/registrations.ts', 'src/validation.ts',
+}
+ORDINARY_PUSH_REVOCATION_REFERENCES = {
+    'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+    'qualification/watch-moment/source-manifest.json', 'src/types.ts',
+}
+ORDINARY_PUSH_REVOCATION_ADDITIONS = {'migrations/0024_ordinary_push_revocations.sql'}
+SOURCE_PROVENANCE.update(ordinary_push_revocation_delta_sha256=ORDINARY_PUSH_REVOCATION_PIN,
+                         ordinary_push_revocation_source_map_sha256=ORDINARY_PUSH_REVOCATION_MAP)
+
+
+def ordinary_push_revocation_delta():
+    delta = pinned_working_proof(ORDINARY_PUSH_REVOCATION_PATH, ORDINARY_PUSH_REVOCATION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_PUSH_REVOCATION_SOURCE_ONLY'
+            and delta['base_source'] == '30c75a09a0c3d8038a54af13cd94a62f3a25f117'
+            and delta['baseline_source_map_sha256'] == APPLE_PUSH_DELIVERY_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_PUSH_REVOCATION_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_PUSH_REVOCATION_SOURCES
+            and set(delta['reference_changes']) == ORDINARY_PUSH_REVOCATION_REFERENCES
+            and set(delta['reference_additions']) == ORDINARY_PUSH_REVOCATION_ADDITIONS)
+    return delta
+
+
+def read_before_ordinary_push_revocation(name):
     raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_PUSH_REVOCATION_SOURCES | ORDINARY_PUSH_REVOCATION_REFERENCES:
+        return raw
+    import base64
+    delta = ordinary_push_revocation_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    if name == 'package-lock.json':
+        return restore_pinned_dependency_input(raw, change)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
+def read_before_apple_push_delivery(name):
+    raw = read_before_ordinary_push_revocation(name)
     if name not in APPLE_PUSH_DELIVERY_SOURCES | APPLE_PUSH_DELIVERY_REFERENCES:
         return raw
     import base64
@@ -2368,6 +2417,15 @@ def baseline():
             and not APPLE_PUSH_DELIVERY_ADDITIONS.intersection(sources.keys() | refs.keys()))
     refs.update(delivery['reference_additions'])
     refs[APPLE_PUSH_DELIVERY_PATH] = APPLE_PUSH_DELIVERY_PIN
+    revocation = ordinary_push_revocation_delta()
+    for hashes, changes in ((sources, revocation['changes']), (refs, revocation['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_ordinary_push_revocation(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == ORDINARY_PUSH_REVOCATION_MAP
+            and not ORDINARY_PUSH_REVOCATION_ADDITIONS.intersection(sources.keys() | refs.keys()))
+    refs.update(revocation['reference_additions'])
+    refs[ORDINARY_PUSH_REVOCATION_PATH] = ORDINARY_PUSH_REVOCATION_PIN
     return sources, refs
 
 
