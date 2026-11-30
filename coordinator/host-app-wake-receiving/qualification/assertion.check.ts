@@ -39,8 +39,8 @@ async function job(original=o,id=vectors.challenge.challenge_id,nonce='A'.repeat
  await store.reserveNativeJob('authorization','record',original,c,'c'.repeat(64),'app_attest_assertion',Date.now());
  expect(await store.claimNativeProof('authorization','record',id,'app_attest_assertion',privateClaim,Date.now())).toBe(true);return c;
 }
-async function assertion(original=o,challenge=vectors.challenge,counter=1,category=3){
- const props=cbor.encode(new Map<string,unknown>([['apple_bundle_version_01','12345'],['apple_validation_category_01',Buffer.from([category,0,0,0])]]));
+async function assertion(original=o,challenge=vectors.challenge,counter=1,category=3,build='12345'){
+ const props=cbor.encode(new Map<string,unknown>([['apple_bundle_version_01',build],['apple_validation_category_01',Buffer.from([category,0,0,0])]]));
  const auth=new Uint8Array(37+props.length);auth.set(await hash(new TextEncoder().encode(app)));auth[32]=0xc0;new DataView(auth.buffer).setUint32(33,counter,false);auth.set(props,37);
  const data=nativeSigningData(original,challenge).client_data;const nonce=await hash(combine(auth,await hash(data)));
  const raw=new Uint8Array(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,nonce));const der=new Uint8Array(pki.createCMSECDSASignature(raw.buffer));
@@ -85,6 +85,23 @@ describe('actual saved-key assertion crypto + atomic D1 counter receipt, SYNTHET
  });
  it('binds actual proof to the original saved nonce and full frozen transcript',async()=>{
   const input=await assertion(o,c);await env.DB.prepare('UPDATE host_wake_native_jobs SET challenge_json=?').bind(canonical({...c,nonce_b64url:'B'+'A'.repeat(42)})).run();const w=clock();try{expect(await verifySavedAssertion(env.DB,'authorization','record',c.challenge_id,claim,input,w)).toBeNull();}finally{w.close();}
+ });
+ it('rejects a higher but unselected signed build, a tampered build, and a missing Apple extension',async()=>{
+  const higher=await assertion(o,c,1,3,'12346');
+  const object=cbor.decodeFirstSync(Buffer.from(higher.bytes_b64,'base64'),{preferMap:true});
+  const auth=Buffer.from(object.get('authenticatorData'));
+  const property=auth.indexOf('12346',37);
+  expect(property).toBeGreaterThan(37);
+  const tampered=Buffer.from(auth);tampered.write('12345',property,'ascii');
+  const changed=(bytes:Buffer)=>({kind:'app_attest_assertion' as const,bytes_b64:b64(cbor.encode(new Map([
+   ['signature',object.get('signature')],['authenticatorData',bytes],
+  ])))});
+  const w=clock();try{
+   for(const proof of [higher,changed(tampered),changed(auth.subarray(0,37))]){
+    expect(await verifySavedAssertion(env.DB,'authorization','record',c.challenge_id,claim,proof,w)).toBeNull();
+   }
+   expect(await env.DB.prepare('SELECT counter FROM host_wake_native_enrollments').first('counter')).toBe(0);
+  }finally{w.close();}
  });
  it('rejects an actual stale/replayed native counter',async()=>{
   await env.DB.prepare('UPDATE host_wake_native_enrollments SET counter=1').run();const w=clock();try{expect(await verified(w)).toBeNull();}finally{w.close();}
