@@ -43,6 +43,13 @@
 		"REQUEST_POLICY_ENABLED": "djc-request-admission-qualification/2",
 		"RENDEZVOUS_EDGE_POLICY": "djc-direct-edge-identity/1-candidate"
 	},
+	"services": [
+		{
+			"binding": "MOMENT_CORE_AUTHORITY",
+			"service": "djconnect-moment-core-authority",
+			"entrypoint": "AppMomentCoreAuthority"
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",

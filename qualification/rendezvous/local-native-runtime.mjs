@@ -394,6 +394,22 @@ async function ordinaryPushCapabilityLayer(){
  return delta;
 }
 
+const privateMomentBindingPath='docs/rendezvous/private-moment-api-binding-source-delta-v1.json';
+const privateMomentBindingPin='4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd';
+
+async function privateMomentBindingLayer(){
+ const raw=await readFile(join(repo,privateMomentBindingPath));
+ need(sha(raw)===privateMomentBindingPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_PRIVATE_MOMENT_API_BINDING_SOURCE_ONLY' &&
+      delta.base_source==='4f3b55661cfd382879ab4a9bb216b87f5e6084fa' && delta.production_effect_authorized===false);
+ return delta;
+}
+
+async function readBeforePrivateMomentBinding(name,raw){
+ return wrangler4164Previous(name,raw,await privateMomentBindingLayer());
+}
+
 const hostWakeConsentEffectPath='docs/rendezvous/host-wake-consent-effect-source-delta-v1.json';
 const hostWakeConsentEffectPin='e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476';
 
@@ -407,7 +423,7 @@ async function hostWakeConsentEffectLayer(){
 }
 
 async function readBeforeHostWakeConsentEffect(name){
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
  return wrangler4164Previous(name,raw,await hostWakeConsentEffectLayer());
 }
 
@@ -471,6 +487,20 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const privateMoment=await privateMomentBindingLayer();
+ need(plan.reference_hashes[privateMomentBindingPath]===privateMomentBindingPin &&
+      plan.source_provenance.private_moment_api_binding_delta_sha256===privateMomentBindingPin &&
+      plan.source_provenance.private_moment_api_binding_source_map_sha256===privateMoment.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===privateMoment.effective_source_map_sha256);
+ for(const [hashes,changes] of [[plan.source_hashes,privateMoment.changes],[plan.reference_hashes,privateMoment.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
+   hashes[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[privateMomentBindingPath];
+ need(mapHash(plan.source_hashes)===privateMoment.baseline_source_map_sha256);
  const consent=await hostWakeConsentEffectLayer();
  need(plan.reference_hashes[hostWakeConsentEffectPath]===hostWakeConsentEffectPin &&
       plan.source_provenance.host_wake_consent_effect_delta_sha256===hostWakeConsentEffectPin &&

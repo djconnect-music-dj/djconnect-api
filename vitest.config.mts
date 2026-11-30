@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import momentBinding from "./deployment/moments/api-binding.json" with { type: "json" };
 import buildInputs from "./rendezvous-build-inputs.json" with { type: "json" };
 import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
 import { defineConfig } from "vitest/config";
@@ -8,6 +9,18 @@ export default defineConfig({
 	plugins: [
 		cloudflareTest({
 			wrangler: { configPath: "./wrangler.jsonc" },
+			miniflare: {
+				workers: [{
+					name: momentBinding.service,
+					modules: true,
+					script: `
+						import { WorkerEntrypoint } from "cloudflare:workers";
+						export class ${momentBinding.entrypoint} extends WorkerEntrypoint {
+							resolveMomentProducer() { return null; }
+						}
+					`,
+				}],
+			},
 		}),
 	],
 	test: {

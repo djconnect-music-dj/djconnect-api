@@ -1,8 +1,10 @@
+import { createExecutionContext, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import apiBinding from "../deployment/moments/api-binding.json";
 import signerConfigText from "../deployment/moments/callback-signer.jsonc?raw";
 import authorityConfigText from "../deployment/moments/core-authority.jsonc?raw";
 import * as callbackSigner from "../src/watch-moment/callback-signer-worker";
+import worker from "../src/index";
 import * as coreAuthority from "../src/watch-moment/authority-worker";
 
 describe("private Moment service packaging", () => {
@@ -48,6 +50,14 @@ describe("private Moment service packaging", () => {
 			entrypoint: "AppMomentCoreAuthority",
 		});
 		expect(Object.keys(coreAuthority).sort()).toEqual(["AppMomentCoreAuthority", "default"]);
+	});
+
+	it.each(["ios", "macos"])("binds the %s ingress and requires POST", async (platform) => {
+		const url = `https://api.djconnect.dev/v1/push/moments/${platform}`;
+		const response = await worker.fetch(new Request(url), env, createExecutionContext());
+		expect(response.status).toBe(405);
+		expect(response.headers.get("allow")).toBe("POST");
+		expect(await response.json()).toMatchObject({ error: "moment_method" });
 	});
 
 	it.each([callbackSigner.default, coreAuthority.default])("answers default HTTP with an empty, uncached 404", async (worker) => {

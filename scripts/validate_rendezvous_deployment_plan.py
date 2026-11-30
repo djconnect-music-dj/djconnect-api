@@ -2299,8 +2299,55 @@ def host_wake_consent_effect_delta():
     return delta
 
 
-def read_before_host_wake_consent_effect(name):
+PRIVATE_MOMENT_API_BINDING_PATH = 'docs/rendezvous/private-moment-api-binding-source-delta-v1.json'
+PRIVATE_MOMENT_API_BINDING_PIN = '4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd'
+PRIVATE_MOMENT_API_BINDING_MAP = 'e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143'
+PRIVATE_MOMENT_API_BINDING_SOURCES = {
+    'qualification/rendezvous/vitest.product-composition.config.mts',
+    'rendezvous-build-inputs.json',
+    'vitest.config.mts',
+    'wrangler.jsonc',
+}
+PRIVATE_MOMENT_API_BINDING_REFERENCES = {
+    'coordinator/host-app-wake/source-manifest.json',
+    'coordinator/installation-principal/source-manifest.json',
+    'coordinator/installation-registry/source-manifest.json',
+    'coordinator/principal-possession/source-manifest.json',
+    'coordinator/rich-session/source-manifest.json',
+    'qualification/watch-moment/source-manifest.json',
+    'wrangler.jsonc',
+}
+SOURCE_PROVENANCE.update(private_moment_api_binding_delta_sha256=PRIVATE_MOMENT_API_BINDING_PIN,
+                         private_moment_api_binding_source_map_sha256=PRIVATE_MOMENT_API_BINDING_MAP)
+
+
+def private_moment_api_binding_delta():
+    delta = pinned_working_proof(PRIVATE_MOMENT_API_BINDING_PATH, PRIVATE_MOMENT_API_BINDING_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PRIVATE_MOMENT_API_BINDING_SOURCE_ONLY'
+            and delta['base_source'] == '4f3b55661cfd382879ab4a9bb216b87f5e6084fa'
+            and delta['baseline_source_map_sha256'] == HOST_WAKE_CONSENT_EFFECT_MAP
+            and delta['effective_source_map_sha256'] == PRIVATE_MOMENT_API_BINDING_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == PRIVATE_MOMENT_API_BINDING_SOURCES
+            and set(delta['reference_changes']) == PRIVATE_MOMENT_API_BINDING_REFERENCES)
+    return delta
+
+
+def read_before_private_moment_api_binding(name):
     raw = safe_path(name).read_bytes()
+    if name not in PRIVATE_MOMENT_API_BINDING_SOURCES | PRIVATE_MOMENT_API_BINDING_REFERENCES:
+        return raw
+    delta = private_moment_api_binding_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_host_wake_consent_effect(name):
+    raw = read_before_private_moment_api_binding(name)
     if name not in HOST_WAKE_CONSENT_EFFECT_SOURCES | HOST_WAKE_CONSENT_EFFECT_REFERENCES:
         return raw
     delta = host_wake_consent_effect_delta()
@@ -2534,6 +2581,13 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == HOST_WAKE_CONSENT_EFFECT_MAP)
     refs[HOST_WAKE_CONSENT_EFFECT_PATH] = HOST_WAKE_CONSENT_EFFECT_PIN
+    private_moment = private_moment_api_binding_delta()
+    for hashes, changes in ((sources, private_moment['changes']), (refs, private_moment['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_private_moment_api_binding(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == PRIVATE_MOMENT_API_BINDING_MAP)
+    refs[PRIVATE_MOMENT_API_BINDING_PATH] = PRIVATE_MOMENT_API_BINDING_PIN
     return sources, refs
 
 

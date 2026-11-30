@@ -3,12 +3,20 @@ import {fileURLToPath} from 'node:url';
 import {resolve} from 'node:path';
 import {defineConfig} from 'vitest/config';
 import {cloudflareTest} from '@cloudflare/vitest-pool-workers';
+import momentBinding from '../../deployment/moments/api-binding.json' with {type:'json'};
 import inputs from '../../rendezvous-build-inputs.json' with {type:'json'};
 const repo=fileURLToPath(new URL('../../',import.meta.url));
 export default defineConfig({
 	root:repo,
 	resolve:{alias:Object.fromEntries(Object.entries(inputs.aliases).map(([name,path])=>[name,resolve(repo,path)]))},
 	plugins:[cloudflareTest({wrangler:{configPath:resolve(repo,'wrangler.jsonc')},miniflare:{
+		workers:[{
+			name:momentBinding.service, modules:true,
+			script:`import {WorkerEntrypoint} from "cloudflare:workers";
+			export class ${momentBinding.entrypoint} extends WorkerEntrypoint {
+				resolveMomentProducer() { return null; }
+			}`,
+		}],
 		durableObjects:Object.fromEntries(Object.entries(inputs.local_test_bindings).map(([name,className])=>[name,{className,useSQLite:true}])),
 		bindings:{
 			RENDEZVOUS_EDGE_POLICY:'djc-direct-edge-identity/1-candidate',

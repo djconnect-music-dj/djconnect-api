@@ -193,6 +193,8 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_PUSH_CAPABILITY_REFERENCES, *v.ORDINARY_PUSH_CAPABILITY_ADDITIONS,
                          v.HOST_WAKE_CONSENT_EFFECT_PATH, *v.HOST_WAKE_CONSENT_EFFECT_SOURCES,
                          *v.HOST_WAKE_CONSENT_EFFECT_REFERENCES,
+                         v.PRIVATE_MOMENT_API_BINDING_PATH, *v.PRIVATE_MOMENT_API_BINDING_SOURCES,
+                         *v.PRIVATE_MOMENT_API_BINDING_REFERENCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -259,6 +261,9 @@ class PreparationTests(unittest.TestCase):
                 pinned.update({name: change['after'] for name, change in changes.items()})
             consent = v.host_wake_consent_effect_delta()
             for changes in (consent['changes'], consent['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
+            private_moment_binding = v.private_moment_api_binding_delta()
+            for changes in (private_moment_binding['changes'], private_moment_binding['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()

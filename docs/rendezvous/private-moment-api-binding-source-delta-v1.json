@@ -1,0 +1,353 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_PRIVATE_MOMENT_API_BINDING_SOURCE_ONLY",
+  "base_source": "4f3b55661cfd382879ab4a9bb216b87f5e6084fa",
+  "baseline_source_map_sha256": "f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d",
+  "effective_source_map_sha256": "e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143",
+  "changes": {
+    "rendezvous-build-inputs.json": {
+      "before": "559ac709c906d7ffd14348212aa9bade2c72ecdcd01cc23a58ae699aac109461",
+      "after": "2e31846e59912b8b52898f0dff32b8927d004c3c47aea95372c3dd0cdfc5da8e",
+      "revert": [
+        {
+          "offset": 1648,
+          "remove": 5,
+          "restore": "57"
+        },
+        {
+          "offset": 1655,
+          "remove": 0,
+          "restore": "22"
+        },
+        {
+          "offset": 1656,
+          "remove": 0,
+          "restore": "bf8afdb1"
+        },
+        {
+          "offset": 1657,
+          "remove": 0,
+          "restore": "b32a1f73f9"
+        },
+        {
+          "offset": 1659,
+          "remove": 1,
+          "restore": "df4"
+        },
+        {
+          "offset": 1661,
+          "remove": 1,
+          "restore": "a14c95435a5d0d526"
+        },
+        {
+          "offset": 1664,
+          "remove": 2,
+          "restore": "34f42"
+        },
+        {
+          "offset": 1667,
+          "remove": 9,
+          "restore": ""
+        },
+        {
+          "offset": 1677,
+          "remove": 12,
+          "restore": "7"
+        },
+        {
+          "offset": 1691,
+          "remove": 2,
+          "restore": "b"
+        },
+        {
+          "offset": 1694,
+          "remove": 18,
+          "restore": "5"
+        }
+      ]
+    },
+    "vitest.config.mts": {
+      "before": "b3a8f1f6beacdfd71836e56f5cfd632cfdef05e70bbbb164d26300e95958fb1e",
+      "after": "69f49bcc4010fad847d2642ed759718ab94729dd396ec70701d8cfcc863c086a",
+      "revert": [
+        {
+          "offset": 40,
+          "remove": 89,
+          "restore": ""
+        },
+        {
+          "offset": 591,
+          "remove": 314,
+          "restore": ""
+        }
+      ]
+    },
+    "wrangler.jsonc": {
+      "before": "e78d6760c1335121c471ce7f95c3f443c858400ddc4dce8faa479bc84507d5d8",
+      "after": "e1ccb5506700b581cb8d2b9211e3b1731e687f16c6862567882a4bc97f1e4200",
+      "revert": [
+        {
+          "offset": 1592,
+          "remove": 157,
+          "restore": ""
+        }
+      ]
+    },
+    "qualification/rendezvous/vitest.product-composition.config.mts": {
+      "before": "1cdee7d422e0692ad695f9649f2cba333cf91a557958a88fc9dca739fd78a461",
+      "after": "45bb989c43d3122128753cd0ec107aefdc42d34d1866b2b1a618180dc3ec5f2d",
+      "revert": [
+        {
+          "offset": 252,
+          "remove": 90,
+          "restore": ""
+        },
+        {
+          "offset": 728,
+          "remove": 251,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake/source-manifest.json": {
+      "before": "7b95354cff7a60e9dc31f11199cc74ec235710941eea4ec6b1cfdf330c3fcdf1",
+      "after": "933ee718f151ffd99d69929ae1c7f18d667e6a0ef72bc269533c3c2d324262c8",
+      "revert": [
+        {
+          "offset": 2572,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 2574,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 2590,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 2595,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 2634,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "coordinator/installation-principal/source-manifest.json": {
+      "before": "441e5ba473a09d2d9b8b269a143dd60f4e385297202923bbb6890c96c28f1618",
+      "after": "e38e92506204d7df69ec7415a7c130a8f77baca8e43899483a55d895484b24ea",
+      "revert": [
+        {
+          "offset": 3515,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 3517,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 3533,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 3538,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 3577,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "coordinator/installation-registry/source-manifest.json": {
+      "before": "495e4dc605520e65870f52561c6494cb32fd52e2dc805528b19f714f8606a00e",
+      "after": "1d55de744fa5843d7e144f8fff018d8b0806edc28b4404aa40d447b4ae2edf5f",
+      "revert": [
+        {
+          "offset": 2947,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 2949,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 2965,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 2970,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 3009,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "coordinator/principal-possession/source-manifest.json": {
+      "before": "20b859a7c60c8b3844dc8c814f355df926dd3d8b7b575f9315a3b75a83dfdbc2",
+      "after": "d8f33b6319fb6046fa28f8ab0abe346549f750a5c2434a34f8126e0587a830c1",
+      "revert": [
+        {
+          "offset": 1861,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 1863,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 1879,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 1884,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 1923,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "coordinator/rich-session/source-manifest.json": {
+      "before": "dd22d277f756df0dec9b47826044088cf9c27ab521e74640533b216e898be13b",
+      "after": "aaddd03f3d1d4826c2c3bda1b65e753bd0ff951c4ac2f9a67d3c1b3d46f1037c",
+      "revert": [
+        {
+          "offset": 7806,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 7808,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 7824,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 7829,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 7868,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "6a8fecf9066bde401af81dfffe2d251ed623fd97310e8e84278b4f21a6eba75f",
+      "after": "739ccc21ce584114b9ee993281c276fec3d2fbfb6c6a6b31601462ab7d7b169d",
+      "revert": [
+        {
+          "offset": 3000,
+          "remove": 0,
+          "restore": "c1fd87241db10862d79a075ed2269bf6f74"
+        },
+        {
+          "offset": 3002,
+          "remove": 2,
+          "restore": "6c96bb1"
+        },
+        {
+          "offset": 3005,
+          "remove": 0,
+          "restore": "a69dd"
+        },
+        {
+          "offset": 3008,
+          "remove": 2,
+          "restore": "c6"
+        },
+        {
+          "offset": 3011,
+          "remove": 8,
+          "restore": "7"
+        },
+        {
+          "offset": 3020,
+          "remove": 8,
+          "restore": ""
+        },
+        {
+          "offset": 3029,
+          "remove": 14,
+          "restore": "0"
+        },
+        {
+          "offset": 3044,
+          "remove": 19,
+          "restore": "ff"
+        },
+        {
+          "offset": 3190,
+          "remove": 0,
+          "restore": "1003bdb1be07ff380278e6713b0876"
+        },
+        {
+          "offset": 3192,
+          "remove": 14,
+          "restore": "4"
+        },
+        {
+          "offset": 3208,
+          "remove": 3,
+          "restore": "e6c9"
+        },
+        {
+          "offset": 3213,
+          "remove": 36,
+          "restore": "e"
+        },
+        {
+          "offset": 3252,
+          "remove": 2,
+          "restore": "cfaf799b9c2c4441738"
+        }
+      ]
+    },
+    "wrangler.jsonc": {
+      "before": "e78d6760c1335121c471ce7f95c3f443c858400ddc4dce8faa479bc84507d5d8",
+      "after": "e1ccb5506700b581cb8d2b9211e3b1731e687f16c6862567882a4bc97f1e4200",
+      "revert": [
+        {
+          "offset": 1592,
+          "remove": 157,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}
