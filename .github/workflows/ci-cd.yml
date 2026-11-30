@@ -79,9 +79,6 @@ jobs:
       - name: Wrangler deploy dry-run
         if: matrix.suite == 'static'
         run: npx wrangler deploy --dry-run
-      - name: Package private Moment Workers locally
-        if: matrix.suite == 'static'
-        run: node scripts/package_moment_private_services.mjs "${RUNNER_TEMP}/moment-private-workers"
       - name: Secret pattern scan
         if: matrix.suite == 'static'
         run: |
