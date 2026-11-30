@@ -9,13 +9,14 @@ const prefix = "/v1/push/moments/";
 const limits = Object.freeze({ capacity: 4096, installationCapacity: 512, recipientBurst: 10 });
 const handleHeaders = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-interface ProducerEnrollment {
+export interface ProducerEnrollment {
 	installation: string;
 	credentialID: string;
 	audience: string;
 	generation: number;
 	expiresAt: number;
 	publicKeySPKI: Uint8Array<ArrayBuffer>;
+	callbackBinding: string;
 }
 
 export interface MomentAuthorityBinding {
@@ -27,8 +28,8 @@ export interface MomentAuthorityBinding {
 type MomentEnvironment = AppEnv & { MOMENT_CORE_AUTHORITY?: MomentAuthorityBinding };
 
 function sameEnrollment(a: ProducerEnrollment, b: ProducerEnrollment | null) {
-	return b !== null && canonical([a.installation, a.credentialID, a.audience, a.generation, a.expiresAt]) ===
-		canonical([b.installation, b.credentialID, b.audience, b.generation, b.expiresAt]) &&
+	return b !== null && canonical([a.installation, a.credentialID, a.audience, a.generation, a.expiresAt, a.callbackBinding]) ===
+		canonical([b.installation, b.credentialID, b.audience, b.generation, b.expiresAt, b.callbackBinding]) &&
 		b.publicKeySPKI instanceof Uint8Array && b.publicKeySPKI.length === a.publicKeySPKI.length &&
 		a.publicKeySPKI.every((value, index) => value === b.publicKeySPKI[index]);
 }
@@ -56,6 +57,7 @@ export function dispatchAppMoment(request: Request, environment: unknown, now: (
 		need(enrolled && enrolled.installation === credential.ha_install_id && enrolled.credentialID === credential.id &&
 			Number.isSafeInteger(enrolled.generation) && enrolled.generation > 0 &&
 			Number.isSafeInteger(enrolled.expiresAt) && now() < enrolled.expiresAt &&
+			/^[a-f0-9]{64}$/.test(enrolled.callbackBinding) &&
 			enrolled.publicKeySPKI instanceof Uint8Array && enrolled.publicKeySPKI.length === 91 &&
 			!signal.aborted, "moment_producer", 403);
 		const original = Object.freeze({ ...enrolled, publicKeySPKI: new Uint8Array(enrolled.publicKeySPKI) });

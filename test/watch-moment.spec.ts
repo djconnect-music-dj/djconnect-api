@@ -3,7 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../src/watch-moment/schema.sql?raw";
 import ledgerMigration from "../migrations/0020_watch_moment_operations.sql?raw";
 import installMigration from "../migrations/0002_install_tokens.sql?raw";
-import { encryptSecret, sha256Hex } from "../src/crypto";
+import producerMigration from "../migrations/0022_app_moment_producers.sql?raw";
+import { base64Url, encryptSecret, sha256Hex } from "../src/crypto";
 import { buildMomentNotification } from "../src/watch-moment/payload";
 import { existingRelaySender, type Sender } from "../src/watch-moment/relay";
 import { createMomentTransport, type Admission, type MomentPorts } from "../src/watch-moment/service";
@@ -12,6 +13,7 @@ import type { AppEnv, ClientType } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
 import { createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
 import { dispatchAppMoment, type MomentAuthorityBinding } from "../src/watch-moment/dispatch";
+import { createMomentCoreAuthority } from "../src/watch-moment/core-authority";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
@@ -51,7 +53,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		for (const part of sql(ledgerMigration).split(";").map(v => v.trim()).filter(Boolean)) {
 			await env.DB.prepare(part).run();
 		}
-		for (const part of sql(installMigration).split(";").map(v => v.trim()).filter(Boolean)) {
+		for (const part of sql(installMigration + "\n" + producerMigration).split(";").map(v => v.trim()).filter(Boolean)) {
 			await env.DB.prepare(part).run();
 		}
 		await env.DB.prepare(`CREATE TABLE registrations(id TEXT PRIMARY KEY,apns_token_hash TEXT,ha_install_id TEXT,ha_user_hash TEXT,
@@ -60,7 +62,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		 moment_opt_in_id TEXT,moment_opt_in_at_ms INTEGER,moment_owner_hash TEXT)`).run();
 	});
 	beforeEach(async () => {
-		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations; DELETE FROM install_tokens");
+		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations; DELETE FROM app_moment_producers; DELETE FROM install_tokens");
 		now = NOW; allowed = true; eligibleSince = NOW - 1000; admittedUntil = NOW + 60_000; registrationBinding = "c".repeat(64); publications = new Map();
 		recipientBinding = "b".repeat(64);
 		const encrypted = await encryptSecret("e".repeat(64), key);
@@ -118,6 +120,47 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		}), env, () => now);
 		expect(response?.status).toBe(503);
 		expect((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results).toHaveLength(0);
+	});
+
+	it.each([false, true])("sends only a signed callback to the database-enrolled Core origin, revoked=%s", async revoked => {
+		const original = publish();
+		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
+		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const coreKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+		const spki = base64Url(await crypto.subtle.exportKey("spki", coreKey.publicKey));
+		await env.DB.prepare("INSERT INTO app_moment_producers VALUES(?,?,?,?,?,?,?,?,0)")
+			.bind(original.ha_install_id, credential.id, "test-moments", 1, NOW + 12000, spki,
+				"https://core.test.invalid", "callback-key-a").run();
+		const bodyHash = await sha256Hex(canonical(original));
+		const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+			expect(url).toBe("https://core.test.invalid/api/djconnect/v1/push/moments/proof");
+			expect(init?.redirect).toBe("error");
+			expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+			const rawSignature = new Headers(init?.headers).get("X-DJConnect-Moment-Callback")!;
+			const signature = Uint8Array.from(atob(rawSignature.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
+			const signed = new Uint8Array(new TextEncoder().encode("DJC-APP-MOMENT-CALLBACK-V1\0" + init?.body));
+			expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, callbackKey.publicKey, signature, signed)).toBe(true);
+			const body = JSON.parse(String(init?.body));
+			expect(body).toEqual({ event: original, generation: 1, action: "send", challenge: "c".repeat(43), deadline_ms: NOW + 3000 });
+			const proof = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, coreKey.privateKey,
+				momentProducerTranscript("test-moments", bodyHash, body.challenge, body.action, body.deadline_ms));
+			return Response.json({ signature: base64Url(proof) });
+		});
+		const authority = createMomentCoreAuthority({
+			DB: env.DB,
+			MOMENT_CALLBACK_SIGNER: {
+				async signMomentCallback(keyID, origin, transcript) {
+					expect([keyID, origin]).toEqual(["callback-key-a", "https://core.test.invalid"]);
+					if (revoked) await env.DB.prepare("UPDATE app_moment_producers SET withdrawn=1").run();
+					return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, callbackKey.privateKey, transcript));
+				},
+			},
+		}, () => NOW, fetcher);
+		const enrollment = (await authority.resolveMomentProducer(original.ha_install_id, credential.id))!;
+		const work = authority.signMomentPublication(enrollment, original, "c".repeat(43), "send", NOW + 3000);
+		if (revoked) await expect(work).rejects.toThrow("moment_producer");
+		else expect(await work).toHaveLength(64);
+		expect(fetcher).toHaveBeenCalledTimes(revoked ? 0 : 1);
 	});
 
 	it("sends a generic exact-target alert and never treats provider acceptance as device delivery", async () => {
@@ -379,7 +422,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			async resolveMomentProducer(installation, credentialID) {
 				return outcome === "no-enrollment" || credentialID !== credential.id ? null : {
 					installation, credentialID, audience: "test-moments", generation: 1,
-					expiresAt: NOW + 60_000, publicKeySPKI,
+					expiresAt: NOW + 60_000, publicKeySPKI, callbackBinding: "d".repeat(64),
 				};
 			},
 			async signMomentPublication(_enrollment, e, challenge, action, deadline) {

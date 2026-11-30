@@ -12,6 +12,7 @@ import { dispatchInstallationSurfaceRequest } from "./native-push/installation-s
 import { dispatchNativeInstallationRequest } from "./native-push/installation-dispatch";
 import { dispatchPrivateReceivingRequest } from "./host-wake-receiving/dispatch";
 import { dispatchAppMoment } from "./watch-moment/dispatch";
+export { AppMomentCoreAuthority } from "./watch-moment/core-authority";
 
 type RouteHandler = (request: Request, env: AppEnv, ctx: ExecutionContext, url: URL) => Promise<Response>;
 
