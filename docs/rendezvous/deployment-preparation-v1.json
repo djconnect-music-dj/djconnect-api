@@ -160,7 +160,8 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v9.json": "85b9ec1a54f6060565917c330eb193e9e262c9a7213a0c9bcbdc695971cb6e85",
     "docs/rendezvous/npm-dependency-source-delta-v1.json": "75cf6e40b52bfb8b3a306bf59227e804f0df14d28a6e6928c212b40f99c52afd",
     "docs/rendezvous/ask-dj-private-reply-source-delta-v1.json": "c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51",
-    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8"
+    "docs/rendezvous/apple-moment-platform-source-delta-v1.json": "3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8",
+    "docs/rendezvous/watch-widget-installation-source-delta-v1.json": "a79de4bb84740bd29f9139264bc3c3d6e81a360641ff793f02519fc0f3d746a2"
   },
   "schema_version": 1,
   "secret_names": [
@@ -327,12 +328,12 @@
     "src/native-push/first-key-service.ts": "67639ff3927f3f8ec37bf13168030a2c3c94826c90d3773d3a64ed8527f28545",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
     "src/native-push/installation-dispatch.ts": "f51b3c1acf53530053e611ebeea10778f048c5c62144a0d12e252f722d0769e7",
-    "src/native-push/installation-first-key.ts": "aabb6de48a7be25ea1abeb29968a8822ec4f4090d3fdc17fb5e11fb0f71e9ce7",
-    "src/native-push/installation-policy.ts": "9c416d2d108c218eab16c73012022606db9330b061a193fb06adb3153c986d52",
+    "src/native-push/installation-first-key.ts": "7cb2acd516a54a8a14b2c537fd49667b5513ba6a43e63a02b92b89501ca26cb2",
+    "src/native-push/installation-policy.ts": "4361138a044d7f5a2e7cfd5d7e8eeb3abb7ec5574b96c5a7024b3867f483d2ed",
     "src/native-push/installation-publisher.ts": "1ba6d1f0c14e2145abb32de473c45ec10a69e31ad80bc35eb092bc91f551e104",
-    "src/native-push/installation-reauthorization.ts": "2ccb126441bd55deda45c927bdc951e73233139585a16f7bc8cdbfe8ea353cbc",
+    "src/native-push/installation-reauthorization.ts": "4f4b25e5f72b23fba98ee90d2f52f5bcdc4eac69a985828b43867835757d34c2",
     "src/native-push/installation-surface-dispatch.ts": "ccb63b0eb048b06b1a7ac4241a01683b58fa2a57a5bd184dbab8d4ef64b4b0ce",
-    "src/native-push/installation-surface-enrol.ts": "735e33fd74434a4e493b6c106cbd0a4d26d7eba0ffa356d3cf01497922d88ebc",
+    "src/native-push/installation-surface-enrol.ts": "bccfd46fee8d773424a6f5ab1830ae2f9c1ec110dec5bf36441e1e38a004a728",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d"
   },
   "source_provenance": {
@@ -421,7 +422,9 @@
     "npm_dependency_source_map_sha256": "7a9ced63821de97926d12f20ee8ebe5ab869db6cafbf6799462780fc6a0e6082",
     "private_ask_dj_reply_delta_sha256": "c5a283c928d5c297d0447560c2e033127f6b49e609d0dae3a0e766ab7c2c9e51",
     "private_ask_dj_reply_source_map_sha256": "9be544b5cda88e3184023a885d7f41945cfe34258179e5d5cce0974359fc5cb7",
-    "apple_moment_platform_delta_sha256": "3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8"
+    "apple_moment_platform_delta_sha256": "3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8",
+    "watch_widget_installation_delta_sha256": "a79de4bb84740bd29f9139264bc3c3d6e81a360641ff793f02519fc0f3d746a2",
+    "watch_widget_installation_source_map_sha256": "fb33ac76060c19d540ab4c7f2b7d7c0dcfaa770bc55956c509ba52efd16ba109"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

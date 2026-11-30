@@ -339,9 +339,39 @@ export async function widgetAdmissionPrevious(name,raw) {
  return previous;
 }
 
+const watchWidgetInstallationPath='docs/rendezvous/watch-widget-installation-source-delta-v1.json';
+const watchWidgetInstallationPin='a79de4bb84740bd29f9139264bc3c3d6e81a360641ff793f02519fc0f3d746a2';
+const watchWidgetInstallationSources=["src/native-push/installation-first-key.ts", "src/native-push/installation-policy.ts", "src/native-push/installation-reauthorization.ts", "src/native-push/installation-surface-enrol.ts"];
+
+async function watchWidgetInstallationLayer(){
+ const raw=await readFile(join(repo,watchWidgetInstallationPath));
+ need(sha(raw)===watchWidgetInstallationPin);
+ const d=JSON.parse(raw);
+ need(sameKeys(d,['schema_version','scope','base_source','candidate','changes',
+    'baseline_source_map_sha256','effective_source_map_sha256','production_effect_authorized']) &&
+    d.schema_version===1 && d.scope==='EXACT_WATCH_WIDGET_INSTALLATION_SOURCE_ONLY' &&
+    d.base_source==='f4a25141f6aa8f47f538d8da42d9ff7a6fc57e00' &&
+    d.candidate==='d840aca3bcef81cf82d249285cce557d78a61e51' &&
+    d.baseline_source_map_sha256==='9be544b5cda88e3184023a885d7f41945cfe34258179e5d5cce0974359fc5cb7' &&
+    d.effective_source_map_sha256==='fb33ac76060c19d540ab4c7f2b7d7c0dcfaa770bc55956c509ba52efd16ba109' &&
+    d.production_effect_authorized===false && sameKeys(d.changes,watchWidgetInstallationSources));
+ return d;
+}
+
+async function readBeforeWatchWidgetInstallation(name){
+ const raw=await readFile(join(repo,name));
+ if(!watchWidgetInstallationSources.includes(name)) return raw;
+ const change=(await watchWidgetInstallationLayer()).changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64 &&
+   sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
 async function historicalRead(path,delta,encoding){
  const name=resolve(path).slice(repo.length+1);
- const raw=await nativeWidgetPrevious(name,wrangler4164Previous(name,await supportedBuildsPrevious(name,await widgetAdmissionPrevious(name,await readFile(path))),delta));
+ const raw=await nativeWidgetPrevious(name,wrangler4164Previous(name,await supportedBuildsPrevious(name,await widgetAdmissionPrevious(name,await readBeforeWatchWidgetInstallation(name))),delta));
  return encoding?raw.toString(encoding):raw;
 }
 export async function sourceSnapshot(){
@@ -354,6 +384,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const watchWidget=await watchWidgetInstallationLayer();
+ need(plan.reference_hashes[watchWidgetInstallationPath]===watchWidgetInstallationPin &&
+      plan.source_provenance.watch_widget_installation_delta_sha256===watchWidgetInstallationPin &&
+      plan.source_provenance.watch_widget_installation_source_map_sha256===watchWidget.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===watchWidget.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(watchWidget.changes)){
+  need(plan.source_hashes[name]===change.after);
+  await readBeforeWatchWidgetInstallation(name);
+  plan.source_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[watchWidgetInstallationPath];
+ need(mapHash(plan.source_hashes)===watchWidget.baseline_source_map_sha256);
  const moment=await appleMomentPlatformLayer(),momentChange=moment.reference_changes[appleMomentPlatformReference];
  need(plan.reference_hashes[appleMomentPlatformPath]===appleMomentPlatformPin &&
       plan.source_provenance.apple_moment_platform_delta_sha256===appleMomentPlatformPin &&
@@ -369,7 +411,7 @@ export async function sourceSnapshot(){
  for (const [hashes,changes] of [[plan.source_hashes,privateReply.changes],[plan.reference_hashes,privateReply.reference_changes]]) {
   for (const [name,change] of Object.entries(changes)) {
    need(hashes[name]===change.after);
-   await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readFile(join(repo,name))),privateReply);
+   await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readBeforeWatchWidgetInstallation(name)),privateReply);
    hashes[name]=change.before;
   }
  }
@@ -387,7 +429,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,npmDependency.changes],[plan.reference_hashes,npmDependency.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   wrangler4164Previous(name,await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readFile(join(repo,name))),privateReply),npmDependency);
+   wrangler4164Previous(name,await privateAskDJReplyPrevious(name,await appleMomentPlatformPrevious(name,await readBeforeWatchWidgetInstallation(name)),privateReply),npmDependency);
    hashes[name]=change.before;
   }
  }
@@ -402,7 +444,7 @@ export async function sourceSnapshot(){
  for (const [hashes,changes] of [[plan.source_hashes,mac.changes],[plan.reference_hashes,mac.reference_changes]]) {
   for (const [name,change] of Object.entries(changes)) {
    need(hashes[name]===change.after);
-   await macWidgetPrevious(name,await readFile(join(repo,name)));
+   await macWidgetPrevious(name,await readBeforeWatchWidgetInstallation(name));
    hashes[name]=change.before;
   }
  }
@@ -416,7 +458,7 @@ export async function sourceSnapshot(){
  for (const [hashes,changes] of [[plan.source_hashes,rotation.changes],[plan.reference_hashes,rotation.reference_changes]]) {
   for (const [name,change] of Object.entries(changes)) {
    need(hashes[name]===change.after);
-   await alertRotationPrevious(name,await readFile(join(repo,name)));
+   await alertRotationPrevious(name,await readBeforeWatchWidgetInstallation(name));
    hashes[name]=change.before;
   }
  }
@@ -430,7 +472,7 @@ export async function sourceSnapshot(){
  for (const [hashes,changes] of [[plan.source_hashes,widget.changes],[plan.reference_hashes,widget.reference_changes]]) {
   for (const [name,change] of Object.entries(changes)) {
    need(hashes[name]===change.after);
-   await widgetAdmissionPrevious(name,await readFile(join(repo,name)));
+   await widgetAdmissionPrevious(name,await readBeforeWatchWidgetInstallation(name));
    hashes[name]=change.before;
   }
  }
@@ -443,11 +485,11 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes) === push.effective_source_map_sha256);
  for (const [name,change] of Object.entries(push.changes)) {
   need(plan.source_hashes[name] === change.after);
-  await applePushRoutingPrevious(name,await privateAskDJReplyPrevious(name,await readFile(join(repo,name)),privateReply));
+  await applePushRoutingPrevious(name,await privateAskDJReplyPrevious(name,await readBeforeWatchWidgetInstallation(name),privateReply));
   plan.source_hashes[name] = change.before;
  }
  for (const [name,pin] of Object.entries(push.reference_additions)) {
-  need(plan.reference_hashes[name] === pin && sha(await readFile(join(repo,name))) === pin);
+  need(plan.reference_hashes[name] === pin && sha(await readBeforeWatchWidgetInstallation(name)) === pin);
   delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[applePushRoutingPath];
@@ -460,7 +502,7 @@ export async function sourceSnapshot(){
  for (const [hashes, changes] of [[plan.source_hashes, supported.changes], [plan.reference_hashes, supported.reference_changes]]) {
   for (const [name, change] of Object.entries(changes)) {
    need(hashes[name] === change.after);
-   await supportedBuildsPrevious(name, await widgetAdmissionPrevious(name, await readFile(join(repo, name))));
+   await supportedBuildsPrevious(name, await widgetAdmissionPrevious(name, await readBeforeWatchWidgetInstallation(name)));
    hashes[name] = change.before;
   }
  }
