@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_FOUNDATION_PUSH_LOCALE_SOURCE_ONLY",
+  "base_source": "5baf4a3a75626aff6e1307ad294ea6b5513a15f5",
+  "baseline_source_map_sha256": "e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143",
+  "effective_source_map_sha256": "9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1",
+  "changes": {
+    "src/messages.ts": {
+      "before": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f",
+      "after": "7c662a1a1fabab90974ccfb6de042d4aaf86e142f25f2d98ef56111856175758",
+      "revert": [
+        {
+          "offset": 14792,
+          "remove": 19,
+          "restore": "split(\"-\")[0]"
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}

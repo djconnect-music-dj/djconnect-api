@@ -191,7 +191,8 @@
     "migrations/0025_ordinary_push_receipt_capability.sql": "70f2e12fa3bea8d56eda9ae93a950c518051d48c7e134aa5ae627378ff9dc390",
     "docs/rendezvous/ordinary-push-receipt-capability-source-delta-v1.json": "80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677",
     "docs/rendezvous/host-wake-consent-effect-source-delta-v1.json": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476",
-    "docs/rendezvous/private-moment-api-binding-source-delta-v1.json": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd"
+    "docs/rendezvous/private-moment-api-binding-source-delta-v1.json": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd",
+    "docs/rendezvous/foundation-push-locale-source-delta-v1.json": "f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b"
   },
   "schema_version": 1,
   "secret_names": [
@@ -287,7 +288,7 @@
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "vitest.config.mts": "69f49bcc4010fad847d2642ed759718ab94729dd396ec70701d8cfcc863c086a",
     "scripts/qualify_rendezvous_product_build.mjs": "31de1141df85b231e96f4a909272b8a898f13d8e3a652762a93a8bc28ca629b2",
-    "src/messages.ts": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f",
+    "src/messages.ts": "7c662a1a1fabab90974ccfb6de042d4aaf86e142f25f2d98ef56111856175758",
     "src/http.ts": "3828f75c474dd5dcab4d5804cbcb48b129bfda684a32ff5261123e50914cbc5f",
     "src/repositories/apiDiagnostics.ts": "cbc357a51c1b140b32de601fb66a9bf5bcaed39369daa84cbdb0fc7f117c950f",
     "src/repositories/adminDiagnostics.ts": "9ad3c5cde355216fcf448fc108ae4ddd6d859bcbfd8c882cadb4f569d439165d",
@@ -464,7 +465,9 @@
     "host_wake_consent_effect_delta_sha256": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476",
     "host_wake_consent_effect_source_map_sha256": "f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d",
     "private_moment_api_binding_delta_sha256": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd",
-    "private_moment_api_binding_source_map_sha256": "e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143"
+    "private_moment_api_binding_source_map_sha256": "e126672afe1da0acc1683a30ee6049df8e975c0fedde92ad4227227827037143",
+    "foundation_push_locale_delta_sha256": "f74347fa0855e37d4e85c539216750df8a125cd53724bca4cc577edcd167538b",
+    "foundation_push_locale_source_map_sha256": "9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
