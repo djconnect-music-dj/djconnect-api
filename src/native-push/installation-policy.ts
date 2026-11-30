@@ -22,14 +22,33 @@ export const macWidgetApplePolicy = Object.freeze({
  minimum_bundle_version: "40550",
 });
 
+// This role is for the private Apple Development distribution. Apple signs
+// category 3 for development executables. The qualified artifact, verifier
+// evidence and each registration still carry their independent checks.
+export const watchWidgetApplePolicy = Object.freeze({
+ ...installationNativePolicy.apple,
+ app_identifier: "ZEML4LPXH4.dev.djconnect.ios.watch",
+ minimum_bundle_version: "40561",
+});
+
 export function widgetInstallationTarget(platform: string) {
+ if (platform === "watchos") return {
+  apple: watchWidgetApplePolicy,
+  bundle: "dev.djconnect.ios.watch",
+  extensionBundle: "dev.djconnect.ios.watch.complications",
+  kind: "DJConnectComplication",
+ };
  if (platform === "macos") return {
   apple: macWidgetApplePolicy,
   bundle: "dev.djconnect.mac",
+  extensionBundle: "dev.djconnect.mac.track-insight-widget",
+  kind: "DJConnectSessionWidget",
  };
  if (platform === "ios") return {
   apple: installationNativePolicy.apple,
   bundle: "dev.djconnect.ios",
+  extensionBundle: "dev.djconnect.ios.track-insight-widget",
+  kind: "DJConnectSessionWidget",
  };
  return undefined;
 }

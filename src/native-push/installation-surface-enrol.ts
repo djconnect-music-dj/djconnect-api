@@ -40,7 +40,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv, current: () => boole
    const target = widgetInstallationTarget(p.platform);
    need(target && p.token_role === "widget" && p.activity_profile === null && !p.external_content_allowed &&
     p.apns_environment === env.APNS_ENVIRONMENT && p.target.app_bundle_id === target.bundle &&
-    p.target.extension_bundle_id === target.bundle + ".track-insight-widget" && p.target.widget_kind === "DJConnectSessionWidget",
+    p.target.extension_bundle_id === target.extensionBundle && p.target.widget_kind === target.kind,
     "native_role_scope_mismatch", 403);
    const originalReceipt = canonical(receipt);
    let guardSQL = `EXISTS(SELECT 1 FROM native_installation_first_key k
