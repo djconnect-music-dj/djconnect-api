@@ -1127,7 +1127,7 @@ describe("DJConnect API worker", () => {
 		const { id } = await first.json<{ id: string }>();
 		expect(await env.DB.prepare("SELECT registration_receipt_version FROM registrations WHERE id=?").bind(id)
 			.first("registration_receipt_version")).toBe(0);
-		vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 410 }));
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 410 }));
 		const event = await dispatch("/v1/push/event", {
 			ha_install_id: payload.ha_install_id, event_type: "ask_dj_response",
 		}, auth);
@@ -1146,6 +1146,14 @@ describe("DJConnect API worker", () => {
 		const recovered = await dispatch("/v1/push/register", request, `Bearer ${token}`);
 		expect(recovered.status).toBe(200);
 		expect((await recovered.json<{ id: string }>()).id).not.toBe(id);
+
+		provider.mockClear().mockResolvedValue(new Response(null, { status: 200 }));
+		const delivered = await dispatch("/v1/push/event", {
+			ha_install_id: payload.ha_install_id, event_type: "ask_dj_response",
+		}, `Bearer ${token}`);
+		expect(await delivered.json()).toMatchObject({ matched: 1, delivered: 1, failed: 0 });
+		expect(provider).toHaveBeenCalledOnce();
+		expect(provider.mock.calls[0]?.[0]).toBe("https://api.sandbox.push.apple.com/3/device/legacy-client-rotated-apns-token");
 	});
 
 	it("reports only scoped terminal revocation and requires fresh explicit categories", async () => {
