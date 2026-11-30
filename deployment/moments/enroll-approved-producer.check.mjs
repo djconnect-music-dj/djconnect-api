@@ -109,3 +109,25 @@ test("database's own clock and active install authority prevent late or withdraw
 		}
 	}
 });
+
+test("separates a rejected provider write from an uncertain readback without exposing private data", async () => {
+	const t = fixture();
+	try {
+		const privateText = t.input.proposal.intent.installation;
+		const providerFailure = Response.json({ success: false, errors: [{ code: 7403, message: privateText }] },
+			{ status: 403 });
+		await assert.rejects(enrollApprovedProducer({ ...t.input, fetcher: async () => providerFailure }), error => {
+			assert.deepEqual(JSON.parse(JSON.stringify(error.toReceipt())), {
+				stage: "insert_provider", http_status: 403, provider_code: 7403,
+			});
+			return !JSON.stringify(error.toReceipt()).includes(privateText);
+		});
+		await assert.rejects(enrollApprovedProducer({ ...t.input, fetcher: async (url, options) => {
+			if (t.queries() === 0) return t.input.fetcher(url, options);
+			return Response.json({ success: true, result: [{ success: true, results: [] }] });
+		} }), error => error.toReceipt().stage === "readback_row");
+		assert.equal(t.queries(), 1);
+	} finally {
+		t.close();
+	}
+});
