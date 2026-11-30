@@ -358,8 +358,31 @@ async function watchWidgetInstallationLayer(){
  return d;
 }
 
-async function readBeforeWatchWidgetInstallation(name){
+const applePushDeliveryPath='docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json';
+const applePushDeliveryPin='34c65e57bd0dcbece116848aa661f71a414481e011ef0da847335c85f144061f';
+
+async function applePushDeliveryLayer(){
+ const raw=await readFile(join(repo,applePushDeliveryPath));
+ need(sha(raw)===applePushDeliveryPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_DELIVERY_WIRING_SOURCE_ONLY' &&
+      delta.base_source==='9d03f8f051c30b787e7f15c7cb34b97e50763e4d' && delta.production_effect_authorized===false);
+ return delta;
+}
+
+async function readBeforeApplePushDelivery(name){
  const raw=await readFile(join(repo,name));
+ const layer=await applePushDeliveryLayer();
+ const change=layer.changes[name] ?? layer.reference_changes[name];
+ if(!change) return raw;
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+     previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeWatchWidgetInstallation(name){
+ const raw=await readBeforeApplePushDelivery(name);
  if(!watchWidgetInstallationSources.includes(name)) return raw;
  const change=(await watchWidgetInstallationLayer()).changes[name];
  need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after);
@@ -384,6 +407,24 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const delivery=await applePushDeliveryLayer();
+ need(plan.reference_hashes[applePushDeliveryPath]===applePushDeliveryPin &&
+      plan.source_provenance.apple_push_delivery_wiring_delta_sha256===applePushDeliveryPin &&
+      plan.source_provenance.apple_push_delivery_wiring_source_map_sha256===delivery.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===delivery.effective_source_map_sha256);
+ for(const [hashes,changes] of [[plan.source_hashes,delivery.changes],[plan.reference_hashes,delivery.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   await readBeforeApplePushDelivery(name);
+   hashes[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(delivery.reference_additions)){
+  need(plan.reference_hashes[name]===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[applePushDeliveryPath];
+ need(mapHash(plan.source_hashes)===delivery.baseline_source_map_sha256);
  const watchWidget=await watchWidgetInstallationLayer();
  need(plan.reference_hashes[watchWidgetInstallationPath]===watchWidgetInstallationPin &&
       plan.source_provenance.watch_widget_installation_delta_sha256===watchWidgetInstallationPin &&
@@ -400,7 +441,7 @@ export async function sourceSnapshot(){
  need(plan.reference_hashes[appleMomentPlatformPath]===appleMomentPlatformPin &&
       plan.source_provenance.apple_moment_platform_delta_sha256===appleMomentPlatformPin &&
       plan.reference_hashes[appleMomentPlatformReference]===momentChange.after);
- await appleMomentPlatformPrevious(appleMomentPlatformReference,await readFile(join(repo,appleMomentPlatformReference)));
+ await appleMomentPlatformPrevious(appleMomentPlatformReference,await readBeforeApplePushDelivery(appleMomentPlatformReference));
  plan.reference_hashes[appleMomentPlatformReference]=momentChange.before;
  delete plan.reference_hashes[appleMomentPlatformPath];
  const privateReply=await privateAskDJReplyLayer();

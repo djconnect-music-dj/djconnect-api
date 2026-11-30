@@ -2157,8 +2157,56 @@ def watch_widget_installation_delta():
     return delta
 
 
-def read_before_watch_widget_installation(name):
+APPLE_PUSH_DELIVERY_PATH = 'docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json'
+APPLE_PUSH_DELIVERY_PIN = '34c65e57bd0dcbece116848aa661f71a414481e011ef0da847335c85f144061f'
+APPLE_PUSH_DELIVERY_MAP = '4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04'
+APPLE_PUSH_DELIVERY_SOURCES = {'rendezvous-build-inputs.json', 'src/index.ts',
+                               'src/repositories/registrations.ts', 'src/validation.ts'}
+APPLE_PUSH_DELIVERY_REFERENCES = {'qualification/watch-moment/source-manifest.json',
+                                  'scripts/test_production_d1_migrations.py'}
+APPLE_PUSH_DELIVERY_ADDITIONS = {'docs/push/APP_MOMENT_CORE_CALLBACK_V1.md',
+    'migrations/0019_app_moment_opt_in.sql', 'migrations/0020_watch_moment_operations.sql',
+    'migrations/0021_app_moment_owner.sql', 'migrations/0022_app_moment_producers.sql',
+    'migrations/0023_host_app_wake_receiving.sql', 'src/types.ts', 'src/watch-lifecycle/restore-dispatch.ts',
+    'src/watch-moment/callback-signer.ts', 'src/watch-moment/core-authority.ts',
+    'src/watch-moment/dispatch.ts', 'src/watch-moment/producer-proof.ts'}
+SOURCE_PROVENANCE.update(apple_push_delivery_wiring_delta_sha256=APPLE_PUSH_DELIVERY_PIN,
+                         apple_push_delivery_wiring_source_map_sha256=APPLE_PUSH_DELIVERY_MAP)
+
+
+def apple_push_delivery_delta():
+    delta = pinned_working_proof(APPLE_PUSH_DELIVERY_PATH, APPLE_PUSH_DELIVERY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PUSH_DELIVERY_WIRING_SOURCE_ONLY'
+            and delta['base_source'] == '9d03f8f051c30b787e7f15c7cb34b97e50763e4d'
+            and delta['baseline_source_map_sha256'] == WATCH_WIDGET_INSTALLATION_MAP
+            and delta['effective_source_map_sha256'] == APPLE_PUSH_DELIVERY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == APPLE_PUSH_DELIVERY_SOURCES
+            and set(delta['reference_changes']) == APPLE_PUSH_DELIVERY_REFERENCES
+            and set(delta['reference_additions']) == APPLE_PUSH_DELIVERY_ADDITIONS)
+    return delta
+
+
+def read_before_apple_push_delivery(name):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_DELIVERY_SOURCES | APPLE_PUSH_DELIVERY_REFERENCES:
+        return raw
+    import base64
+    delta = apple_push_delivery_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
+def read_before_watch_widget_installation(name):
+    raw = read_before_apple_push_delivery(name)
     if name not in WATCH_WIDGET_INSTALLATION_SOURCES:
         return raw
     import base64
@@ -2305,6 +2353,15 @@ def baseline():
         sources[name] = change['after']
     require(source_map_digest(sources) == WATCH_WIDGET_INSTALLATION_MAP)
     refs[WATCH_WIDGET_INSTALLATION_PATH] = WATCH_WIDGET_INSTALLATION_PIN
+    delivery = apple_push_delivery_delta()
+    for hashes, changes in ((sources, delivery['changes']), (refs, delivery['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_apple_push_delivery(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == APPLE_PUSH_DELIVERY_MAP
+            and not APPLE_PUSH_DELIVERY_ADDITIONS.intersection(sources.keys() | refs.keys()))
+    refs.update(delivery['reference_additions'])
+    refs[APPLE_PUSH_DELIVERY_PATH] = APPLE_PUSH_DELIVERY_PIN
     return sources, refs
 
 
