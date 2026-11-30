@@ -1,0 +1,109 @@
+name: Enroll approved initial private Moment producer
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_manifest_sha: {required: true, type: string}
+      private_deployment_run: {required: true, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: moment-private-workers-production
+  cancel-in-progress: false
+
+jobs:
+  enroll:
+    if: github.repository_id == '1275206655' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: moment-producer-registry-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - id: approval
+        name: Verify approved registry scope and original package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          PRIVATE_RUN: ${{ inputs.private_deployment_run }}
+        run: |
+          set -euo pipefail
+          core_repo=djconnect-music-dj/djconnect
+          [[ "$CORE_SHA" =~ ^[a-f0-9]{40}$ && "$PRIVATE_RUN" =~ ^[1-9][0-9]+$ ]]
+          test "$(gh api repositories/1258575431 --jq .full_name)" = "$core_repo"
+          test "$(gh api "repos/$core_repo/git/ref/heads/main" --jq .object.sha)" = "$CORE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/environments/moment-producer-registry-production" |
+            jq -e '(.protection_rules | any(.type=="required_reviewers" and (.reviewers|length)>0)) and
+                   (.deployment_branch_policy.protected_branches == true)' >/dev/null
+          release="$RUNNER_TEMP/moment-approved-registry.json"
+          gh api "repos/$core_repo/contents/docs/release/MOMENT_PRIVATE_WORKERS_OPERATIONAL_MANIFEST.json?ref=$CORE_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$release"
+          jq -e --arg run "$PRIVATE_RUN" '
+            .schema_version==1 and .kind=="djconnect_moment_private_worker_initial_deployment" and
+            .approval.state=="APPROVED" and (.approval.expires_at_ms > now*1000) and
+            (.approval.transcript_sha256|test("^[a-f0-9]{64}$")) and
+            .producer_registry.action=="enroll_initial" and .producer_registry.state=="APPROVED" and
+            .producer_registry.private_deployment_run==$run and
+            (.producer_registry.private_deployment_core_sha|test("^[a-f0-9]{40}$")) and
+            .source.repository=="djconnect-music-dj/djconnect-api" and (.source.sha|test("^[a-f0-9]{40}$")) and
+            (.source.artifact_sha256|test("^[a-f0-9]{64}$")) and
+            (.source.artifact_id|test("^[1-9][0-9]+$")) and (.source.artifact_workflow_run|test("^[1-9][0-9]+$"))
+            ' "$release" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PRIVATE_RUN" |
+            jq -e '.head_branch=="main" and .event=="workflow_dispatch" and .conclusion=="success" and
+                    .path==".github/workflows/deploy-moment-private-workers.yml"' >/dev/null
+          source="$(jq -er .source.sha "$release")"
+          artifact="$(jq -er .source.artifact_id "$release")"
+          package="$(jq -er .source.artifact_workflow_run "$release")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" |
+            jq -e --arg name "moment-private-workers-$source" --arg run "$package" '
+              .expired==false and .name==$name and (.workflow_run.id|tostring)==$run' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$package" |
+            jq -e --arg sha "$source" '.head_sha==$sha and .head_branch=="main" and .event=="workflow_run" and
+                    .conclusion=="success" and .path==".github/workflows/moment-private-worker-artifact.yml"' >/dev/null
+          printf 'artifact=%s\npackage_run=%s\n' "$artifact" "$package" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.approval.outputs.artifact }}
+          run-id: ${{ steps.approval.outputs.package_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/moment-registry-package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: moment-private-deployment-evidence
+          run-id: ${{ inputs.private_deployment_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/moment-private-deployment
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+      - name: Enroll and read back only the approved original producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          MOMENT_PRIVATE_APPROVED_PROPOSAL: ${{ secrets.MOMENT_PRIVATE_APPROVED_PROPOSAL }}
+          MOMENT_PRODUCER_D1_API_TOKEN: ${{ secrets.MOMENT_PRODUCER_D1_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          release="$RUNNER_TEMP/moment-approved-registry.json"
+          package="$RUNNER_TEMP/moment-registry-package/moment-private-workers.tar.gz"
+          output="$RUNNER_TEMP/moment-registry-verified"
+          python3 deployment/moments/verify-private-release.py "$package" \
+            "$(jq -er .source.sha "$release")" "$(jq -er .source.artifact_sha256 "$release")" "$output"
+          test "$(gh api repos/djconnect-music-dj/djconnect/git/ref/heads/main --jq .object.sha)" = "$CORE_SHA"
+          unset GH_TOKEN
+          node deployment/moments/enroll-approved-producer.mjs "$release" \
+            "$RUNNER_TEMP/moment-private-deployment/moment-private-deployment.json" \
+            "$output/core-authority/wrangler.jsonc" "$CORE_SHA" > "$RUNNER_TEMP/moment-producer-enrollment.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: moment-producer-enrollment-evidence
+          path: ${{ runner.temp }}/moment-producer-enrollment.json
+          if-no-files-found: error

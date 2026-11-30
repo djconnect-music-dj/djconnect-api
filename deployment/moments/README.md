@@ -212,3 +212,31 @@ after creating either Worker, preserve its readback and resolve that
 existing version under protected recovery before another attempt. Producer
 registry writes, HA assignment installation and API binding activation
 remain separately protected. The workflow does not run those operations.
+
+
+### Execute the separately approved initial registry operation
+
+A successful initial private Worker deployment publishes its source, manifest
+and approved transcript digests and both verified active Worker version
+identifiers. It publishes no installation or cryptographic assignment details.
+
+The protected Core manifest can separately approve this first enrollment in
+`producer_registry` with `state: APPROVED`, `action: enroll_initial`, the
+`database_id` from the exact authority package, `private_deployment_run`,
+and `private_deployment_core_sha`. The last two select the original protected
+initial deployment and its exact Core manifest. The current manifest still
+binds the exact same package and original approved transcript. The actual
+signer and Core assignment in their respective custody remain prerequisites.
+
+Use the dedicated protected `moment-producer-registry-production` environment
+with a repository reviewer, protected main and separately scoped Cloudflare D1
+write credentials under `MOMENT_PRODUCER_D1_API_TOKEN`. The operator supplies
+the exact two-proof proposal under `MOMENT_PRIVATE_APPROVED_PROPOSAL` through
+that environment. Dispatch `Enroll approved initial private Moment producer`
+with the current canonical Core manifest and original private deployment run.
+
+The operation verifies the source package and protected receipt, then
+executes the existing one parameterized initial producer insert and an exact
+active-instance readback. It emits only the scope-free success count. A
+failure after the insert is uncertain and requires protected readback before
+retrying. There is no arbitrary SQL input, rotation or API binding activation.

@@ -132,6 +132,7 @@ jobs:
             fi
             grep -Eq 'code: 10007([^0-9]|$)' "$details"
           done
+          versions="$RUNNER_TEMP/moment-private-worker-versions.jsonl"
           deploy_exact() {
             local scope="$1" logs version
             shift
@@ -142,8 +143,23 @@ jobs:
             [[ "$version" =~ ^[a-f0-9-]{36}$ ]]
             node_modules/.bin/wrangler deployments list --config "$dest/$scope/wrangler.jsonc" --json \
               | jq -e --arg id "$version" '.[0].versions | length==1 and .[0].percentage==100 and .[0].version_id==$id' >/dev/null
+            jq -nc --arg worker "djconnect-moment-$scope" --arg version "$version" \
+              '{worker:$worker,version:$version}' >> "$versions"
             printf '%s version %s confirmed.\n' "$scope" "$version" >> "$GITHUB_STEP_SUMMARY"
           }
           deploy_exact callback-signer --secrets-file "$secret_file"
           rm -f "$secret_file"
           deploy_exact core-authority
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg source "$SOURCE" \
+            --arg core "$CORE_SHA" --arg archive "$ARCHIVE_DIGEST" --arg transcript "$approved_digest" \
+            --arg artifact "$(jq -er .source.artifact_id "$release")" --arg run "$GITHUB_RUN_ID" \
+            --slurpfile versions "$versions" \
+            '{schema_version:1,kind:"private_moment_workers_deployed",repository:$repository,
+              source_sha:$source,core_manifest_sha:$core,artifact_id:$artifact,artifact_sha256:$archive,
+              transcript_sha256:$transcript,workflow_run:$run,versions:$versions}' \
+            > "$RUNNER_TEMP/moment-private-deployment.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: moment-private-deployment-evidence
+          path: ${{ runner.temp }}/moment-private-deployment.json
+          if-no-files-found: error
