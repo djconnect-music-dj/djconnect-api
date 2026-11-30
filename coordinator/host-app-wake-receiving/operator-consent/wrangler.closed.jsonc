@@ -1,0 +1,17 @@
+{
+  "name": "djc-host-wake-consent-operator",
+  "main": "operator-worker.ts",
+  "compatibility_date": "2026-08-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "routes": [],
+  "durable_objects": {
+    "bindings": [{"name": "HOST_WAKE_CONSENT_QUEUE", "class_name": "HostWakeConsentJobQueue"}]
+  },
+  "migrations": [{"tag": "host-wake-consent-queue-v1", "new_sqlite_classes": ["HostWakeConsentJobQueue"]}],
+  "secrets": {
+    "required": ["DJCONNECT_RELAY_SECRET", "HOST_WAKE_CONSENT_ASSIGNMENT", "HOST_WAKE_CONSENT_INTENT_ASSIGNMENT"]
+  }
+}

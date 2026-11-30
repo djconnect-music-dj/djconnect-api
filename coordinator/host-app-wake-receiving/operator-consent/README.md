@@ -67,11 +67,22 @@ The named `receiveConsentIntent` entry accepts a signed Core signal only
 through a separately protected service binding. Set
 `HOST_WAKE_CONSENT_INTENT_ASSIGNMENT` to its schema version 1 JSON with
 `ingress_origin` and independently selected `role_scope_sha256`. Bind
-`HOST_WAKE_CONSENT_INTENT_SCHEDULER` to the protected API operator scheduler.
-Its `acceptAndSchedule` must consume the installation, nonce and handoff
-atomically and accept at most one job for that same live original. The signed
-HTTP 202 acknowledges scheduler acceptance only. Core verifies readiness
-independently through its existing scoped authorization resolver. The publish
-operation requires both fresh signed reads and correlates the final original
-to the accepted intent before writing policy. Scheduler and ingress runtime
-bindings are separate deployment inputs and unset by default.
+`HOST_WAKE_CONSENT_QUEUE` to the SQLite Durable Object in the closed Worker
+configuration. Its original slot consumes the installation, handoff and
+nonce atomically. It writes the dispatch fence and erases the job body before
+starting its private operator call. No automatic retry is allowed. The
+signed HTTP 202 acknowledges scheduling only. Core verifies readiness
+independently through its existing scoped authorization resolver. The
+publish operation requires both fresh signed reads and correlates the final
+original to the accepted intent before writing policy.
+
+The closed Worker has no public or preview URLs. Its production manifest
+must independently bind the existing API D1 database and the operator-only
+`HOST_WAKE_CONSENT_POLICY_PREPARER` service. That service prepares an
+authorized HMAC policy for the selected, independently verified physical
+iPhone release and exact enrolled scope. The scheduler does not generate an
+operator authorization, HMAC credential or signer. If the preparer is
+absent the intent is refused; if it declines, the job is consumed without
+policy publication and the original never becomes ready. A protected
+ingress must explicitly bind to this named service; the API public Worker
+has no forwarding mount here.
