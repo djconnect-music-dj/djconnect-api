@@ -11,10 +11,13 @@ import { ReceivingStore } from '../receiving-store';
 import { RequestWindow } from '../request-window';
 import { RECEIVING_VERSION } from '../wire';
 import { createCoreConsentReader, type OriginalConsentLookup } from './core-readback';
+import { receiveOperatorConsentIntent, type AcceptedIntentJob, type ProtectedIntentScheduler } from './operator-intent';
 
 export interface HostWakeConsentOperatorEnv extends Pick<AppEnv, 'DB' | 'DJCONNECT_RELAY_SECRET'> {
  /** Protected source assignment. An unset binding cannot publish anything. */
  readonly HOST_WAKE_CONSENT_ASSIGNMENT?: string;
+ readonly HOST_WAKE_CONSENT_INTENT_ASSIGNMENT?: string;
+ readonly HOST_WAKE_CONSENT_INTENT_SCHEDULER?: ProtectedIntentScheduler;
 }
 
 export interface PrivatePolicyInvocation {
@@ -22,15 +25,28 @@ export interface PrivatePolicyInvocation {
  readonly timestamp: string;
  readonly signature: string;
  readonly lookup: OriginalConsentLookup;
+ readonly acceptedIntent?: AcceptedIntentJob;
 }
 
 const API_ORIGIN = 'https://api.djconnect.dev';
 const keyAlgorithm = { name: 'ECDSA', namedCurve: 'P-256' };
 const assignmentFields = [
  'schema_version', 'origin', 'installation_id', 'authorization_id', 'selected_ha_origin_sha256',
+ 'origin_binding_sha256',
  'signed_artifact_sha256', 'signed_environment_receipt_sha256', 'original_policy_expires_at_ms',
  'operator_private_pkcs8_b64', 'operator_public_spki_b64', 'core_public_spki_b64',
 ] as const;
+
+/** The historical selected HA digest is stored as opaque independent policy.
+ * This separately protected commitment binds that scope to the actual origin. */
+export function callbackOriginBinding(assignment: Record<string, unknown>) {
+ return sha256Hex(canonical([
+  'DJC-HOST-WAKE-CONSENT-CALLBACK-ORIGIN-V1', assignment.origin,
+  assignment.selected_ha_origin_sha256, assignment.installation_id,
+  assignment.authorization_id, assignment.signed_artifact_sha256,
+  assignment.signed_environment_receipt_sha256,
+ ]));
+}
 
 function encodedKey(value: unknown): Uint8Array<ArrayBuffer> {
  need(typeof value === 'string' && value.length <= 2048 &&
@@ -52,6 +68,7 @@ export async function publishPreparedNativePolicy(
  const selected = env.HOST_WAKE_CONSENT_ASSIGNMENT;
  const db = env.DB;
  const operatorSecret = env.DJCONNECT_RELAY_SECRET;
+ const ingress = env.HOST_WAKE_CONSENT_INTENT_ASSIGNMENT;
  need(typeof selected === 'string' && selected.length > 0 && selected.length <= 8192 &&
   typeof operatorSecret === 'string' && operatorSecret.length > 0 && db,
   'host_wake_consent_assignment_required', 503);
@@ -67,9 +84,12 @@ export async function publishPreparedNativePolicy(
   typeof input.signature === 'string' && /^(?:sha256=)?[a-f0-9]{64}$/.test(input.signature),
   'host_wake_operator_hmac_required', 401);
  const isCurrent = () => env.HOST_WAKE_CONSENT_ASSIGNMENT === selected &&
-  env.DB === db && env.DJCONNECT_RELAY_SECRET === operatorSecret;
+  env.DB === db && env.DJCONNECT_RELAY_SECRET === operatorSecret &&
+  env.HOST_WAKE_CONSENT_INTENT_ASSIGNMENT === ingress;
  const window = new RequestWindow(now, new AbortController().signal);
  try {
+  need(assignment.origin_binding_sha256 === await window.run(() => callbackOriginBinding(assignment)),
+   'host_wake_consent_origin', 503);
   const request = new Request(API_ORIGIN + OPERATOR_NATIVE_POLICY, {
    method: 'POST', body: input.body, signal: window.signal,
    headers: { 'content-type': 'application/json', 'x-djconnect-timestamp': input.timestamp,
@@ -96,6 +116,18 @@ export async function publishPreparedNativePolicy(
   }}).scope;
   const lookup = Object.freeze({ ...input.lookup });
   integer(lookup.originalDeadlineMs, 1);
+  const accepted = input.acceptedIntent;
+  if (ingress !== undefined || accepted !== undefined) {
+   need(accepted && accepted.authorization_id === policy.authorization_id &&
+    accepted.intent.installation_id === assignment.installation_id &&
+    accepted.intent.handoff_id === lookup.handoffId &&
+    accepted.intent.prepare_request_sha256 === lookup.prepareRequestSha256 &&
+    accepted.intent.scope_sha256 === lookup.roleScopeSha256 &&
+    accepted.intent.signed_artifact_sha256 === policy.signed_host_artifact_sha256 &&
+    accepted.intent.signed_environment_receipt_sha256 === policy.signed_environment_receipt_sha256 &&
+    Number.isSafeInteger(accepted.not_after_ms) && lookup.originalDeadlineMs <= accepted.not_after_ms,
+    'host_wake_consent_intent_unavailable', 403);
+  }
   need(await window.run(() => sha256Hex(canonical(scope))) === lookup.roleScopeSha256,
    'host_wake_consent_policy_scope', 403);
   const authorization = await window.run(() => new ReceivingStore(db, 256).authorization(policy.authorization_id));
@@ -119,6 +151,17 @@ export async function publishPreparedNativePolicy(
   return await read({
    ...lookup, originalDeadlineMs: Math.min(lookup.originalDeadlineMs, window.expiresAt),
   }, window.signal, async (proof, signal) => {
+   if (accepted) {
+    const intent = accepted.intent;
+    need(proof.original_generation === intent.original_generation &&
+     proof.original_operation_id === intent.original_operation_id &&
+     proof.original_purpose_id === intent.original_purpose_id &&
+     proof.original_authorize_request_sha256 === intent.original_authorize_request_sha256 &&
+     proof.intent_sha256 === intent.intent_sha256 &&
+     proof.handoff_expires_at_ms === intent.handoff_expires_at_ms &&
+     proof.observed_at_ms >= intent.observed_at_ms,
+     'host_wake_consent_intent_changed', 403);
+   }
    need(policy.original_policy_expires_at_ms <= proof.original_display_expires_at_ms,
     'host_wake_consent_not_current', 403);
    const notAfter = Math.min(lookup.originalDeadlineMs, proof.handoff_expires_at_ms,
@@ -138,6 +181,48 @@ export async function publishPreparedNativePolicy(
 }
 
 export class HostWakeConsentOperator extends WorkerEntrypoint<HostWakeConsentOperatorEnv> {
+ async receiveConsentIntent(request: Request) {
+  const env = this.env;
+  const raw = env.HOST_WAKE_CONSENT_ASSIGNMENT;
+  const selected = env.HOST_WAKE_CONSENT_INTENT_ASSIGNMENT;
+  const scheduler = env.HOST_WAKE_CONSENT_INTENT_SCHEDULER;
+  try {
+   need(typeof raw === 'string' && raw.length <= 8192 &&
+    typeof selected === 'string' && selected.length <= 2048 && scheduler,
+    'host_wake_consent_assignment_required', 503);
+   const assignment = parseStrictJson(raw);
+   exact(assignment, assignmentFields);
+   const ingress = parseStrictJson(selected);
+   exact(ingress, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
+   need(assignment.schema_version === 1 && ingress.schema_version === 1 &&
+    typeof assignment.installation_id === 'string' && typeof assignment.authorization_id === 'string' &&
+    typeof assignment.signed_artifact_sha256 === 'string' && typeof ingress.ingress_origin === 'string' &&
+    typeof ingress.role_scope_sha256 === 'string' &&
+    typeof assignment.signed_environment_receipt_sha256 === 'string',
+    'host_wake_consent_assignment_invalid', 503);
+   integer(assignment.original_policy_expires_at_ms, 1);
+   need(assignment.origin_binding_sha256 === await callbackOriginBinding(assignment),
+    'host_wake_consent_origin', 503);
+   const [apiSigningKey, apiVerifyKey, coreVerifyKey] = await Promise.all([
+    crypto.subtle.importKey('pkcs8', encodedKey(assignment.operator_private_pkcs8_b64), keyAlgorithm, false, ['sign']),
+    crypto.subtle.importKey('spki', encodedKey(assignment.operator_public_spki_b64), keyAlgorithm, false, ['verify']),
+    crypto.subtle.importKey('spki', encodedKey(assignment.core_public_spki_b64), keyAlgorithm, false, ['verify']),
+   ]);
+   return await receiveOperatorConsentIntent(request, {
+    ingressOrigin: ingress.ingress_origin, installationId: assignment.installation_id,
+    authorizationId: assignment.authorization_id, roleScopeSha256: ingress.role_scope_sha256,
+    signedArtifactSha256: assignment.signed_artifact_sha256,
+    signedEnvironmentReceiptSha256: assignment.signed_environment_receipt_sha256,
+    expiresAtMs: assignment.original_policy_expires_at_ms,
+    apiSigningKey, apiVerifyKey, coreVerifyKey,
+    isCurrent: () => env.HOST_WAKE_CONSENT_ASSIGNMENT === raw &&
+     env.HOST_WAKE_CONSENT_INTENT_ASSIGNMENT === selected &&
+     env.HOST_WAKE_CONSENT_INTENT_SCHEDULER === scheduler,
+   }, scheduler, Date.now);
+  } catch {
+   return new Response(null, {status: 503, headers: {'cache-control': 'no-store'}});
+  }
+ }
  publishNativePolicy(input: PrivatePolicyInvocation) {
   return publishPreparedNativePolicy(this.env, input, Date.now, fetch);
  }

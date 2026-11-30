@@ -86,7 +86,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "b76bbc6492fc2ebc91a3c6cda39fc8987c0fd48e74043bc639a7a8a373e5dad0",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "2023ff6884f68ed648cabc32f821ac13a6909ebe328489802336cbbd46ba4fa2",
     "coordinator/installation-principal/source-manifest.json": "441e5ba473a09d2d9b8b269a143dd60f4e385297202923bbb6890c96c28f1618",
     "coordinator/host-app-wake/source-manifest.json": "7b95354cff7a60e9dc31f11199cc74ec235710941eea4ec6b1cfdf330c3fcdf1",
     "coordinator/principal-possession/source-manifest.json": "20b859a7c60c8b3844dc8c814f355df926dd3d8b7b575f9315a3b75a83dfdbc2",
@@ -190,7 +190,7 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json": "98b8a5f26770b4746f169c6917a8ab67a7cb6c0ce69b2deefa1534fe25c21035",
     "migrations/0025_ordinary_push_receipt_capability.sql": "70f2e12fa3bea8d56eda9ae93a950c518051d48c7e134aa5ae627378ff9dc390",
     "docs/rendezvous/ordinary-push-receipt-capability-source-delta-v1.json": "80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677",
-    "docs/rendezvous/host-wake-consent-effect-source-delta-v1.json": "832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45"
+    "docs/rendezvous/host-wake-consent-effect-source-delta-v1.json": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476"
   },
   "schema_version": 1,
   "secret_names": [
@@ -334,7 +334,7 @@
     "coordinator/host-app-wake-receiving/request-window.ts": "4952d616cb629ed7ba6214c519c3fe51ba4eb53ed776426986e5c2d987d814b6",
     "coordinator/host-app-wake-receiving/server-reply.ts": "3d42eca8d56da4b70f9d2cf5672d5f690137b0487a4c7af393eed797ff129fbf",
     "coordinator/host-app-wake-receiving/server-wire.ts": "b7670ff7b8ec0666369bdb5844858e1d7509e86077952d72289092c107dda665",
-    "coordinator/host-app-wake-receiving/service.ts": "704333208d0f94a1dc03230915259880f1f250356d442b15ebafa828dba98a5d",
+    "coordinator/host-app-wake-receiving/service.ts": "6d4f03722fe105d1a7bdee11098466db908aaee98d127d6180c9f692c52d6f68",
     "coordinator/host-app-wake-receiving/source-backend.ts": "9344ca283494a672025743b7417da2354d823a5fcd2cce63b1858688e726ca67",
     "coordinator/host-app-wake-receiving/target-transport.ts": "1bfcf310aa1f59a1cbc7015e852e7f77991cc369af6c2afd0f4d27893b54a4ae",
     "coordinator/host-app-wake-receiving/wire.ts": "e7f0964436fb63622294e6b1525aa9e1d82f18bc4bada514c00b1572faf06819",
@@ -460,8 +460,8 @@
     "ordinary_push_revocation_source_map_sha256": "01913b8d2af0038a6fb7ff510c6ea7cd73e4cf2dd849b2c6cd7e8282568c1a3a",
     "ordinary_push_receipt_capability_delta_sha256": "80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677",
     "ordinary_push_receipt_capability_source_map_sha256": "66ebee76d642f15b9451926aa89afe9a25a912da5305c1eb554ff52d70576eb5",
-    "host_wake_consent_effect_delta_sha256": "832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45",
-    "host_wake_consent_effect_source_map_sha256": "9d5e5f71aa5e5b7e0f45236254da3cdeeb98cd76733ea21e1f992e1b8867b928"
+    "host_wake_consent_effect_delta_sha256": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476",
+    "host_wake_consent_effect_source_map_sha256": "f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

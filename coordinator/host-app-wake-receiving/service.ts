@@ -33,6 +33,21 @@ export function createReceivingService(options:ReceivingOptions){
  const db=env.DB,store=new ReceivingStore(db,capacity);let closed=false,highWater=0,captureUsed=false;
  const fields=['DB','DJCONNECT_RELAY_SECRET','APNS_TEAM_ID','APNS_KEY_ID','APNS_PRIVATE_KEY','APNS_TOPIC_IOS','APNS_ENVIRONMENT','APNS_TOKEN_ENCRYPTION_KEY'] as const;
  const config=Object.fromEntries(fields.map(k=>[k,env[k]]));
+ const managedEnv=env as AppEnv & {readonly HOST_WAKE_CONSENT_MANAGED_INSTALLATIONS?: string};
+ const managedSelection=managedEnv.HOST_WAKE_CONSENT_MANAGED_INSTALLATIONS;
+ function directPolicyAllowed(installation:string){
+  need(managedEnv.HOST_WAKE_CONSENT_MANAGED_INSTALLATIONS===managedSelection,
+   'host_wake_receiving_unavailable',503);
+  if(managedSelection===undefined)return;
+  need(typeof managedSelection==='string'&&managedSelection.length<=8192,
+   'host_wake_receiving_unavailable',503);
+  const installations:unknown=JSON.parse(managedSelection);
+  need(Array.isArray(installations)&&installations.length<=64&&new Set(installations).size===installations.length&&
+   installations.every(value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value)),
+   'host_wake_receiving_unavailable',503);
+  need(!installations.includes(installation),'host_wake_native_authority',403);
+ }
+
  const clock=()=>{try{need(!closed&&options.env===env&&options.now===now&&options.fetcher===fetcher&&options.capacity===capacity&&options.originalRequestCapture===capture&&(capture===undefined||(capture.request===originalRequest&&capture.capturedAt===originalAt))&&fields.every(k=>env[k]===config[k]),'host_wake_receiving_unavailable',503);const at=now();integer(at);need(at>=highWater,'host_wake_receiving_unavailable',503);highWater=at;return at;}catch(error){closed=true;throw error;}};
  async function issuerFor(i:PrivateIntake):Promise<IssuerRow>{
   const s=await i.window.run(()=>store.issuer(i.input.authorization_id,i.input.core_purpose_id));need(s,'host_wake_history_unknown',404);need(s.issuer_operation_id===i.input.issuer_operation_id,'host_wake_header_body_scope',403);return s;
@@ -107,7 +122,15 @@ export function createReceivingService(options:ReceivingOptions){
    const u=new URL(request.url);need(request.method==='POST'&&u.protocol==='https:'&&!request.url.includes('?')&&!request.url.includes('#'),'host_wake_operator_route',404);
    requireOperatorHeaders(request);
    const {raw}=await readBoundedPrivateBody(request,w);const body=await w.run(()=>authenticateOperator(new Request(request.url,{method:request.method,headers:request.headers,body:raw,signal:w.signal}),env,kind));w.check();
-   if(body.action==='native_policy'){const hash=await w.run(()=>sha256Hex(canonical(body))),row=await w.run(()=>authorizeNativePolicy(db,body,hash,w.capturedAt,w.check(),capacity));w.check();return json({version:RECEIVING_VERSION,native_key_ref:row.native_key_ref,outcome:row.outcome});}
+   if(body.action==='native_policy'){
+    const selected=await w.run(()=>store.authorization(body.authorization_id));
+    need(selected,'host_wake_native_authority',403);
+    directPolicyAllowed(selected.ha_install_id);
+    const hash=await w.run(()=>sha256Hex(canonical(body)));
+    const row=await w.run(()=>authorizeNativePolicy(db,body,hash,w.capturedAt,w.check(),capacity));
+    w.check();
+    return json({version:RECEIVING_VERSION,native_key_ref:row.native_key_ref,outcome:row.outcome});
+   }
    if(body.action==='native_policy_withdraw'){await w.run(()=>withdrawNativePolicy(db,body.native_key_ref,capacity));w.check();return json({version:RECEIVING_VERSION,native_key_ref:body.native_key_ref,outcome:'withdrawn'});}
    if(body.action==='withdraw'){need(await w.run(()=>store.authorization(body.authorization_id)),'host_wake_history_unknown',404);await w.run(()=>store.withdrawAuthorization(body.authorization_id));w.check();return json({version:RECEIVING_VERSION,authorization_id:body.authorization_id,outcome:'withdrawn'});}
    need(body.action==='authorize');const hash=await w.run(()=>sha256Hex(canonical(body)));const row=await w.run(()=>store.authorize(body,hash,w.capturedAt,w.check()));w.check();return json({version:RECEIVING_VERSION,authorization_id:row.authorization_id,outcome:row.outcome});

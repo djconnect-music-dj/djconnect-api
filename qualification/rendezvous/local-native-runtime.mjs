@@ -395,7 +395,7 @@ async function ordinaryPushCapabilityLayer(){
 }
 
 const hostWakeConsentEffectPath='docs/rendezvous/host-wake-consent-effect-source-delta-v1.json';
-const hostWakeConsentEffectPin='832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45';
+const hostWakeConsentEffectPin='e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476';
 
 async function hostWakeConsentEffectLayer(){
  const raw=await readFile(join(repo,hostWakeConsentEffectPath));

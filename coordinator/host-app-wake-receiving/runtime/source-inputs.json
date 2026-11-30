@@ -236,7 +236,7 @@
     "coordinator/host-app-wake-receiving/schema.sql": "3c445ae6c75e95bf16ef0c153f36fa8b73e8b818dc9e3a62a7c2354878ff0b72",
     "coordinator/host-app-wake-receiving/server-reply.ts": "3d42eca8d56da4b70f9d2cf5672d5f690137b0487a4c7af393eed797ff129fbf",
     "coordinator/host-app-wake-receiving/server-wire.ts": "b7670ff7b8ec0666369bdb5844858e1d7509e86077952d72289092c107dda665",
-    "coordinator/host-app-wake-receiving/service.ts": "704333208d0f94a1dc03230915259880f1f250356d442b15ebafa828dba98a5d",
+    "coordinator/host-app-wake-receiving/service.ts": "6d4f03722fe105d1a7bdee11098466db908aaee98d127d6180c9f692c52d6f68",
     "coordinator/host-app-wake-receiving/source-backend.ts": "9344ca283494a672025743b7417da2354d823a5fcd2cce63b1858688e726ca67",
     "coordinator/host-app-wake-receiving/target-transport.ts": "1bfcf310aa1f59a1cbc7015e852e7f77991cc369af6c2afd0f4d27893b54a4ae",
     "coordinator/host-app-wake-receiving/wire.ts": "e7f0964436fb63622294e6b1525aa9e1d82f18bc4bada514c00b1572faf06819",

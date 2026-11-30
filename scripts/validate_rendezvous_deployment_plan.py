@@ -2272,9 +2272,12 @@ def ordinary_push_capability_delta():
 
 
 HOST_WAKE_CONSENT_EFFECT_PATH = 'docs/rendezvous/host-wake-consent-effect-source-delta-v1.json'
-HOST_WAKE_CONSENT_EFFECT_PIN = '832d4cf9ba91c7a60dbf2cdaf39d972154d7f4f57547095775573f3ee646bb45'
-HOST_WAKE_CONSENT_EFFECT_MAP = '9d5e5f71aa5e5b7e0f45236254da3cdeeb98cd76733ea21e1f992e1b8867b928'
-HOST_WAKE_CONSENT_EFFECT_SOURCES = {'coordinator/host-app-wake-receiving/native-policy-store.ts'}
+HOST_WAKE_CONSENT_EFFECT_PIN = 'e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476'
+HOST_WAKE_CONSENT_EFFECT_MAP = 'f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d'
+HOST_WAKE_CONSENT_EFFECT_SOURCES = {
+    'coordinator/host-app-wake-receiving/native-policy-store.ts',
+    'coordinator/host-app-wake-receiving/service.ts',
+}
 HOST_WAKE_CONSENT_EFFECT_REFERENCES = {'coordinator/host-app-wake-receiving/runtime/source-inputs.json'}
 SOURCE_PROVENANCE.update(host_wake_consent_effect_delta_sha256=HOST_WAKE_CONSENT_EFFECT_PIN,
                          host_wake_consent_effect_source_map_sha256=HOST_WAKE_CONSENT_EFFECT_MAP)

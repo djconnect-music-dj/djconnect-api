@@ -93,7 +93,7 @@ function checkKey(key: CryptoKey, type: 'private' | 'public', use: 'sign' | 'ver
     (type === 'public' || !key.extractable), 'host_wake_consent_key', 503);
 }
 
-function decodeSignature(value: string | null): Uint8Array<ArrayBuffer> {
+export function decodeConsentSignature(value: string | null): Uint8Array<ArrayBuffer> {
  need(typeof value === 'string' && /^[A-Za-z0-9_-]{86}$/.test(value),
   'host_wake_consent_signature', 403);
  const bytes = Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/') + '=='),
@@ -201,7 +201,7 @@ export async function createCoreConsentReader(
    signal: bound, body,
    headers: { 'content-type': 'application/json', [REQUEST_SIGNATURE]: base64Url(signature) },
   }), bound);
-  const proofSignature = decodeSignature(response.headers.get(RESPONSE_SIGNATURE));
+  const proofSignature = decodeConsentSignature(response.headers.get(RESPONSE_SIGNATURE));
   const text = await replyText(response, window, bound);
   need(await window.run(() => crypto.subtle.verify(
    signatureAlgorithm, selected.corePublicKey, proofSignature, encode.encode(RESPONSE_DOMAIN + text)

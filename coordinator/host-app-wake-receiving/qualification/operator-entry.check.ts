@@ -8,10 +8,15 @@ import receivingSchema from '../schema.sql?raw';
 import { decodeOperatorAuthorization, OPERATOR_AUTHORIZE, RECEIVING_VERSION } from '../wire';
 import { OPERATOR_NATIVE_POLICY } from '../native-policy';
 import { ReceivingStore } from '../receiving-store';
+import { createReceivingService } from '../service';
+import type { AppEnv } from '../../../src/types';
 import {
- CONSENT_PATH, RESPONSE_DOMAIN, RESPONSE_SIGNATURE,
+ CONSENT_AUDIENCE, CONSENT_PATH, CONSENT_VERSION, REQUEST_SIGNATURE, RESPONSE_DOMAIN, RESPONSE_SIGNATURE,
 } from '../operator-consent/core-readback';
-import closedWorker, { publishPreparedNativePolicy } from '../operator-consent/operator-worker';
+import closedWorker, { callbackOriginBinding, publishPreparedNativePolicy } from '../operator-consent/operator-worker';
+import {
+ INTENT_ACK_DOMAIN, INTENT_DOMAIN, INTENT_PATH, receiveOperatorConsentIntent, type AcceptedIntentJob,
+} from '../operator-consent/operator-intent';
 
 const encode = new TextEncoder();
 const digest = (c: string) => c.repeat(64);
@@ -85,7 +90,8 @@ async function setup({ withdrawnOnReply = false } = {}) {
  };
  let replies = 0;
  const active = {DB: env.DB, DJCONNECT_RELAY_SECRET: fixtureSecret,
-  HOST_WAKE_CONSENT_ASSIGNMENT: canonical(protectedAssignment)};
+  HOST_WAKE_CONSENT_ASSIGNMENT: canonical({...protectedAssignment,
+   origin_binding_sha256: await callbackOriginBinding(protectedAssignment)})};
  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
   expect(url).toBe(protectedAssignment.origin + CONSENT_PATH);
   const input = JSON.parse(init!.body as string);
@@ -104,7 +110,7 @@ async function setup({ withdrawnOnReply = false } = {}) {
    [RESPONSE_SIGNATURE]: base64Url(stated)}});
  });
  return {active, input: {body, timestamp, signature, lookup}, now: () => observed,
-  fetcher: fetcher as typeof fetch, mockFetcher: fetcher, at};
+  fetcher: fetcher as typeof fetch, mockFetcher: fetcher, at, core, operator, publicRoleScope, authorization};
 }
 
 describe('configured API operator entry and actual D1 policy persistence', () => {
@@ -138,6 +144,98 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
    valid.now, valid.fetcher)).rejects.toThrow();
   expect(valid.mockFetcher).not.toHaveBeenCalled();
   expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
+ });
+
+ it('fails mismatching protected origin commitment before using a Core key or opening HTTPS', async () => {
+  const valid = await setup();
+  const tampered = {...JSON.parse(valid.active.HOST_WAKE_CONSENT_ASSIGNMENT),
+   origin: 'https://other.fixture.test'};
+  await expect(publishPreparedNativePolicy({...valid.active,
+   HOST_WAKE_CONSENT_ASSIGNMENT: canonical(tampered)}, valid.input, valid.now, valid.fetcher))
+   .rejects.toThrow('host_wake_consent_origin');
+  expect(valid.mockFetcher).not.toHaveBeenCalled();
+ });
+
+ it('requires a current handoff for a designated installation without changing legacy ones', async () => {
+  const valid = await setup();
+  const direct = (selection: string) => {
+   const service = createReceivingService({env: {...valid.active,
+    HOST_WAKE_CONSENT_MANAGED_INSTALLATIONS: selection} as unknown as AppEnv,
+    now: valid.now, fetcher: valid.fetcher, capacity: 256});
+   const {body, timestamp, signature} = valid.input;
+   return service.handle(new Request('https://api.djconnect.dev' + OPERATOR_NATIVE_POLICY, {
+    method: 'POST', body, headers: {'content-type': 'application/json',
+     'x-djconnect-timestamp': timestamp, 'x-djconnect-signature': signature},
+   }));
+  };
+  expect((await direct(canonical([valid.authorization.ha_install_id]))).status).toBe(403);
+  expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
+  expect((await direct(canonical(['other-approved-installation']))).status).toBe(200);
+  expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(1);
+  expect(valid.mockFetcher).not.toHaveBeenCalled();
+ });
+
+ it('admits one verified signed intent and returns a signed ACK without any policy write', async () => {
+  const valid = await setup();
+  const intentOrigin = 'https://api.fixture.test';
+  const notice = {
+   version: CONSENT_VERSION, audience: CONSENT_AUDIENCE,
+   installation_id: valid.authorization.ha_install_id, handoff_id: valid.input.lookup.handoffId,
+   prepare_request_sha256: valid.input.lookup.prepareRequestSha256,
+   scope_sha256: valid.input.lookup.roleScopeSha256, signed_artifact_sha256: digest('c'),
+   signed_environment_receipt_sha256: digest('d'), original_generation: uuid('2'),
+   original_operation_id: uuid('3'), original_purpose_id: uuid('4'),
+   original_authorize_request_sha256: digest('f'), intent_sha256: digest('9'),
+   handoff_expires_at_ms: valid.at + 4000, observed_at_ms: valid.at,
+   role_scope: valid.publicRoleScope, nonce: base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
+  };
+  const pact = { ingressOrigin: intentOrigin, installationId: valid.authorization.ha_install_id,
+   authorizationId: valid.authorization.authorization_id, roleScopeSha256: valid.input.lookup.roleScopeSha256,
+   signedArtifactSha256: digest('c'), signedEnvironmentReceiptSha256: digest('d'),
+   expiresAtMs: valid.at + 9000, coreVerifyKey: valid.core.publicKey,
+   apiSigningKey: valid.operator.privateKey, apiVerifyKey: valid.operator.publicKey, isCurrent: () => true };
+  const seen = new Map<string, AcceptedIntentJob>();
+  const acceptAndSchedule = vi.fn(async (job: AcceptedIntentJob) => {
+   if(seen.has(job.intent.handoff_id)) return false;
+   seen.set(job.intent.handoff_id, job);
+   return true;
+  });
+  const receiver = async (value: object, key: CryptoKey = valid.core.privateKey) => {
+   const body = canonical(value);
+   const signature = await crypto.subtle.sign(algorithm, key, encode.encode(INTENT_DOMAIN + body));
+   return receiveOperatorConsentIntent(new Request(intentOrigin + INTENT_PATH, {method: 'POST', body,
+    headers: {'content-type': 'application/json', [RESPONSE_SIGNATURE]: base64Url(signature)}}),
+    pact, {acceptAndSchedule}, valid.now);
+  };
+  expect((await receiver(notice, valid.operator.privateKey)).status).toBe(403);
+  expect((await receiver({...notice, signed_environment_receipt_sha256: digest('0')})).status).toBe(403);
+  expect(acceptAndSchedule).not.toHaveBeenCalled();
+
+  const accepted = await receiver(notice);
+  expect(accepted.status).toBe(202);
+  const ack = await accepted.text();
+  const signature = Uint8Array.from(atob(accepted.headers.get(REQUEST_SIGNATURE)!
+   .replaceAll('-', '+').replaceAll('_', '/') + '=='), character => character.charCodeAt(0));
+  expect(await crypto.subtle.verify(algorithm, valid.operator.publicKey, signature,
+   encode.encode(INTENT_ACK_DOMAIN + ack))).toBe(true);
+  expect(JSON.parse(ack)).toEqual({version: CONSENT_VERSION, audience: CONSENT_AUDIENCE,
+   intent_request_sha256: await sha256Hex(canonical(notice)), nonce: notice.nonce,
+   handoff_id: notice.handoff_id, authorization_id: valid.authorization.authorization_id,
+   accepted_at_ms: valid.at});
+  expect((await receiver(notice)).status).toBe(409);
+  expect(seen.size).toBe(1);
+  expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
+  expect(valid.mockFetcher).not.toHaveBeenCalled();
+  const configured = {...valid.active, HOST_WAKE_CONSENT_INTENT_ASSIGNMENT: '{}'};
+  await expect(publishPreparedNativePolicy(configured, valid.input,
+   valid.now, valid.fetcher)).rejects.toThrow('host_wake_consent_intent_unavailable');
+  const job = seen.get(notice.handoff_id)!;
+  await expect(publishPreparedNativePolicy(configured, {...valid.input, acceptedIntent: {
+   ...job, intent: {...job.intent, original_generation: uuid('5')},
+  }}, valid.now, valid.fetcher)).rejects.toThrow('host_wake_consent_intent_changed');
+  expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
+  await expect(publishPreparedNativePolicy(configured, {...valid.input, acceptedIntent: job},
+   valid.now, valid.fetcher)).resolves.toEqual({native_key_ref: 'fixture-native-key-ref', outcome: 'pending'});
  });
 
  it('cannot install policy if the stored operator authority is withdrawn before the write', async () => {

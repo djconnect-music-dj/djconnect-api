@@ -47,3 +47,31 @@ A production caller still needs a protected service binding to this named
 entrypoint, the approved installed iPhone release evidence, and a live Core
 handoff parked by the same paired request that owns its original consent.
 Normal pairing does not select or arm a protected operator assignment.
+
+The assignment pins `origin_binding_sha256` to SHA-256 of canonical JSON for
+the ordered array `["DJC-HOST-WAKE-CONSENT-CALLBACK-ORIGIN-V1", origin,
+selected_ha_origin_sha256, installation_id, authorization_id,
+signed_artifact_sha256, signed_environment_receipt_sha256]`. Deployment
+reviews this commitment separately with the actual fixed Core HTTPS origin.
+The historical selected HA digest is opaque and still matches the live policy.
+Changing either value without the approved commitment refuses egress.
+
+For a handoff-managed installation, configure the same exact installation
+in the protected receiving runtime's
+`HOST_WAKE_CONSENT_MANAGED_INSTALLATIONS` JSON string array before enabling
+the dedicated operator. Its legacy direct native-policy write is refused.
+Other approved legacy installations retain their existing handling.
+Withdrawal remains on the existing routes for both.
+
+The named `receiveConsentIntent` entry accepts a signed Core signal only
+through a separately protected service binding. Set
+`HOST_WAKE_CONSENT_INTENT_ASSIGNMENT` to its schema version 1 JSON with
+`ingress_origin` and independently selected `role_scope_sha256`. Bind
+`HOST_WAKE_CONSENT_INTENT_SCHEDULER` to the protected API operator scheduler.
+Its `acceptAndSchedule` must consume the installation, nonce and handoff
+atomically and accept at most one job for that same live original. The signed
+HTTP 202 acknowledges scheduler acceptance only. Core verifies readiness
+independently through its existing scoped authorization resolver. The publish
+operation requires both fresh signed reads and correlates the final original
+to the accepted intent before writing policy. Scheduler and ingress runtime
+bindings are separate deployment inputs and unset by default.
