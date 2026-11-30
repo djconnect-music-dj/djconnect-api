@@ -22,6 +22,7 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 	const topic = topicForClientType(env, input.client_type);
 	const categories = JSON.stringify(input.categories ?? []);
 	const replaces = input.replaces_revoked_registration_id ?? null;
+	const receiptVersion = input.registration_receipt_version === 1 || replaces !== null ? 1 : 0;
 	const scope = [input.ha_install_id, input.device_id, input.client_type];
 	const pending = `SELECT registration_id FROM ordinary_push_revocations
 		WHERE ha_install_id=? AND device_id=? AND client_type=? AND replaced_by IS NULL`;
@@ -31,9 +32,10 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 			id, ha_install_id, ha_user_hash, device_id, client_type, apns_token_hash,
 			apns_token, apns_token_ciphertext, apns_token_nonce, apns_token_key_version,
 			apns_environment, topic, app_bundle_id,
-			app_version, locale, categories_json, moment_owner_hash, disabled, invalid, created_at, updated_at
+			app_version, locale, categories_json, moment_owner_hash, registration_receipt_version,
+			disabled, invalid, created_at, updated_at
 		)
-		SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now')
+		SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now')
 		WHERE ${currentCredential} AND (
 		  (? IS NULL AND NOT EXISTS (${pending}))
 		  OR (? IS NOT NULL AND EXISTS (SELECT 1 FROM (${pending}) WHERE registration_id=?))
@@ -52,6 +54,7 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 			locale = excluded.locale,
 			categories_json = excluded.categories_json,
 			moment_owner_hash = excluded.moment_owner_hash,
+			registration_receipt_version = max(registrations.registration_receipt_version, excluded.registration_receipt_version),
 			disabled = 0,
 			invalid = 0,
 			updated_at = datetime('now'),
@@ -74,6 +77,7 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		input.locale ?? null,
 		categories,
 		input.moment_owner_hash ?? null,
+		receiptVersion,
 		credentialId, input.ha_install_id, replaces, ...scope, replaces, ...scope, replaces, replaces,
 	);
 	// The last authenticated registration to commit owns this recipient's

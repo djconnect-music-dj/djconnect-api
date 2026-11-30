@@ -2241,8 +2241,52 @@ def ordinary_push_revocation_delta():
     return delta
 
 
-def read_before_ordinary_push_revocation(name):
+ORDINARY_PUSH_CAPABILITY_PATH = 'docs/rendezvous/ordinary-push-receipt-capability-source-delta-v1.json'
+ORDINARY_PUSH_CAPABILITY_PIN = '80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677'
+ORDINARY_PUSH_CAPABILITY_MAP = '66ebee76d642f15b9451926aa89afe9a25a912da5305c1eb554ff52d70576eb5'
+ORDINARY_PUSH_CAPABILITY_SOURCES = {'src/repositories/registrations.ts', 'src/validation.ts'}
+ORDINARY_PUSH_CAPABILITY_REFERENCES = {
+    'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+    'qualification/watch-moment/source-manifest.json', 'src/types.ts',
+}
+ORDINARY_PUSH_CAPABILITY_ADDITIONS = {'migrations/0025_ordinary_push_receipt_capability.sql'}
+SOURCE_PROVENANCE.update(ordinary_push_receipt_capability_delta_sha256=ORDINARY_PUSH_CAPABILITY_PIN,
+                         ordinary_push_receipt_capability_source_map_sha256=ORDINARY_PUSH_CAPABILITY_MAP)
+
+
+def ordinary_push_capability_delta():
+    delta = pinned_working_proof(ORDINARY_PUSH_CAPABILITY_PATH, ORDINARY_PUSH_CAPABILITY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_PUSH_RECEIPT_COMPATIBILITY_SOURCE_ONLY'
+            and delta['base_source'] == 'aaa42b426defef9806ea9aa5a0fd74c2efa21ab2'
+            and delta['baseline_source_map_sha256'] == ORDINARY_PUSH_REVOCATION_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_PUSH_CAPABILITY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_PUSH_CAPABILITY_SOURCES
+            and set(delta['reference_changes']) == ORDINARY_PUSH_CAPABILITY_REFERENCES
+            and set(delta['reference_additions']) == ORDINARY_PUSH_CAPABILITY_ADDITIONS)
+    return delta
+
+
+def read_before_ordinary_push_capability(name):
     raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_PUSH_CAPABILITY_SOURCES | ORDINARY_PUSH_CAPABILITY_REFERENCES:
+        return raw
+    import base64
+    delta = ordinary_push_capability_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and digest(previous) == change['before']
+            and change['before'] != change['after'])
+    return previous
+
+
+def read_before_ordinary_push_revocation(name):
+    raw = read_before_ordinary_push_capability(name)
     if name not in ORDINARY_PUSH_REVOCATION_SOURCES | ORDINARY_PUSH_REVOCATION_REFERENCES:
         return raw
     import base64
@@ -2437,6 +2481,15 @@ def baseline():
             and not ORDINARY_PUSH_REVOCATION_ADDITIONS.intersection(sources.keys() | refs.keys()))
     refs.update(revocation['reference_additions'])
     refs[ORDINARY_PUSH_REVOCATION_PATH] = ORDINARY_PUSH_REVOCATION_PIN
+    capability = ordinary_push_capability_delta()
+    for hashes, changes in ((sources, capability['changes']), (refs, capability['reference_changes'])):
+        for name, change in changes.items():
+            require(hashes[name] == change['before'] == digest(read_before_ordinary_push_capability(name)))
+            hashes[name] = change['after']
+    require(source_map_digest(sources) == ORDINARY_PUSH_CAPABILITY_MAP
+            and not ORDINARY_PUSH_CAPABILITY_ADDITIONS.intersection(sources.keys() | refs.keys()))
+    refs.update(capability['reference_additions'])
+    refs[ORDINARY_PUSH_CAPABILITY_PATH] = ORDINARY_PUSH_CAPABILITY_PIN
     return sources, refs
 
 

@@ -7,6 +7,7 @@ import erasureMigration from "../migrations/0013_push_registration_erasure.sql?r
 import appMomentOptInMigration from "../migrations/0019_app_moment_opt_in.sql?raw";
 import appMomentOwnerMigration from "../migrations/0021_app_moment_owner.sql?raw";
 import ordinaryPushRevocations from "../migrations/0024_ordinary_push_revocations.sql?raw";
+import ordinaryPushReceiptCapability from "../migrations/0025_ordinary_push_receipt_capability.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
@@ -49,6 +50,10 @@ describe("DJConnect API worker", () => {
 			.match(/CREATE TRIGGER[\s\S]*?^END;|CREATE (?:TABLE|INDEX)[^;]+;/gm) ?? [];
 		expect(revocations).toHaveLength(3);
 		for (const statement of revocations) await env.DB.prepare(statement).run();
+		const receiptCapability = ordinaryPushReceiptCapability.replace(/^--.*\n/gm, "")
+			.match(/CREATE TRIGGER[\s\S]*?^END;|(?:ALTER TABLE|DROP TRIGGER)[^;]+;/gm) ?? [];
+		expect(receiptCapability).toHaveLength(3);
+		for (const statement of receiptCapability) await env.DB.prepare(statement).run();
 
 	});
 
@@ -1113,12 +1118,53 @@ describe("DJConnect API worker", () => {
 		expect(row).toBeNull();
 	});
 
-	it("reports only scoped terminal revocation and requires fresh explicit categories", async () => {
+	it("lets a pre-upgrade paired client recover a rotated APNs token without trusting revoked or out-of-scope credentials", async () => {
 		const auth = await issueInstallAuth("example-ha-install");
-		const payload = registerPayload({ categories: ["ask_dj", "dj_moments_v1", "ask_dj_private_reply_v1"] });
+		const sibling = await issueInstallAuth("other-ha-install");
+		const payload = registerPayload({ categories: ["ask_dj", "dj_moments_v1"] });
 		const first = await dispatch("/v1/push/register", payload, auth);
 		expect(first.status).toBe(200);
 		const { id } = await first.json<{ id: string }>();
+		expect(await env.DB.prepare("SELECT registration_receipt_version FROM registrations WHERE id=?").bind(id)
+			.first("registration_receipt_version")).toBe(0);
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 410 }));
+		const event = await dispatch("/v1/push/event", {
+			ha_install_id: payload.ha_install_id, event_type: "ask_dj_response",
+		}, auth);
+		expect(await event.json()).toMatchObject({ failed: 1, delivered: 0 });
+		expect(await env.DB.prepare("SELECT id FROM registrations WHERE id=?").bind(id).first()).toBeNull();
+		const scope = { ha_install_id: payload.ha_install_id, device_id: payload.device_id, client_type: "ios", registration_id: id };
+		expect(await (await dispatch("/v1/push/registration/status", scope, auth)).json())
+			.toEqual({ ok: true, state: "unknown", affected_categories: [] });
+
+		const rotated = await dispatch("/v1/install/rotate", { ha_install_id: payload.ha_install_id }, auth);
+		expect(rotated.status).toBe(200);
+		const { token } = await rotated.json<{ token: string }>();
+		const request = { ...payload, apns_token: "legacy-client-rotated-apns-token" };
+		expect((await dispatch("/v1/push/register", request, auth)).status).toBe(401);
+		expect((await dispatch("/v1/push/register", request, sibling)).status).toBe(403);
+		const recovered = await dispatch("/v1/push/register", request, `Bearer ${token}`);
+		expect(recovered.status).toBe(200);
+		expect((await recovered.json<{ id: string }>()).id).not.toBe(id);
+
+		provider.mockClear().mockResolvedValue(new Response(null, { status: 200 }));
+		const delivered = await dispatch("/v1/push/event", {
+			ha_install_id: payload.ha_install_id, event_type: "ask_dj_response",
+		}, `Bearer ${token}`);
+		expect(await delivered.json()).toMatchObject({ matched: 1, delivered: 1, failed: 0 });
+		expect(provider).toHaveBeenCalledOnce();
+		expect(provider.mock.calls[0]?.[0]).toBe("https://api.sandbox.push.apple.com/3/device/legacy-client-rotated-apns-token");
+	});
+
+	it("reports only scoped terminal revocation and requires fresh explicit categories", async () => {
+		const auth = await issueInstallAuth("example-ha-install");
+		const payload = { ...registerPayload({ categories: ["ask_dj", "dj_moments_v1", "ask_dj_private_reply_v1"] }), registration_receipt_version: 1 };
+		const first = await dispatch("/v1/push/register", payload, auth);
+		expect(first.status).toBe(200);
+		const { id } = await first.json<{ id: string }>();
+		const { registration_receipt_version: _receiptVersion, ...legacyRefresh } = payload;
+		const refresh = await dispatch("/v1/push/register", legacyRefresh, auth);
+		expect((await refresh.json<{ id: string }>()).id).toBe(id);
 		const scope = { ha_install_id: payload.ha_install_id, device_id: payload.device_id, client_type: "ios", registration_id: id };
 		const read = (input = scope) => dispatch("/v1/push/registration/status", input, auth).then(response => response.json());
 		expect(await read()).toEqual({ ok: true, state: "active", affected_categories: [] });
@@ -1171,7 +1217,7 @@ describe("DJConnect API worker", () => {
 					categories: ["ask_dj", "dj_moments_v1", "watch_moment_v1"],
 					...(clientType === "ios" ? { moment_owner_hash: "a".repeat(64) } : {}),
 				});
-				const first = await dispatch("/v1/push/register", payload, auth);
+				const first = await dispatch("/v1/push/register", { ...payload, registration_receipt_version: 1 }, auth);
 				expect(first.status).toBe(200);
 				const { id } = await first.json<{ id: string }>();
 				const registration = await env.DB.prepare("SELECT * FROM registrations WHERE id=?").bind(id).first<MomentRegistration>();

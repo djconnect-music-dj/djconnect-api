@@ -382,8 +382,31 @@ async function ordinaryPushRevocationLayer(){
  return delta;
 }
 
-async function readBeforeOrdinaryPushRevocation(name){
+const ordinaryPushCapabilityPath='docs/rendezvous/ordinary-push-receipt-capability-source-delta-v1.json';
+const ordinaryPushCapabilityPin='80de025779229233007cc6f53a25de37661449686655331a888c30b27992c677';
+
+async function ordinaryPushCapabilityLayer(){
+ const raw=await readFile(join(repo,ordinaryPushCapabilityPath));
+ need(sha(raw)===ordinaryPushCapabilityPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_PUSH_RECEIPT_COMPATIBILITY_SOURCE_ONLY' &&
+      delta.base_source==='aaa42b426defef9806ea9aa5a0fd74c2efa21ab2' && delta.production_effect_authorized===false);
+ return delta;
+}
+
+async function readBeforeOrdinaryPushCapability(name){
  const raw=await readFile(join(repo,name));
+ const layer=await ordinaryPushCapabilityLayer();
+ const change=layer.changes[name] ?? layer.reference_changes[name];
+ if(!change) return raw;
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+     previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeOrdinaryPushRevocation(name){
+ const raw=await readBeforeOrdinaryPushCapability(name);
  const layer=await ordinaryPushRevocationLayer();
  const change=layer.changes[name] ?? layer.reference_changes[name];
  if(!change) return raw;
@@ -431,6 +454,25 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const capability=await ordinaryPushCapabilityLayer();
+ need(plan.reference_hashes[ordinaryPushCapabilityPath]===ordinaryPushCapabilityPin &&
+      plan.source_provenance.ordinary_push_receipt_capability_delta_sha256===ordinaryPushCapabilityPin &&
+      plan.source_provenance.ordinary_push_receipt_capability_source_map_sha256===capability.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===capability.effective_source_map_sha256);
+ for(const [hashes,changes] of [[plan.source_hashes,capability.changes],[plan.reference_hashes,capability.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(hashes[name]===change.after);
+   await readBeforeOrdinaryPushCapability(name);
+   hashes[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(capability.reference_additions)){
+  need(plan.reference_hashes[name]===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[ordinaryPushCapabilityPath];
+ need(mapHash(plan.source_hashes)===capability.baseline_source_map_sha256);
+
  const revocation=await ordinaryPushRevocationLayer();
  need(plan.reference_hashes[ordinaryPushRevocationPath]===ordinaryPushRevocationPin &&
       plan.source_provenance.ordinary_push_revocation_delta_sha256===ordinaryPushRevocationPin &&
