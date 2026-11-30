@@ -1,1 +1,44 @@
-{"name":"djc-host-wake-receiving-qualification","main":"worker.ts","compatibility_date":"2026-08-22","compatibility_flags":["nodejs_compat"],"workers_dev":false,"send_metrics":false,"d1_databases":[{"binding":"DB","database_name":"host-wake-receiving-qualification","database_id":"00000000-0000-0000-0000-000000000000"}]}
+{
+  "name": "djc-host-wake-receiving-qualification",
+  "main": "worker.ts",
+  "compatibility_date": "2026-08-22",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "send_metrics": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "host-wake-receiving-qualification",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "HOST_WAKE_CONSENT_QUEUE",
+        "class_name": "HostWakeConsentJobQueue"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "host-wake-consent-queue-fixture",
+      "new_sqlite_classes": [
+        "HostWakeConsentJobQueue"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "binding": "HOST_WAKE_CONSENT_POLICY_PREPARER",
+      "service": "djc-host-wake-receiving-qualification",
+      "entrypoint": "RefusingConsentPolicyPreparer"
+    }
+  ],
+  "vars": {
+    "HOST_WAKE_CONSENT_ASSIGNMENT": "{\"schema_version\":1,\"origin\":\"https://synthetic.fixture.test\",\"installation_id\":\"queue-install-fixture\",\"authorization_id\":\"queue-auth-fixture\",\"selected_ha_origin_sha256\":\"5555555555555555555555555555555555555555555555555555555555555555\",\"origin_binding_sha256\":\"6666666666666666666666666666666666666666666666666666666666666666\",\"signed_artifact_sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"signed_environment_receipt_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"original_policy_expires_at_ms\":9007199254740991,\"operator_private_pkcs8_b64\":\"absent-fixture\",\"operator_public_spki_b64\":\"absent-fixture\",\"core_public_spki_b64\":\"absent-fixture\"}",
+    "HOST_WAKE_CONSENT_INTENT_ASSIGNMENT": "{\"schema_version\":1,\"ingress_origin\":\"https://api.fixture.test\",\"role_scope_sha256\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}"
+  }
+}

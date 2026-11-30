@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_HOST_WAKE_CONSENT_EFFECT_FENCE_SOURCE_ONLY",
+  "base_source": "ce3f0a3d5617123df12b35f8c1f70f00208b868b",
+  "baseline_source_map_sha256": "66ebee76d642f15b9451926aa89afe9a25a912da5305c1eb554ff52d70576eb5",
+  "effective_source_map_sha256": "f1844b46e88f724fe5eb5e7490268c61eda95398f5b7223b3501794b2b2b258d",
+  "changes": {
+    "coordinator/host-app-wake-receiving/native-policy-store.ts": {
+      "before": "14cd32feb9de4b85211ad72eb5e51bf5173a2c3e71806d06ac0518f846e38517",
+      "after": "4a612334776e7c27fece97f9f0f2bcb7118487d935fd2fc43e6979ddf9bf6206",
+      "revert": [
+        {
+          "offset": 1064,
+          "remove": 250,
+          "restore": "export async function authorizeNativePolicy(db:D1Database,value:NativePolicy,hash:string,captured:number,at:number,capacity:number){\n"
+        },
+        {
+          "offset": 1673,
+          "remove": 108,
+          "restore": ""
+        },
+        {
+          "offset": 2463,
+          "remove": 50,
+          "restore": ""
+        },
+        {
+          "offset": 2687,
+          "remove": 387,
+          "restore": "  .bind(p.native_key_ref,p.native_key_id_b64,p.authorization_id,p.operation_id,hash,canonical(p),p.original_policy_issued_at_ms,p.original_policy_expires_at_ms,at,captured+30000,at,p.original_policy_expires_at_ms,captured+30000,p.original_policy_expires_at_ms,captured+30000,p.authorization_id,auth.authorization_json,at,at,p.native_key_id_b64,p.native_key_ref,capacity).run();\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake-receiving/service.ts": {
+      "before": "704333208d0f94a1dc03230915259880f1f250356d442b15ebafa828dba98a5d",
+      "after": "6d4f03722fe105d1a7bdee11098466db908aaee98d127d6180c9f692c52d6f68",
+      "revert": [
+        {
+          "offset": 3110,
+          "remove": 900,
+          "restore": ""
+        },
+        {
+          "offset": 15173,
+          "remove": 500,
+          "restore": "   if(body.action==='native_policy'){const hash=await w.run(()=>sha256Hex(canonical(body))),row=await w.run(()=>authorizeNativePolicy(db,body,hash,w.capturedAt,w.check(),capacity));w.check();return json({version:RECEIVING_VERSION,native_key_ref:row.native_key_ref,outcome:row.outcome});}\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "f752c57a2b986d239c8c2f38178cf53a55674d337335cc7ccdc4c5b226007825",
+      "after": "2023ff6884f68ed648cabc32f821ac13a6909ebe328489802336cbbd46ba4fa2",
+      "revert": [
+        {
+          "offset": 11197,
+          "remove": 134,
+          "restore": "    \"coordinator/host-app-wake-receiving/native-policy-store.ts\": \"14cd32feb9de4b85211ad72eb5e51bf5173a2c3e71806d06ac0518f846e38517\",\n"
+        },
+        {
+          "offset": 15012,
+          "remove": 122,
+          "restore": "    \"coordinator/host-app-wake-receiving/service.ts\": \"704333208d0f94a1dc03230915259880f1f250356d442b15ebafa828dba98a5d\",\n"
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}

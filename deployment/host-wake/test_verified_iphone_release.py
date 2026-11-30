@@ -11,7 +11,7 @@ from verified_iphone_release import (
     BUNDLE, PHYSICAL_DEPLOYMENT, POLICY_ROUTE, RECEIVING_VERSION,
     REPOSITORY, REPOSITORY_ID, RELEASE_ENVIRONMENT, SCOPE_HASHES, SIGNED_HOST,
     WORKFLOW_PATH, CurrentLiveActivityConsent, ReleaseRejected, canonical,
-    prepare_verified_iphone_policy, sha256, verify_protected_iphone_release,
+    export_verified_iphone_release_assignment, prepare_verified_iphone_policy, sha256, verify_protected_iphone_release,
 )
 
 
@@ -190,3 +190,13 @@ class VerifiedIphoneReleaseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class VerifiedReleaseAssignmentTests(unittest.TestCase):
+    def test_assignment_keeps_both_protected_artifact_ids(self):
+        run_id, _, docs, _ = fixture()
+        assignment = json.loads(export_verified_iphone_release_assignment(run_id, docs.__getitem__))
+        self.assertEqual(assignment["run_id"], str(run_id))
+        self.assertNotEqual(assignment["signed_receipt_artifact_id"],
+                            assignment["physical_deployment_artifact_id"])
+        self.assertEqual(assignment["bundle_version"], "40562")
+        self.assertEqual(assignment["apns_environment"], "sandbox")

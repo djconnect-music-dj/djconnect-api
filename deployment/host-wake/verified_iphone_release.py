@@ -79,6 +79,9 @@ class VerifiedIphoneRelease:
     run_id: int
     candidate_sha: str
     signed_receipt_artifact_id: int
+    physical_deployment_artifact_id: int
+    relay_source_sha: str
+    manifest_id: str
 
 
 def github_read(path):
@@ -171,7 +174,7 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
     receipt_id, receipt = artifact_document(
         read, artifacts, SIGNED_HOST, f"apple-iphone-signed-host-{run_id}-{run['run_attempt']}.json", run
     )
-    _, physical = artifact_document(
+    physical_id, physical = artifact_document(
         read, artifacts, PHYSICAL_DEPLOYMENT, "apple-iphone-deployment-evidence.json", run
     )
     payload = receipt.get("payload")
@@ -213,8 +216,29 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
     )
     return VerifiedIphoneRelease(
         build, payload["signed_artifact_sha256"], digest, "sandbox", "development",
-        run_id, payload["candidate_sha"], receipt_id,
+        run_id, payload["candidate_sha"], receipt_id, physical_id,
+        run["head_sha"], payload["manifest_id"],
     )
+
+
+def export_verified_iphone_release_assignment(run_id, read_release=github_read):
+    """Return canonical data from an independently verified protected release."""
+    release = verify_protected_iphone_release(run_id, read_release)
+    return canonical({
+        "schema_version": 1,
+        "kind": "verified_internal_iphone_host_release",
+        "run_id": str(release.run_id),
+        "relay_source_sha": release.relay_source_sha,
+        "candidate_sha": release.candidate_sha,
+        "manifest_id": release.manifest_id,
+        "signed_receipt_artifact_id": str(release.signed_receipt_artifact_id),
+        "physical_deployment_artifact_id": str(release.physical_deployment_artifact_id),
+        "signed_artifact_sha256": release.signed_artifact_sha256,
+        "signed_environment_receipt_sha256": release.signed_environment_receipt_sha256,
+        "bundle_version": release.build,
+        "apns_environment": release.apns_environment,
+        "app_attest_environment": release.app_attest_environment,
+    })
 
 
 RECEIVING_VERSION = "djc-host-app-wake-receiving/1"
