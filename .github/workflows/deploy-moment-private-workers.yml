@@ -92,6 +92,7 @@ jobs:
           CORE_SHA: ${{ inputs.core_manifest_sha }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN }}
           MOMENT_CALLBACK_SIGNING_ASSIGNMENTS: ${{ secrets.MOMENT_CALLBACK_SIGNING_ASSIGNMENTS }}
+          MOMENT_CALLBACK_OPERATOR_KEY: ${{ secrets.MOMENT_CALLBACK_OPERATOR_KEY }}
           MOMENT_PRIVATE_APPROVED_PROPOSAL: ${{ secrets.MOMENT_PRIVATE_APPROVED_PROPOSAL }}
           SOURCE: ${{ steps.release.outputs.source }}
           ARCHIVE_DIGEST: ${{ steps.release.outputs.archive_digest }}
@@ -108,9 +109,20 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           dest="$RUNNER_TEMP/moment-deploy"
           secret_file="$RUNNER_TEMP/moment-signer-secrets.json"
-          trap 'rm -f "$secret_file"' EXIT
+          role_store="$(mktemp -d "$RUNNER_TEMP/moment-approved-signer.XXXXXXXX")"
+          trap 'rm -f "$secret_file"; rm -rf "$role_store"' EXIT
+          approved_digest="$(jq -er .approval.transcript_sha256 "$release")"
+          if [[ -n "$MOMENT_CALLBACK_OPERATOR_KEY" ]]; then
+            test -z "$MOMENT_CALLBACK_SIGNING_ASSIGNMENTS"
+            printf '%s' "$MOMENT_CALLBACK_OPERATOR_KEY" > "$role_store/moment-operator-key.json"
+            printf '%s' "$MOMENT_PRIVATE_APPROVED_PROPOSAL" > "$role_store/enrollment-proposal.json"
+            node deployment/moments/operator-custody.mjs prepare callback "$role_store" "$approved_digest" >/dev/null
+            MOMENT_CALLBACK_SIGNING_ASSIGNMENTS="$(jq -er .MOMENT_CALLBACK_SIGNING_ASSIGNMENTS "$role_store/wrangler-secrets.json")"
+            export MOMENT_CALLBACK_SIGNING_ASSIGNMENTS
+          fi
+          unset MOMENT_CALLBACK_OPERATOR_KEY
           node deployment/moments/stage-protected-signer.mjs "$SOURCE" "$ARCHIVE_DIGEST" \
-            "$(jq -er .approval.transcript_sha256 "$release")" "$secret_file"
+            "$approved_digest" "$secret_file"
           unset MOMENT_PRIVATE_APPROVED_PROPOSAL MOMENT_CALLBACK_SIGNING_ASSIGNMENTS
           for scope in callback-signer core-authority; do
             details="$RUNNER_TEMP/moment-$scope-preflight.log"
