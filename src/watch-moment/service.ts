@@ -1,5 +1,6 @@
 import { sha256Hex } from "../crypto";
 import type { ClientType } from "../types";
+import { matchesRestoredWatchRecipient } from "../watch-lifecycle/restore-dispatch";
 import { buildMomentNotification } from "./payload";
 import type { Sender } from "./relay";
 import { MomentStore, type Limits, type MomentRegistration, type Operation, type State } from "./store";
@@ -83,7 +84,14 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 				&& typeof r.apns_token_ciphertext === "string" && r.apns_token_ciphertext.length > 0
 				&& typeof r.apns_token_nonce === "string" && r.apns_token_nonce.length > 0, "moment_recipient", 403);
 			let categories: unknown; try { categories = JSON.parse(r.categories_json); } catch { /* deny below */ }
-			need(r.disabled === 0 && r.invalid === 0 && Array.isArray(categories) && categories.includes(CATEGORY), "moment_opt_out", 403);
+			need(r.disabled === 0 && r.invalid === 0 && Array.isArray(categories), "moment_opt_out", 403);
+			// Watch app notification categories do not own the independently
+			// signed Watch preference. Only the matching stable restore sender
+			// can defer that preference decision to its atomic provider entry.
+			const hasMomentCategory = categories.includes(CATEGORY);
+			const hasIndependentWatchPreference = clientType === "watchos" && !hasMomentCategory &&
+				await matchesRestoredWatchRecipient(ports.send, r.ha_install_id, admission.recipient_binding);
+			need(hasMomentCategory || hasIndependentWatchPreference, "moment_opt_out", 403);
 			// No notification backlog after opting in, reconnecting or changing owner/pairing.
 			need(event.created_at_ms >= admission.eligible_since_ms, "moment_historical", 409);
 			if (clientType !== "watchos") {
