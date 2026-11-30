@@ -2158,7 +2158,7 @@ def watch_widget_installation_delta():
 
 
 APPLE_PUSH_DELIVERY_PATH = 'docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json'
-APPLE_PUSH_DELIVERY_PIN = 'db7cc127d1c0061d37e861d81331b57e25a460e2b1336e206fa57a378c106998'
+APPLE_PUSH_DELIVERY_PIN = '61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346'
 APPLE_PUSH_DELIVERY_MAP = '4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04'
 APPLE_PUSH_DELIVERY_SOURCES = {'rendezvous-build-inputs.json', 'src/index.ts',
                                'src/repositories/registrations.ts', 'src/validation.ts'}
@@ -2170,7 +2170,12 @@ APPLE_PUSH_DELIVERY_ADDITIONS = {'docs/push/APP_MOMENT_CORE_CALLBACK_V1.md',
     'migrations/0021_app_moment_owner.sql', 'migrations/0022_app_moment_producers.sql',
     'migrations/0023_host_app_wake_receiving.sql', 'src/types.ts', 'src/watch-lifecycle/restore-dispatch.ts',
     'src/watch-moment/callback-signer.ts', 'src/watch-moment/core-authority.ts',
-    'src/watch-moment/dispatch.ts', 'src/watch-moment/producer-proof.ts'}
+    'src/watch-moment/dispatch.ts', 'src/watch-moment/producer-proof.ts',
+    'src/watch-lifecycle/dispatch-fence.ts', 'src/watch-lifecycle/dispatch-identity.ts',
+    'src/watch-lifecycle/registry-scope.ts', 'src/watch-lifecycle/restore-authority.ts',
+    'src/watch-moment/http.ts', 'src/watch-moment/payload.ts',
+    'src/watch-moment/relay.ts', 'src/watch-moment/service.ts',
+    'src/watch-moment/store.ts', 'src/watch-moment/wire.ts'}
 SOURCE_PROVENANCE.update(apple_push_delivery_wiring_delta_sha256=APPLE_PUSH_DELIVERY_PIN,
                          apple_push_delivery_wiring_source_map_sha256=APPLE_PUSH_DELIVERY_MAP)
 

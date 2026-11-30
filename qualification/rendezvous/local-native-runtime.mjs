@@ -359,7 +359,7 @@ async function watchWidgetInstallationLayer(){
 }
 
 const applePushDeliveryPath='docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json';
-const applePushDeliveryPin='db7cc127d1c0061d37e861d81331b57e25a460e2b1336e206fa57a378c106998';
+const applePushDeliveryPin='61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346';
 
 async function applePushDeliveryLayer(){
  const raw=await readFile(join(repo,applePushDeliveryPath));
