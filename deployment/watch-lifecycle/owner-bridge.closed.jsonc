@@ -1,0 +1,9 @@
+{
+  "name": "djc-watch-preference-owner-bridge-candidate",
+  "main": "../../src/watch-lifecycle/private-entrypoint.ts",
+  "compatibility_date": "2026-08-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "routes": []
+}
