@@ -83,3 +83,40 @@ producer generation before publishing the new version and keep the operation
 in the same protected lane.
 
 [Cloudflare Worker secrets documentation](https://developers.cloudflare.com/workers/configuration/secrets/#upload-secrets-alongside-code)
+
+### Prepare an initial producer row in operator custody
+
+The existing authenticated installation resolver at
+`POST /v1/push/native/installation/resolve` accepts only `{"contract_version":1}`
+and the calling installation's normal bearer. Use it from the owning Core
+runtime with the current paired device and profile. Keep the bearer and
+credential response in that runtime. Adopt only the returned active credential
+whose installation equals the live local transport. The resolver identifies
+the installation and supplies no producer approval.
+
+The operator pairs that resolved credential and its existing Core entry with
+the callback signer ID, source SHA, private artifact digest, verified HTTPS
+callback, audience, generation, expiry and two public P-256 SPKIs. Use
+`enrollmentTranscript(intent)` from
+`deployment/moments/prepare-producer-enrollment.mjs` to produce the exact
+domain-separated bytes. The independent Core and signer operators each sign
+those bytes within their own custody and exchange only their public keys and
+signatures. Each proof is the 64-byte IEEE P1363 ECDSA SHA-256 signature,
+encoded as unpadded base64url.
+
+The input proposal is `{"intent":…,"core_proof":…,"callback_proof":…}`.
+The intent fields are enforced by `enrollmentTranscript`. The existing
+protected release decision must approve the intent's transcript SHA-256
+independently of the two proofs. Take that digest from the approved record.
+Within the protected operator process, run
+`node deployment/moments/prepare-producer-enrollment.mjs /absolute/proposal.json APPROVED_DIGEST /absolute/prepared.json`.
+The mode-0600 output is a D1 statement with separate parameters. Keep it in
+operator custody. Read the resulting row count through the approved registry
+operation after applying the exact statement. Success returns one row. The
+statement checks the credential is still active for the same installation at
+write time and rejects expiry or an already enrolled credential or generation.
+Rotation or retirement uses its own protected operation.
+
+This preparation script performs no network operation and holds no private
+keys. A local proposal, its two proofs and a prepared file alone supply no
+permission to deploy or apply it.
