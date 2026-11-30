@@ -251,6 +251,7 @@ def deploy(stage, receipt_path, action_bindings):
     active, old = publish(m,module,reader,writer,fence)
     receipt_path.write_bytes(canonical({"schema_version":1,"kind":"host_wake_private_worker_version_deployed",
         "source_sha":m["source"]["sha"],"artifact_id":m["source"]["artifact_id"],
+        "apple_target_device":m["apple_release"]["target_device"],
         "archive_sha256":m["source"]["archive_sha256"],"core_manifest_sha":pin["core_manifest_sha"],
         "approval_transcript_sha256":pin["approval_transcript_sha256"],"bundle_sha256":pin["bundle_sha256"],
         "version_id":active[1],"deployment_id":active[0],"rollback_version_id":old[1],

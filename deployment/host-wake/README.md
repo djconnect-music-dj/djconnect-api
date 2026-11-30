@@ -89,8 +89,10 @@ environment, and intentionally records production activation as false.
 main approval commit and the private archive artifact ID. The workflow loads
 `docs/release/host-wake-private-worker/OPERATIONAL_MANIFEST.json` and the
 `ha-dev-runtime-readback.json` and `custody-readback.json` records from that
-commit. The records bind the canonical API Final and archive bytes, the
-successful signed-and-installed iPhone run, the current HA-dev authority and
+commit. The `apple_release.target_device` field selects `iphone` or `ipad-mini`
+with its distinct proof reader. The records bind the canonical API Final and
+archive bytes, the exact signed-and-installed Apple host run, the current
+HA-dev authority and
 installation assignments, the independent operator grant and two distinct
 verification keys, and the precise Cloudflare account, database, effective
 configuration and retained rollback. Readback from other HA targets, offline

@@ -38,7 +38,7 @@ def inputs():
         "database_name": "djconnect_api", "zone_ids": ["d" * 32], "version_config_sha256": "e" * 64,
         "rollback_deployment_id": OLD_DEPLOYMENT, "rollback_version_id": OLD_VERSION,
         "rollback_worker_sha256": "f" * 64, "public_dispatcher": False,
-    }, "iphone": {"run_id": "14", "release_assignment_sha256": "1" * 64}, "runtime": {
+    }, "apple_release": {"target_device": "iphone", "run_id": "14", "release_assignment_sha256": "1" * 64}, "runtime": {
         "document_sha256": "2" * 64, "core_source_sha": "3" * 40, "core_final_run_id": "15", "expires_at_ms": 600,
     }, "custody": {"document_sha256": "4" * 64}, "approval": {"state": "APPROVED", "expires_at_ms": 500}}
 
@@ -58,6 +58,19 @@ class EvidenceTests(unittest.TestCase):
         value["provider"]["public_dispatcher"] = True
         with self.assertRaisesRegex(ReleaseRejected, "provider_selection"):
             manifest(approved(value), "10", 499)
+
+    def test_apple_target_is_closed_and_bound_to_the_exact_approval(self):
+        value = inputs()
+        original = approved(value)
+        value["apple_release"]["target_device"] = "ipad-mini"
+        with self.assertRaisesRegex(ReleaseRejected, "approval_missing"):
+            manifest(canonical(value), "10", 499)
+        self.assertNotEqual(approved(value), original)
+        self.assertEqual(manifest(approved(value), "10", 499)["apple_release"]["target_device"], "ipad-mini")
+        for target in ("ipad", "ipad-pro", "watchos", "android", ["ipad-mini"]):
+            value["apple_release"]["target_device"] = target
+            with self.subTest(target=target), self.assertRaisesRegex(ReleaseRejected, "evidence_selection"):
+                manifest(approved(value), "10", 499)
 
     def test_current_distinct_ha_runtime_and_exact_source_only(self):
         value = inputs()

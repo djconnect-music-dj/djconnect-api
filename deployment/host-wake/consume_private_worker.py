@@ -12,7 +12,8 @@ import zipfile
 
 from prepare_private_worker import API_REPOSITORY, FINAL_WORKFLOW, check_custody_metadata, closed_worker_config
 from verified_iphone_release import (
-    ReleaseRejected, canonical, decode, export_verified_iphone_release_assignment, require, sha256,
+    ReleaseRejected, canonical, decode, export_verified_ipad_mini_release_assignment,
+    export_verified_iphone_release_assignment, require, sha256,
 )
 
 CORE = "djconnect-music-dj/djconnect"
@@ -31,6 +32,10 @@ SHA = re.compile(r"[0-9a-f]{40}")
 CF_ID = re.compile(r"[0-9a-f]{32}")
 RUN = re.compile(r"[1-9][0-9]{0,18}")
 UUID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+APPLE_RELEASE_READERS = {
+    "iphone": export_verified_iphone_release_assignment,
+    "ipad-mini": export_verified_ipad_mini_release_assignment,
+}
 
 READBACK_FIELDS = {
     "core_artifact_sha256", "runtime_tree_sha256", "core_assignment_sha256",
@@ -60,12 +65,12 @@ def fresh(decision, now):
 
 def manifest(raw, artifact_id, now):
     m = decode(raw)
-    fields(m, {"schema_version","kind","source","provider","iphone","runtime","custody","approval"},
+    fields(m, {"schema_version","kind","source","provider","apple_release","runtime","custody","approval"},
            "private_worker_manifest_fields")
     require(type(m["schema_version"]) is int and m["schema_version"] == 1
             and m["kind"] == "host_wake_private_worker_version_deployment", "private_worker_manifest_kind")
     source, provider, apple, runtime, custody, approval = (
-        m[key] for key in ("source","provider","iphone","runtime","custody","approval"))
+        m[key] for key in ("source","provider","apple_release","runtime","custody","approval"))
     fields(source, {"repository","sha","artifact_id","evidence_artifact_id","archive_sha256","artifact_run_id",
                     "final_run_id"}, "private_worker_source_fields")
     require(source["repository"] == API_REPOSITORY and source["artifact_id"] == artifact_id
@@ -83,12 +88,13 @@ def manifest(raw, artifact_id, now):
             and provider["public_dispatcher"] is False
             and type(zones) is list and 0 < len(zones) <= 50 and all(matches(CF_ID, zone) for zone in zones)
             and zones == sorted(set(zones)), "private_worker_provider_selection")
-    fields(apple, {"run_id","release_assignment_sha256"}, "private_worker_iphone_fields")
+    fields(apple, {"target_device","run_id","release_assignment_sha256"}, "private_worker_apple_release_fields")
     fields(runtime, {"document_sha256","core_source_sha","core_final_run_id","expires_at_ms"},
            "private_worker_runtime_fields")
     fields(custody, {"document_sha256"}, "private_worker_custody_fields")
     fields(approval, {"state","transcript_sha256","expires_at_ms"}, "private_worker_approval_fields")
-    require(matches(RUN, apple["run_id"]) and matches(HEX, apple["release_assignment_sha256"])
+    require(isinstance(apple["target_device"], str) and apple["target_device"] in APPLE_RELEASE_READERS
+            and matches(RUN, apple["run_id"]) and matches(HEX, apple["release_assignment_sha256"])
             and matches(SHA, runtime["core_source_sha"]) and matches(RUN, runtime["core_final_run_id"])
             and matches(HEX, runtime["document_sha256"]) and matches(HEX, custody["document_sha256"]),
             "private_worker_evidence_selection")
@@ -221,15 +227,16 @@ def stage(core_sha, artifact_id, out):
     ):
         check_run(decode(gh(f"repos/{repo}/actions/runs/{run}")), repo_id, run, sha, path)
     ha = runtime_readback(gh(f"{files}{RUNTIME_PATH}?ref={core_sha}", raw=True), decision, time_ms())
-    iphone = export_verified_iphone_release_assignment(int(decision["iphone"]["run_id"]))
-    require(sha256(iphone) == decision["iphone"]["release_assignment_sha256"],"private_worker_iphone_binding")
+    selected = decision["apple_release"]
+    release = APPLE_RELEASE_READERS[selected["target_device"]](int(selected["run_id"]))
+    require(sha256(release) == selected["release_assignment_sha256"],"private_worker_apple_release_binding")
     tar = artifact(source,"artifact_id","host-wake-private-worker-","host-wake-private-worker.tar.gz")
     evidence = artifact(source,"evidence_artifact_id","host-wake-private-worker-evidence-","host-wake-private-worker-evidence.json")
     worker, config, product = package(tar, evidence, decision)
     custody_raw = gh(f"{files}{CUSTODY_PATH}?ref={core_sha}", raw=True)
     require(sha256(custody_raw) == decision["custody"]["document_sha256"], "private_worker_custody_digest")
     custody = decode(custody_raw)
-    check_custody_metadata(custody, product, decode(iphone))
+    check_custody_metadata(custody, product, decode(release))
     cross = ("core_assignment_sha256","intent_ingress_binding_sha256","callback_ingress_binding_sha256",
              "role_scope_sha256","operator_grant_readback_sha256","core_verify_spki_sha256","api_verify_spki_sha256")
     provider = decision["provider"]
@@ -244,7 +251,7 @@ def stage(core_sha, artifact_id, out):
     fresh(decision,time_ms())
     out.mkdir(mode=0o700)
     for name,value in (("operator-worker.js",worker),("wrangler.closed.json",config),("approved-manifest.json",raw),
-                       ("iphone-release.json",iphone),("package-evidence.json",evidence)):
+                       ("apple-release.json",release),("package-evidence.json",evidence)):
         (out/name).write_bytes(value)
     (out/"staged.json").write_bytes(canonical({"core_manifest_sha":core_sha,"manifest_sha256":sha256(raw),
         "bundle_sha256":sha256(worker),"config_sha256":sha256(config),"wrangler_version":product["wrangler_version"],
