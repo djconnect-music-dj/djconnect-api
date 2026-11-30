@@ -2198,11 +2198,12 @@ def apple_push_delivery_delta():
 
 
 ORDINARY_PUSH_REVOCATION_PATH = 'docs/rendezvous/ordinary-push-revocation-source-delta-v1.json'
-ORDINARY_PUSH_REVOCATION_PIN = 'c54a02f3841338880c5a7400386b4720bd6a502badc259b1fb6892491113846c'
-ORDINARY_PUSH_REVOCATION_MAP = '67db8ebbea698f0aa50cdcbdd05686903ac1f821b06ec59e5c9d71be520a4d4b'
+ORDINARY_PUSH_REVOCATION_PIN = 'b754ccfde00ade285a6f3def064fd0969860e0be3db6e4446bb7a5463eb7a142'
+ORDINARY_PUSH_REVOCATION_MAP = '01913b8d2af0038a6fb7ff510c6ea7cd73e4cf2dd849b2c6cd7e8282568c1a3a'
 ORDINARY_PUSH_REVOCATION_SOURCES = {
     'package-lock.json', 'package.json', 'src/handlers/push.ts', 'src/index.ts',
     'src/repositories/registrations.ts', 'src/validation.ts',
+    'scripts/qualify_rendezvous_product_build.mjs',
 }
 ORDINARY_PUSH_REVOCATION_REFERENCES = {
     'coordinator/host-app-wake/source-manifest.json',
@@ -2215,7 +2216,10 @@ ORDINARY_PUSH_REVOCATION_REFERENCES = {
     'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
     'qualification/watch-moment/source-manifest.json', 'src/types.ts',
 }
-ORDINARY_PUSH_REVOCATION_ADDITIONS = {'migrations/0024_ordinary_push_revocations.sql'}
+ORDINARY_PUSH_REVOCATION_ADDITIONS = {
+    'migrations/0024_ordinary_push_revocations.sql',
+    'qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json',
+}
 SOURCE_PROVENANCE.update(ordinary_push_revocation_delta_sha256=ORDINARY_PUSH_REVOCATION_PIN,
                          ordinary_push_revocation_source_map_sha256=ORDINARY_PUSH_REVOCATION_MAP)
 

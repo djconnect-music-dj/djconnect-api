@@ -185,8 +185,9 @@
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
     "docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json": "61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346",
-    "docs/rendezvous/ordinary-push-revocation-source-delta-v1.json": "c54a02f3841338880c5a7400386b4720bd6a502badc259b1fb6892491113846c",
-    "migrations/0024_ordinary_push_revocations.sql": "f797b25f5f20dcc48f93bec303185ca627b406f42f5e47845d668dfee70f042b"
+    "docs/rendezvous/ordinary-push-revocation-source-delta-v1.json": "b754ccfde00ade285a6f3def064fd0969860e0be3db6e4446bb7a5463eb7a142",
+    "migrations/0024_ordinary_push_revocations.sql": "f797b25f5f20dcc48f93bec303185ca627b406f42f5e47845d668dfee70f042b",
+    "qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json": "98b8a5f26770b4746f169c6917a8ab67a7cb6c0ce69b2deefa1534fe25c21035"
   },
   "schema_version": 1,
   "secret_names": [
@@ -281,7 +282,7 @@
     "src/rendezvous/trust.ts": "976b08f018dff384e2d9390afce98c46e8c84e9d1ab7a099f2345c00b2c0cd95",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "vitest.config.mts": "b3a8f1f6beacdfd71836e56f5cfd632cfdef05e70bbbb164d26300e95958fb1e",
-    "scripts/qualify_rendezvous_product_build.mjs": "623b7055a7b525243729a527fd096419166f9a890272522389a59fce058ae9d1",
+    "scripts/qualify_rendezvous_product_build.mjs": "31de1141df85b231e96f4a909272b8a898f13d8e3a652762a93a8bc28ca629b2",
     "src/messages.ts": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f",
     "src/http.ts": "3828f75c474dd5dcab4d5804cbcb48b129bfda684a32ff5261123e50914cbc5f",
     "src/repositories/apiDiagnostics.ts": "cbc357a51c1b140b32de601fb66a9bf5bcaed39369daa84cbdb0fc7f117c950f",
@@ -452,8 +453,8 @@
     "watch_widget_installation_source_map_sha256": "fb33ac76060c19d540ab4c7f2b7d7c0dcfaa770bc55956c509ba52efd16ba109",
     "apple_push_delivery_wiring_delta_sha256": "61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346",
     "apple_push_delivery_wiring_source_map_sha256": "4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04",
-    "ordinary_push_revocation_delta_sha256": "c54a02f3841338880c5a7400386b4720bd6a502badc259b1fb6892491113846c",
-    "ordinary_push_revocation_source_map_sha256": "67db8ebbea698f0aa50cdcbdd05686903ac1f821b06ec59e5c9d71be520a4d4b"
+    "ordinary_push_revocation_delta_sha256": "b754ccfde00ade285a6f3def064fd0969860e0be3db6e4446bb7a5463eb7a142",
+    "ordinary_push_revocation_source_map_sha256": "01913b8d2af0038a6fb7ff510c6ea7cd73e4cf2dd849b2c6cd7e8282568c1a3a"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
