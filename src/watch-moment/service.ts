@@ -23,7 +23,8 @@ const alertTopics: Readonly<Record<ClientType, string>> = Object.freeze({
 });
 export interface MomentPorts {
 	db: D1Database;
-	/** Actual Core/registry authorization supplier; no implementation/default is supplied here. */
+	/** Reusable Core/registry read for this authenticated request. It must revalidate
+	 * the original publication and recipient each time without renewing either. */
 	admit(event: Readonly<MomentEvent>, action: Action, signal: AbortSignal): Promise<Admission>;
 	/** Synchronous final currentness/rights/generation/opt-in check, also after every await. */
 	assertCurrent(admission: Readonly<Admission>, action: Action): void;
@@ -183,7 +184,16 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 					headers: notification.headers, expiresAt: selected.expires_at_ms, signal: providerSignal,
 					attempt: Object.freeze({ operation: selected.operation_key, lease: selected.lease_id }),
 					async beforeFetch() {
-						// Check both rows in one snapshot, with no further database read before fetch.
+						const verificationSignal = AbortSignal.any([providerSignal, AbortSignal.timeout(5000)]);
+						const latest = await boundedWork(ports.admit(p.event, "send", verificationSignal), verificationSignal);
+						need(latest && latest.event_hash === p.requestHash
+							&& latest.recipient_binding === p.admission.recipient_binding
+							&& latest.registration_binding === p.admission.registration_binding
+							&& latest.eligible_since_ms === p.admission.eligible_since_ms
+							&& latest.expires_at_ms === p.admission.expires_at_ms
+							&& latest.registration?.id === registration.id, "moment_authority_changed", 403);
+						p.guard(selected.expires_at_ms);
+						// Read the operation and current device opt-in together after source verification.
 						need(await store.canDispatch(selected, registration), "moment_conflict", 409);
 						const at = p.guard(selected.expires_at_ms);
 						need(!providerSignal.aborted, "moment_cancelled", 409);

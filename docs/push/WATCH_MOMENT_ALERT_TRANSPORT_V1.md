@@ -56,7 +56,9 @@ provider handoff, and when invalidating a provider-rejected token. Turning the
 category off and back on with the same token cannot admit the old publication.
 Watch continues to use the separately signed preference. Historical app rows
 start without an incarnation until an authenticated registration records one. Final checks occur after asynchronous work, including after
-token decryption/provider signing and directly before provider fetch. Expiry,
+token decryption/provider signing and directly before provider fetch. At that boundary the
+transport asks the original authority to recheck the same publication and
+recipient, then reads the operation and device opt-in together. Expiry,
 revocation, cancellation and local clock rollback deny new effects.
 
 `store.ts` uses actual SQLite conditional writes and unique original identities.

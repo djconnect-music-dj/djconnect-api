@@ -314,6 +314,22 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		await expect(service.dispatch(publish(), signal())).rejects.toThrow("moment_opt_in_missing");
 		expect(send).not.toHaveBeenCalled();
 	});
+	it("rechecks the original publication after sender preparation", async () => {
+		const base = setup();
+		const original = publish();
+		const admit = vi.fn(base.ports.admit);
+		let effects = 0;
+		const { service } = setup({ admit, send: async (_r, _p, context) => {
+			publications.delete(original.event_id);
+			await context.beforeFetch();
+			effects++;
+			return { status: 200 };
+		} });
+		expect((await service.dispatch(original, signal())).state).toBe("unknown");
+		expect(admit).toHaveBeenCalledTimes(2);
+		expect(effects).toBe(0);
+	});
+
 	it("rejects an app opt-out and re-opt-in using the same token at provider handoff", async () => {
 		await selectAppRegistration("macos", "dev.djconnect.mac", "production");
 		let effects = 0;
