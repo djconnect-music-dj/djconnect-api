@@ -14,6 +14,7 @@ import { createMomentHttpHandler } from "../src/watch-moment/http";
 import { createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
 import { dispatchAppMoment, type MomentAuthorityBinding } from "../src/watch-moment/dispatch";
 import { createMomentCoreAuthority } from "../src/watch-moment/core-authority";
+import { createMomentCallbackSigner } from "../src/watch-moment/callback-signer";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
@@ -125,12 +126,17 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	it.each([false, true])("sends only a signed callback to the database-enrolled Core origin, revoked=%s", async revoked => {
 		const original = publish();
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
-		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 		const coreKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 		const spki = base64Url(await crypto.subtle.exportKey("spki", coreKey.publicKey));
 		await env.DB.prepare("INSERT INTO app_moment_producers VALUES(?,?,?,?,?,?,?,?,0)")
 			.bind(original.ha_install_id, credential.id, "test-moments", 1, NOW + 12000, spki,
 				"https://core.test.invalid", "callback-key-a").run();
+		const signer = createMomentCallbackSigner({ MOMENT_CALLBACK_SIGNING_ASSIGNMENTS: JSON.stringify([{
+			key_id: "callback-key-a", origin: "https://core.test.invalid", installation: original.ha_install_id,
+			generation: 1, expires_at_ms: NOW + 12000,
+			private_key_pkcs8: base64Url(await crypto.subtle.exportKey("pkcs8", callbackKey.privateKey)),
+		}]) }, () => NOW);
 		const bodyHash = await sha256Hex(canonical(original));
 		const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
 			expect(url).toBe("https://core.test.invalid/api/djconnect/v1/push/moments/proof");
@@ -152,7 +158,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 				async signMomentCallback(keyID, origin, transcript) {
 					expect([keyID, origin]).toEqual(["callback-key-a", "https://core.test.invalid"]);
 					if (revoked) await env.DB.prepare("UPDATE app_moment_producers SET withdrawn=1").run();
-					return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, callbackKey.privateKey, transcript));
+					await expect(signer(keyID, "https://different.test.invalid", transcript)).rejects.toThrow("moment_signer");
+					return signer(keyID, origin, transcript);
 				},
 			},
 		}, () => NOW, fetcher);

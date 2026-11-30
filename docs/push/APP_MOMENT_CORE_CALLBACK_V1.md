@@ -1,0 +1,9 @@
+# App Moment delivery from Core
+
+The iOS and macOS dispatch paths carry an opaque reference to an original, committed DJ Moment. Core makes one authenticated submission per enrolled recipient. The relay requires the active installation credential and an independent producer enrollment. The app registration binds an explicit opt-in to the currently paired device and Profile. This scope is stored separately from the account hash used by Ask DJ.
+
+The API checks the original publication twice, including after APNs request preparation. Each check generates a fresh challenge. The private producer registry selects the callback origin and the P-256 keys for the exact installation credential and enrollment generation. The callback signer signs the precise UTF-8 request prefixed by `DJC-APP-MOMENT-CALLBACK-V1` and a NUL byte. Core verifies this signature, checks the original live publication and recipient against the retained Session and committed history, then signs the distinct producer transcript. The API verifies that signature and checks the current opt-in in D1 before APNs. A lost outcome cannot start a second delivery.
+
+Activation requires the protected producer row in migration 0022, the matching protected Core startup assignment, and the private Worker bindings. `MOMENT_CORE_AUTHORITY` selects `AppMomentCoreAuthority`. Its separate `MOMENT_CALLBACK_SIGNER` selects `AppMomentCallbackSigner`, which loads its operator-assigned signing key from secure service configuration. The operator must match the credentials, origins, generations, public key fingerprints and expiry on both sides. An app registration or an installation token cannot create these assignments. Keep private material in service custody.
+
+Missing or withdrawn enrollment closes dispatch. Keep Watch’s independent preference authority separate. This source contract establishes no deployment, live enrollment or device receipt.

@@ -7,7 +7,7 @@ import type { HttpAction } from "./http";
 import { canonical, decodeEvent, need, type MomentEvent } from "./wire";
 
 const proofPath = "/api/djconnect/v1/push/moments/proof";
-const callbackDomain = "DJC-APP-MOMENT-CALLBACK-V1\0";
+export const momentCallbackDomain = "DJC-APP-MOMENT-CALLBACK-V1\0";
 const identifier = /^[A-Za-z0-9_-]{1,160}$/;
 
 interface CoreAuthorityEnv {
@@ -97,7 +97,7 @@ export function createMomentCoreAuthority(env: CoreAuthorityEnv, now: () => numb
 				/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(origin.hostname) && /[a-z]/.test(origin.hostname),
 				"moment_producer", 403);
 			const body = canonical({ event: e, challenge, action, deadline_ms: deadline, generation: row.generation });
-			const transcript = new Uint8Array(new TextEncoder().encode(callbackDomain + body));
+			const transcript = new Uint8Array(new TextEncoder().encode(momentCallbackDomain + body));
 			const signature = await signer.signMomentCallback(row.callback_signer_id, origin.origin, transcript);
 			need(canonical(await lookup(original.installation, original.credentialID)) === canonical(row),
 				"moment_producer", 403);
