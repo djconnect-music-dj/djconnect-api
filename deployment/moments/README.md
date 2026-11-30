@@ -120,3 +120,35 @@ Rotation or retirement uses its own protected operation.
 This preparation script performs no network operation and holds no private
 keys. A local proposal, its two proofs and a prepared file alone supply no
 permission to deploy or apply it.
+
+### Prepare each key and assignment inside its own custody
+
+Use `deployment/moments/operator-custody.mjs` only inside the two designated
+operator stores. The tool requires a real absolute, owner-only directory
+(mode 0700) outside the checkout. Each store owns one role and one key.
+Private artifacts are exclusive files checked for owner, type and mode
+before use. A rerun requires a new authorized store or rotation procedure.
+
+1. Each operator runs `node deployment/moments/operator-custody.mjs create ROLE STORE`
+   with their own `core` or `callback` role. The tool emits the public SPKI
+   and its fingerprint. It retains the P-256 key in that operator's store.
+2. After choosing the exact mini-only approved intent, give each operator
+   the same `enrollment-intent.json` and digest. Both operators independently
+   run `node deployment/moments/operator-custody.mjs prove ROLE STORE DIGEST`
+   and return their public proof. Preserve the approved intent and use the
+   two proofs to construct `enrollment-proposal.json`.
+3. Give both stores the proposal. Core also places the 64-character hex
+   SHA-256 of its just-resolved active credential in the file
+   `core-credential-fingerprint` inside its own store. The tool needs only
+   that derived value and this value stays with Core. Use mode 0600 for all
+   files supplied to a store.
+4. Each operator runs `node deployment/moments/operator-custody.mjs prepare ROLE STORE DIGEST`.
+   The tool verifies both proofs and writes one role-local mode-0600 file.
+   Core receives `ha-producers.json` in the format accepted by
+   `DJCONNECT_APP_MOMENT_PRODUCERS_FILE`. The callback signer receives
+   `wrangler-secrets.json` in the format accepted by the exact Worker
+   release's `--secrets-file` step. Deploy those files only within their
+   approved separate service operations.
+
+These commands perform local staging. They do not select a real device,
+rotate a credential, register a producer, or change any running service.

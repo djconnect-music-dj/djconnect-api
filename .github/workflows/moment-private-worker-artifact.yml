@@ -37,7 +37,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
           npm ci
           npm test -- --run test/moment-private-services.spec.ts
-          node --test deployment/moments/prepare-producer-enrollment.check.mjs
+          node --test deployment/moments/prepare-producer-enrollment.check.mjs deployment/moments/operator-custody.check.mjs
           package="$RUNNER_TEMP/moment-private-workers"
           node scripts/package_moment_private_services.mjs "$package"
           jq -n --arg sha "$CANDIDATE_SHA" '{schema:1,source_sha:$sha}' > "$package/source.json"
