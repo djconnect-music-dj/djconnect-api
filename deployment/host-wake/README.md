@@ -54,8 +54,14 @@ checkout with lockfile-installed dependencies. Supply its full
 GitHub repository and packages the separate named Worker with a local
 Wrangler dry run. The public API release artifact is a different product.
 
-Pass the actual `--iphone-run` with both protected release artifacts and a
-redacted, independently verified `--custody-readback` JSON record. Its
+Pass the actual `--iphone-run` or `--ipad-mini-run` with both protected release
+artifacts and a redacted, independently verified `--custody-readback` JSON
+record. Select one host for this role. For iPad mini, the protected iPad relay
+must bind the same run and attempt to the exact `ipad-mini` signed app digest,
+separate APS and App Attest environments, and the matching physical install.
+The private operator then requires a current `ipados` consent witness and
+authorization for that exact Apple installation. A successful iPhone install,
+other iPad install, or signing-only receipt cannot supply that evidence. Its
 fields are listed in the tool's `CUSTODY_DIGESTS`. Obtain those commitments
 from the actual assigned account, existing receiving database and schema,
 selected installation and operator grant, two distinct signer public keys,

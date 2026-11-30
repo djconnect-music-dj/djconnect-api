@@ -1,4 +1,4 @@
-"""Read existing protected iPhone release evidence without publishing operator policy."""
+"""Read protected Apple host release evidence without publishing operator policy."""
 
 from dataclasses import dataclass
 import hashlib
@@ -15,8 +15,7 @@ REPOSITORY_ID = 1264041589
 WORKFLOW_PATH = ".github/workflows/apple-iphone-secure-distribution-relay.yml"
 RELEASE_ENVIRONMENT = "apple-secure-distribution"
 BUNDLE = "dev.djconnect.ios"
-SIGNED_HOST = "apple-iphone-signed-host-receipt"
-PHYSICAL_DEPLOYMENT = "apple-iphone-deployment-evidence"
+IPAD_WORKFLOW_PATH = ".github/workflows/apple-ipad-secure-distribution-relay.yml"
 SHARED_RELEASE_FIELDS = ("candidate_sha", "manifest_id", "artifact_id", "artifact_sha256")
 RECEIPT_FIELDS = frozenset(SHARED_RELEASE_FIELDS).union(
     (
@@ -70,7 +69,19 @@ def sha256(content):
 
 
 @dataclass(frozen=True)
-class VerifiedIphoneRelease:
+class HostReleaseProfile:
+    platform: str
+    relay_device: str
+    physical_target: str
+    workflow_path: str
+
+
+IPHONE = HostReleaseProfile("ios", "iphone", "iphone", WORKFLOW_PATH)
+IPAD_MINI = HostReleaseProfile("ipados", "ipad", "ipad-mini", IPAD_WORKFLOW_PATH)
+
+
+@dataclass(frozen=True)
+class VerifiedHostRelease:
     build: str
     signed_artifact_sha256: str
     signed_environment_receipt_sha256: str
@@ -82,6 +93,7 @@ class VerifiedIphoneRelease:
     physical_deployment_artifact_id: int
     relay_source_sha: str
     manifest_id: str
+    platform: str
 
 
 def github_read(path):
@@ -132,7 +144,7 @@ def artifact_document(read, artifacts, name, filename, run):
     return artifact_id, decode(content)
 
 
-def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = github_read):
+def _verify_protected_host_release(run_id, read, profile):
     """Download both authoritative artifacts from the same successful protected run.
 
     Call on the API owner side with its trusted read port, never with client files.
@@ -143,7 +155,7 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
     root = f"repos/{REPOSITORY}"
     run = decode(read(f"{root}/actions/runs/{run_id}"))
     require(
-        run.get("id") == run_id and run.get("path") == WORKFLOW_PATH and
+        run.get("id") == run_id and run.get("path") == profile.workflow_path and
         run.get("head_branch") == "main" and run.get("event") == "workflow_dispatch" and
         run.get("status") == "completed" and run.get("conclusion") == "success" and
         (run.get("repository") or {}).get("id") == REPOSITORY_ID and
@@ -171,11 +183,13 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
         details.get("total_count") == len(artifacts),
         "incomplete_release_artifact_index",
     )
+    slug = "apple-" + profile.relay_device
     receipt_id, receipt = artifact_document(
-        read, artifacts, SIGNED_HOST, f"apple-iphone-signed-host-{run_id}-{run['run_attempt']}.json", run
+        read, artifacts, slug + "-signed-host-receipt",
+        f"{slug}-signed-host-{run_id}-{run['run_attempt']}.json", run,
     )
     physical_id, physical = artifact_document(
-        read, artifacts, PHYSICAL_DEPLOYMENT, "apple-iphone-deployment-evidence.json", run
+        read, artifacts, slug + "-deployment-evidence", slug + "-deployment-evidence.json", run,
     )
     payload = receipt.get("payload")
     digest = receipt.get("signed_environment_receipt_sha256")
@@ -183,8 +197,8 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
         set(receipt) == {"payload", "signed_environment_receipt_sha256"} and
         isinstance(payload, dict) and set(payload) == RECEIPT_FIELDS and
         sha256(canonical(payload)) == digest and
-        payload["kind"] == "apple_private_iphone_signed_host_v1" and
-        payload["repository"] == REPOSITORY and payload["target_device"] == "iphone" and
+        payload["kind"] == "apple_private_" + profile.physical_target.replace("-", "_") + "_signed_host_v1" and
+        payload["repository"] == REPOSITORY and payload["target_device"] == profile.physical_target and
         payload["signed_bundle_id"] == BUNDLE and
         payload["signed_artifact_digest_format"] == "djconnect-signed-app-tree-v1" and
         payload["relay_source_sha"] == run["head_sha"] and payload["run_id"] == str(run_id) and
@@ -208,25 +222,41 @@ def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = githu
         "signed_build_does_not_match_manifest",
     )
     require(
-        physical.get("kind") == "apple_private_iphone_deployment" and
-        physical.get("target") == "apple_private_device" and physical.get("target_device") == "iphone" and
+        physical.get("kind") == "apple_private_" + profile.relay_device + "_deployment" and
+        physical.get("target") == "apple_private_device" and physical.get("target_device") == profile.physical_target and
         physical.get("deployment_result") == "DEPLOYED_PENDING_SMOKE" and
         all(physical.get(key) == payload[key] for key in SHARED_RELEASE_FIELDS),
         "physical_deployment_does_not_match_release",
     )
-    return VerifiedIphoneRelease(
+    if profile is IPAD_MINI:
+        require(
+            physical.get("signed_environment_receipt_sha256") == digest and
+            all(physical.get(key) == payload[key] for key in (
+                "repository", "run_id", "run_attempt", "relay_source_sha", "signed_artifact_sha256",
+            )),
+            "physical_ipad_mini_installation_does_not_match_signed_host",
+        )
+    return VerifiedHostRelease(
         build, payload["signed_artifact_sha256"], digest, "sandbox", "development",
         run_id, payload["candidate_sha"], receipt_id, physical_id,
-        run["head_sha"], payload["manifest_id"],
+        run["head_sha"], payload["manifest_id"], profile.platform,
     )
 
 
-def export_verified_iphone_release_assignment(run_id, read_release=github_read):
+def verify_protected_iphone_release(run_id, read: Callable[[str], bytes] = github_read):
+    return _verify_protected_host_release(run_id, read, IPHONE)
+
+
+def verify_protected_ipad_mini_release(run_id, read: Callable[[str], bytes] = github_read):
+    return _verify_protected_host_release(run_id, read, IPAD_MINI)
+
+
+def _export_verified_host_release_assignment(run_id, read_release, profile):
     """Return canonical data from an independently verified protected release."""
-    release = verify_protected_iphone_release(run_id, read_release)
+    release = _verify_protected_host_release(run_id, read_release, profile)
     return canonical({
         "schema_version": 1,
-        "kind": "verified_internal_iphone_host_release",
+        "kind": "verified_internal_" + profile.physical_target.replace("-", "_") + "_host_release",
         "run_id": str(release.run_id),
         "relay_source_sha": release.relay_source_sha,
         "candidate_sha": release.candidate_sha,
@@ -239,6 +269,14 @@ def export_verified_iphone_release_assignment(run_id, read_release=github_read):
         "apns_environment": release.apns_environment,
         "app_attest_environment": release.app_attest_environment,
     })
+
+
+def export_verified_iphone_release_assignment(run_id, read_release=github_read):
+    return _export_verified_host_release_assignment(run_id, read_release, IPHONE)
+
+
+def export_verified_ipad_mini_release_assignment(run_id, read_release=github_read):
+    return _export_verified_host_release_assignment(run_id, read_release, IPAD_MINI)
 
 
 RECEIVING_VERSION = "djc-host-app-wake-receiving/1"
@@ -281,7 +319,7 @@ def current_policy_fields(consent, authorization_id, at, release):
         auth.get("route") == "/v1/push/host-app-wake/operator/authorize" and
         auth.get("action") == "authorize" and auth.get("method") == "POST" and
         auth.get("authorization_id") == authorization_id and
-        auth.get("platform") == "ios" and auth.get("apns_environment") == release.apns_environment and
+        auth.get("platform") == release.platform and auth.get("apns_environment") == release.apns_environment and
         type(consent.revision) is int and 0 < consent.revision <= 2**53 - 1 and
         fits(consent.original_purpose_id, r"[A-Za-z0-9_-]{1,128}") and
         all(fits(auth.get(key), r"[A-Za-z0-9_-]{1,128}") for key in (
@@ -321,9 +359,8 @@ def current_policy_fields(consent, authorization_id, at, release):
     }
 
 
-def prepare_verified_iphone_policy(*, run_id, authorization_id, operation_id,
-                                   read_current_consent, observe_utc_ms,
-                                   read_release: Callable[[str], bytes] = github_read):
+def _prepare_verified_host_policy(*, run_id, authorization_id, operation_id,
+                                  read_current_consent, observe_utc_ms, read_release, profile):
     """Return exact bytes for the existing private HMAC route, never send them.
 
     Only the protected API operator may supply the live Core consent port or
@@ -334,7 +371,7 @@ def prepare_verified_iphone_policy(*, run_id, authorization_id, operation_id,
     require(fits(authorization_id, r"[A-Za-z0-9_-]{1,128}") and
             fits(operation_id, r"[A-Za-z0-9_-]{1,128}"), "invalid_operator_identity")
     require(callable(read_current_consent) and callable(observe_utc_ms), "live_activity_consent_unavailable")
-    release = verify_protected_iphone_release(run_id, read_release)
+    release = _verify_protected_host_release(run_id, read_release, profile)
     at = observe_utc_ms()
     require(type(at) is int and at >= 0, "invalid_operator_clock")
     first = read_current_consent(authorization_id)
@@ -365,3 +402,19 @@ def prepare_verified_iphone_policy(*, run_id, authorization_id, operation_id,
         "signed_environment_receipt_sha256": release.signed_environment_receipt_sha256,
         "scope": fields, "original_policy_issued_at_ms": at, "original_policy_expires_at_ms": expiry,
     })
+
+
+def prepare_verified_iphone_policy(*, run_id, authorization_id, operation_id,
+                                   read_current_consent, observe_utc_ms,
+                                   read_release: Callable[[str], bytes] = github_read):
+    return _prepare_verified_host_policy(run_id=run_id, authorization_id=authorization_id,
+        operation_id=operation_id, read_current_consent=read_current_consent,
+        observe_utc_ms=observe_utc_ms, read_release=read_release, profile=IPHONE)
+
+
+def prepare_verified_ipad_mini_policy(*, run_id, authorization_id, operation_id,
+                                      read_current_consent, observe_utc_ms,
+                                      read_release: Callable[[str], bytes] = github_read):
+    return _prepare_verified_host_policy(run_id=run_id, authorization_id=authorization_id,
+        operation_id=operation_id, read_current_consent=read_current_consent,
+        observe_utc_ms=observe_utc_ms, read_release=read_release, profile=IPAD_MINI)

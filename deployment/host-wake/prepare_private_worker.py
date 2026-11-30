@@ -10,7 +10,8 @@ import sys
 import tempfile
 
 from verified_iphone_release import (
-    ReleaseRejected, canonical, decode, export_verified_iphone_release_assignment,
+    ReleaseRejected, canonical, decode, export_verified_ipad_mini_release_assignment,
+    export_verified_iphone_release_assignment,
     require, sha256,
 )
 
@@ -131,19 +132,27 @@ def check_custody_metadata(readback, worker, release):
     return sha256(canonical(readback))
 
 
-def prepare(source, candidate, final_run, directory, iphone_run=None, readback_path=None):
+def prepare(source, candidate, final_run, directory, iphone_run=None, readback_path=None, *, ipad_mini_run=None):
+    require(iphone_run is None or ipad_mini_run is None, "select_one_apple_host")
     verify_api_final(candidate, final_run)
     worker = build_private_worker(source, candidate, directory)
     missing = []
     release = None
     readback_digest = None
-    if iphone_run is None:
-        missing.append("successful_same_run_signed_and_physically_installed_iphone_release")
+    if ipad_mini_run is None:
+        release_name, run = "iphone", iphone_run
+        export_release = export_verified_iphone_release_assignment
+    else:
+        release_name, run = "ipad_mini", ipad_mini_run
+        export_release = export_verified_ipad_mini_release_assignment
+    missing_release = f"successful_same_run_signed_and_physically_installed_{release_name}_release"
+    if run is None:
+        missing.append(missing_release)
     else:
         try:
-            release = decode(export_verified_iphone_release_assignment(iphone_run))
+            release = decode(export_release(run))
         except (ReleaseRejected, subprocess.SubprocessError, OSError):
-            missing.append("successful_same_run_signed_and_physically_installed_iphone_release")
+            missing.append(missing_release)
     if readback_path is None:
         missing.extend(CUSTODY_DIGESTS)
     elif release is None:
@@ -153,7 +162,7 @@ def prepare(source, candidate, final_run, directory, iphone_run=None, readback_p
     value = {
         "schema_version": 1, "kind": "host_wake_private_worker_deployment_preparation",
         "api_repository": API_REPOSITORY, "api_final_run_id": final_run,
-        "worker": worker, "verified_iphone_release": release,
+        "worker": worker, f"verified_{release_name}_release": release,
         "protected_custody_readback_sha256": readback_digest,
         "missing": missing, "status": "BLOCKED" if missing else "READY_FOR_PROTECTED_OWNER_REVIEW",
         "required_secret_names": SECRETS, "activation_allowed": False,
@@ -168,12 +177,15 @@ def main():
     parser.add_argument("--api-sha", required=True)
     parser.add_argument("--api-final-run", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--iphone-run", type=int)
+    release = parser.add_mutually_exclusive_group()
+    release.add_argument("--iphone-run", type=int)
+    release.add_argument("--ipad-mini-run", type=int)
     parser.add_argument("--custody-readback", type=Path)
     arguments = parser.parse_args()
     try:
         decision = prepare(arguments.api_source.resolve(), arguments.api_sha, arguments.api_final_run,
-                           arguments.output.resolve(), arguments.iphone_run, arguments.custody_readback)
+                           arguments.output.resolve(), arguments.iphone_run, arguments.custody_readback,
+                           ipad_mini_run=arguments.ipad_mini_run)
     except (ReleaseRejected, OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
         # CLI output intentionally excludes caller file contents and tool stderr.
         message = str(error) if isinstance(error, ReleaseRejected) else "private_worker_preflight_failed"

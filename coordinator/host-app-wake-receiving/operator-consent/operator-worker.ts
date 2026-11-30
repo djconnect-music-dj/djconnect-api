@@ -367,8 +367,10 @@ export async function prepareAuthorizedNativePolicy(
   exact(intake, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
   exact(release, verifiedReleaseFields);
   const intent = job.intent;
+  const releasePlatform = release.kind === 'verified_internal_iphone_host_release' ? 'ios' :
+   release.kind === 'verified_internal_ipad_mini_host_release' ? 'ipados' : null;
   need(assignment.schema_version === 1 && intake.schema_version === 1 &&
-   release.schema_version === 1 && release.kind === 'verified_internal_iphone_host_release' &&
+   release.schema_version === 1 && releasePlatform !== null &&
    decimal(release.run_id) && decimal(release.signed_receipt_artifact_id) &&
    decimal(release.physical_deployment_artifact_id) &&
    release.signed_receipt_artifact_id !== release.physical_deployment_artifact_id &&
@@ -404,7 +406,7 @@ export async function prepareAuthorizedNativePolicy(
   const role = intent.role_scope;
   need(authority.authorization_id === job.authorization_id &&
    authority.selected_ha_origin_sha256 === assignment.selected_ha_origin_sha256 &&
-   authority.platform === 'ios' && role.platform === 'ios' &&
+   authority.platform === releasePlatform && role.platform === releasePlatform &&
    authority.apns_environment === release.apns_environment &&
    role.target.host_bundle_id === 'dev.djconnect.ios' &&
    canonical(role.target) === canonical(authority.target) &&
