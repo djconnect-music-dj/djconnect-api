@@ -156,6 +156,26 @@ class VerifiedIphoneReleaseTests(unittest.TestCase):
                     observe_utc_ms=lambda: 1200,
                 )
 
+    def test_original_cannot_expire_while_the_trusted_final_read_is_running(self):
+        run, _, docs, consent = fixture()
+        time_ms = 1200
+        reads = 0
+
+        def delayed_consent(_authorization_id):
+            nonlocal reads, time_ms
+            reads += 1
+            if reads == 2:
+                time_ms = consent.original_expires_at_ms
+            return consent
+
+        with self.assertRaisesRegex(ReleaseRejected, "live_activity_permission_expired"):
+            prepare_verified_iphone_policy(
+                run_id=run, authorization_id="fixture-auth", operation_id="fixture-op",
+                read_release=docs.__getitem__, read_current_consent=delayed_consent,
+                observe_utc_ms=lambda: time_ms,
+            )
+        self.assertEqual(reads, 2)
+
     def test_withdrawal_and_replacement_before_preparing_policy_are_fail_closed(self):
         run, _, docs, consent = fixture()
         for later in (None, replace(consent, revision=consent.revision + 1)):

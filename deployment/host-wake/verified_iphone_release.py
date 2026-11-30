@@ -318,9 +318,9 @@ def prepare_verified_iphone_policy(*, run_id, authorization_id, operation_id,
     expiry = fields.pop("expires_at")
     native_key_ref = fields.pop("native_key_ref")
     native_key = fields.pop("native_key_id_b64")
+    second = read_current_consent(authorization_id)
     later = observe_utc_ms()
     require(type(later) is int and at <= later < expiry, "live_activity_permission_expired")
-    second = read_current_consent(authorization_id)
     current = current_policy_fields(second, authorization_id, later, release)
     require(
         first.revision == second.revision and first.original_purpose_id == second.original_purpose_id and
