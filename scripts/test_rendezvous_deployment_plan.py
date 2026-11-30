@@ -267,7 +267,8 @@ class PreparationTests(unittest.TestCase):
             for changes in (private_moment_binding['changes'], private_moment_binding['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
             locale = v.foundation_push_locale_delta()
-            pinned.update({name: change['after'] for name, change in locale['changes'].items()})
+            for changes in (locale['changes'], locale['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
