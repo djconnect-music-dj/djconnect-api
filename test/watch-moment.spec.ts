@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import schema from "../src/watch-moment/schema.sql?raw";
 import ledgerMigration from "../migrations/0020_watch_moment_operations.sql?raw";
+import installMigration from "../migrations/0002_install_tokens.sql?raw";
 import { encryptSecret, sha256Hex } from "../src/crypto";
 import { buildMomentNotification } from "../src/watch-moment/payload";
 import { existingRelaySender, type Sender } from "../src/watch-moment/relay";
@@ -9,7 +10,9 @@ import { createMomentTransport, type Admission, type MomentPorts } from "../src/
 import { canonical, CATEGORY, decodeEvent, readEvent, VERSION, type MomentEvent } from "../src/watch-moment/wire";
 import type { AppEnv, ClientType } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
-import { createVerifiedAppMomentDispatch, createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
+import { createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
+import { dispatchAppMoment, type MomentAuthorityBinding } from "../src/watch-moment/dispatch";
+import { issueInstallToken } from "../src/repositories/installTokens";
 import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
 import proposal from "../docs/push/watch-moment-alert-proposal-v1.json";
@@ -48,13 +51,16 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		for (const part of sql(ledgerMigration).split(";").map(v => v.trim()).filter(Boolean)) {
 			await env.DB.prepare(part).run();
 		}
+		for (const part of sql(installMigration).split(";").map(v => v.trim()).filter(Boolean)) {
+			await env.DB.prepare(part).run();
+		}
 		await env.DB.prepare(`CREATE TABLE registrations(id TEXT PRIMARY KEY,apns_token_hash TEXT,ha_install_id TEXT,ha_user_hash TEXT,
 		 device_id TEXT,topic TEXT,apns_environment TEXT,disabled INTEGER,invalid INTEGER,last_error_code TEXT,
 		 client_type TEXT,app_bundle_id TEXT,categories_json TEXT,apns_token_ciphertext TEXT,apns_token_nonce TEXT,
 		 moment_opt_in_id TEXT,moment_opt_in_at_ms INTEGER)`).run();
 	});
 	beforeEach(async () => {
-		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations");
+		await env.DB.exec("DELETE FROM watch_moment_operations; DELETE FROM registrations; DELETE FROM install_tokens");
 		now = NOW; allowed = true; eligibleSince = NOW - 1000; admittedUntil = NOW + 60_000; registrationBinding = "c".repeat(64); publications = new Map();
 		recipientBinding = "b".repeat(64);
 		const encrypted = await encryptSecret("e".repeat(64), key);
@@ -101,6 +107,17 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		expect((await response.json<{ state: string }>()).state).toBe(replay ? "unknown" : "provider_accepted");
 		expect(new Set(challenges).size).toBe(2);
 		expect(providerEntries).toBe(replay ? 0 : 1);
+	});
+
+	it("keeps the app Moment ingress closed without its separate authority binding", async () => {
+		const original = publish();
+		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
+		const response = await dispatchAppMoment(new Request("https://test.invalid/v1/push/moments/ios", {
+			method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + credential.token },
+			body: JSON.stringify(original),
+		}), env, () => now);
+		expect(response?.status).toBe(503);
+		expect((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results).toHaveLength(0);
 	});
 
 	it("sends a generic exact-target alert and never treats provider acceptance as device delivery", async () => {
@@ -340,13 +357,16 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			moment_opt_in_id=?, moment_opt_in_at_ms=? WHERE id=?`).bind(clientType, topic, topic, environment,
 				registration.moment_opt_in_id, registration.moment_opt_in_at_ms, registration.id).run();
 	}
-	it.each(["exact", "withdrawn", "other-owner"])("resolves the iOS recipient directly from D1, %s", async outcome => {
+	it.each(["exact", "withdrawn", "other-owner", "no-enrollment", "revoked-install"])(
+	"checks current installation, enrolled producer and actual iOS recipient, %s", async outcome => {
 		await selectAppRegistration("ios", "dev.djconnect.ios", "production");
 		registration.device_id = "djconnect-ios-ABCDEF123456";
 		await env.DB.prepare("UPDATE registrations SET device_id=? WHERE id=?").bind(registration.device_id, registration.id).run();
 		const original = publish({ device_id: registration.device_id,
 			...(outcome === "other-owner" ? { ha_user_hash: "b".repeat(64) } : {}) });
-		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
+		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+		const publicKeySPKI = new Uint8Array(await crypto.subtle.exportKey("spki", producer.publicKey));
 		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
 		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey));
 		const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...providerBytes)) + "\n-----END PRIVATE KEY-----";
@@ -354,22 +374,30 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			APNS_TOKEN_ENCRYPTION_KEY: key } as AppEnv;
 		const fetcher = vi.fn(async () => new Response("{}", { status: 200 }));
 		let proofs = 0;
-		const handler = createVerifiedAppMomentDispatch(appEnv, "ios", async () => ({
-			installation: original.ha_install_id, audience: "test-moments", publicKey: producer.publicKey,
-			assertCurrent() {},
-			async signCurrentPublication(e, challenge, action, deadline) {
+		const authority: MomentAuthorityBinding = {
+			async resolveMomentProducer(installation, credentialID) {
+				return outcome === "no-enrollment" || credentialID !== credential.id ? null : {
+					installation, credentialID, audience: "test-moments", generation: 1,
+					expiresAt: NOW + 60_000, publicKeySPKI,
+				};
+			},
+			async signMomentPublication(_enrollment, e, challenge, action, deadline) {
 				if (++proofs === 2 && outcome === "withdrawn") {
 					await env.DB.prepare("UPDATE registrations SET categories_json='[]', moment_opt_in_id=NULL WHERE id=?")
 						.bind(registration.id).run();
 				}
+				if (proofs === 2 && outcome === "revoked-install") {
+					await env.DB.prepare("UPDATE install_tokens SET disabled=1 WHERE id=?").bind(credential.id).run();
+				}
 				const transcript = momentProducerTranscript("test-moments", await sha256Hex(canonical(e)), challenge, action, deadline);
 				return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, producer.privateKey, transcript));
 			},
-		}), { capacity: 64, installationCapacity: 32, recipientBurst: 10 }, () => now, fetcher);
-		const response = await handler(new Request("https://test.invalid/moment", {
-			method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(original),
-		}));
-		expect(response.status).toBe(outcome === "exact" ? 200 : outcome === "withdrawn" ? 202 : 403);
+		};
+		const response = await dispatchAppMoment(new Request("https://test.invalid/v1/push/moments/ios", {
+			method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + credential.token },
+			body: JSON.stringify(original),
+		}), { ...appEnv, MOMENT_CORE_AUTHORITY: authority }, () => now, fetcher);
+		expect(response?.status).toBe(outcome === "exact" ? 200 : ["withdrawn", "revoked-install"].includes(outcome) ? 202 : 403);
 		expect(fetcher).toHaveBeenCalledTimes(outcome === "exact" ? 1 : 0);
 	});
 	it("requires recorded app opt-in and excludes Moments from before that opt-in", async () => {
