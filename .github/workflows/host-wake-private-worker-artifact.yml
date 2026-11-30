@@ -1,0 +1,80 @@
+name: Private Live Activity Worker artifact
+
+on:
+  workflow_run:
+    workflows: [Post-Merge Release Evidence]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'workflow_run' &&
+      github.event.workflow_run.head_repository.id == 1275206655
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Test release and closed configuration gates
+        run: |
+          npm ci
+          python3 -m unittest discover -s deployment/host-wake -p 'test_*.py'
+      - name: Package exact source-bound private Worker without activation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_SHA: ${{ github.event.workflow_run.head_sha }}
+          FINAL_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          [[ "$API_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$FINAL_RUN" =~ ^[1-9][0-9]*$ ]]
+          test "$(git rev-parse HEAD)" = "$API_SHA"
+          package="$RUNNER_TEMP/host-wake-private-worker"
+          preflight=0
+          python3 deployment/host-wake/prepare_private_worker.py --api-source "$PWD" \
+            --api-sha "$API_SHA" --api-final-run "$FINAL_RUN" --output "$package" || preflight=$?
+          test "$preflight" = 3
+          jq -e --arg sha "$API_SHA" '.status == "BLOCKED" and .activation_allowed == false
+            and .worker.source_sha == $sha and .verified_iphone_release == null' "$package/prerequisites.json"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -C "$package" -cf - operator-worker.js wrangler.closed.json prerequisites.json | gzip -n \
+            > "$RUNNER_TEMP/host-wake-private-worker.tar.gz"
+      - id: worker
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: host-wake-private-worker-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/host-wake-private-worker.tar.gz
+          if-no-files-found: error
+      - name: Record exact private package and Final provenance
+        env:
+          API_SHA: ${{ github.event.workflow_run.head_sha }}
+          FINAL_RUN: ${{ github.event.workflow_run.id }}
+          ARTIFACT_ID: ${{ steps.worker.outputs.artifact-id }}
+        run: |
+          set -euo pipefail
+          jq -n --arg repository "$GITHUB_REPOSITORY" \
+            --arg sha "$API_SHA" --arg final "$FINAL_RUN" --arg worker "$ARTIFACT_ID" \
+            --arg digest "$(sha256sum "$RUNNER_TEMP/host-wake-private-worker.tar.gz" | cut -d' ' -f1)" \
+            '{schema_version:1,kind:"host_wake_private_worker_artifact",repository:$repository,
+              source_sha:$sha,final_run_id:$final,artifact_id:$worker,artifact_sha256:$digest,
+              activation_allowed:false}' > "$RUNNER_TEMP/host-wake-private-worker-evidence.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: host-wake-private-worker-evidence-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/host-wake-private-worker-evidence.json
+          if-no-files-found: error

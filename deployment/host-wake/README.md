@@ -43,3 +43,36 @@ preparer appends fresh original scope and signs only after checking the
 independently existing live grant. The preparer does not fetch GitHub
 artifacts during the original device request. Rotating the release
 assignment does not require changing product API source.
+
+## Closed private Worker release preparation
+
+Run `prepare_private_worker.py` from the protected release operator
+workspace with `--api-source` pointing to an exact clean approved API
+checkout with lockfile-installed dependencies. Supply its full
+`--api-sha`, successful exact `--api-final-run`, and a fresh external
+`--output` directory. The tool reads the actual Final through the official
+GitHub repository and packages the separate named Worker with a local
+Wrangler dry run. The public API release artifact is a different product.
+
+Pass the actual `--iphone-run` with both protected release artifacts and a
+redacted, independently verified `--custody-readback` JSON record. Its
+fields are listed in the tool's `CUSTODY_DIGESTS`. Obtain those commitments
+from the actual assigned account, existing receiving database and schema,
+selected installation and operator grant, two distinct signer public keys,
+managed installation policy, fixed signed callback/intent ingress, and
+approved rollback record. The tool checks their shape and selected release
+and schema identity. The real owning operator still validates their
+provenance and currentness. The record never contains a credential or key.
+
+The emitted `prerequisites.json` pins the exact private contents and lists
+each absent confirmation. Status `READY_FOR_PROTECTED_OWNER_REVIEW` is a
+preparation input, with `activation_allowed:false` always. The official
+manifest must additionally protect the exact private Worker artifact and
+runtime bindings, including the independent gate on the legacy direct
+publication route for that selected installation.
+
+The `Private Live Activity Worker artifact` workflow packages only the
+canonical API main commit identified by a successful Final. Its source-only
+archive and separate evidence include the exact SHA, Final run, artifact ID
+and packed byte digest. This workflow has no deploy permissions or production
+environment, and intentionally records production activation as false.
