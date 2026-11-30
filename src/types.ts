@@ -72,6 +72,14 @@ export interface RegisterRequest {
 	app_version?: string;
 	locale?: string;
 	categories?: string[];
+	replaces_revoked_registration_id?: string;
+}
+
+export interface OrdinaryPushRegistrationStatusRequest {
+	ha_install_id: string;
+	device_id: string;
+	client_type: ClientType;
+	registration_id: string;
 }
 
 export interface UnregisterRequest {

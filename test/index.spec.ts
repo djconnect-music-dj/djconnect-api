@@ -6,10 +6,12 @@ import { assertCompleteTranslations, MESSAGES, SUPPORTED_LANGUAGES } from "../sr
 import erasureMigration from "../migrations/0013_push_registration_erasure.sql?raw";
 import appMomentOptInMigration from "../migrations/0019_app_moment_opt_in.sql?raw";
 import appMomentOwnerMigration from "../migrations/0021_app_moment_owner.sql?raw";
+import ordinaryPushRevocations from "../migrations/0024_ordinary_push_revocations.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
 import type { Registration } from "../src/types";
+import { MomentStore, type MomentRegistration } from "../src/watch-moment/store";
 
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const EXAMPLE_RELAY_SECRET = "example-relay-secret";
@@ -43,6 +45,11 @@ describe("DJConnect API worker", () => {
 			.match(/CREATE TRIGGER[\s\S]*?^END;|ALTER TABLE[^;]+;/gm) ?? [];
 		expect(statements).toHaveLength(6);
 		for (const statement of statements) await env.DB.prepare(statement).run();
+		const revocations = ordinaryPushRevocations.replace(/^--.*\n/gm, "")
+			.match(/CREATE TRIGGER[\s\S]*?^END;|CREATE (?:TABLE|INDEX)[^;]+;/gm) ?? [];
+		expect(revocations).toHaveLength(3);
+		for (const statement of revocations) await env.DB.prepare(statement).run();
+
 	});
 
 	beforeEach(async () => {
@@ -52,6 +59,7 @@ describe("DJConnect API worker", () => {
 		await env.DB.exec("DELETE FROM relay_events");
 		await env.DB.exec("DELETE FROM api_diagnostics");
 		await env.DB.exec("DELETE FROM registrations");
+		await env.DB.exec("DELETE FROM ordinary_push_revocations");
 		await env.DB.exec("DELETE FROM install_tokens");
 		await env.DB.exec("DELETE FROM bootstrap_proofs");
 		await env.DB.exec("DELETE FROM bootstrap_rate_limits");
@@ -1103,6 +1111,85 @@ describe("DJConnect API worker", () => {
 
 		const row = await env.DB.prepare("SELECT disabled, invalid, last_error_code FROM registrations WHERE device_id = ?").bind("example-device").first<{ disabled: number; invalid: number; last_error_code: string }>();
 		expect(row).toBeNull();
+	});
+
+	it("reports only scoped terminal revocation and requires fresh explicit categories", async () => {
+		const auth = await issueInstallAuth("example-ha-install");
+		const payload = registerPayload({ categories: ["ask_dj", "dj_moments_v1", "ask_dj_private_reply_v1"] });
+		const first = await dispatch("/v1/push/register", payload, auth);
+		expect(first.status).toBe(200);
+		const { id } = await first.json<{ id: string }>();
+		const scope = { ha_install_id: payload.ha_install_id, device_id: payload.device_id, client_type: "ios", registration_id: id };
+		const read = (input = scope) => dispatch("/v1/push/registration/status", input, auth).then(response => response.json());
+		expect(await read()).toEqual({ ok: true, state: "active", affected_categories: [] });
+		expect(await read({ ...scope, device_id: "another-device" })).toEqual({ ok: true, state: "unknown", affected_categories: [] });
+		expect(await read({ ...scope, registration_id: "unknown-id" })).toEqual({ ok: true, state: "unknown", affected_categories: [] });
+
+		const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+		const event = { ha_install_id: payload.ha_install_id, event_type: "ask_dj_response" };
+		await dispatch("/v1/push/event", event, auth);
+		expect(await read()).toEqual({ ok: true, state: "active", affected_categories: [] });
+		fetchMock.mockResolvedValue(new Response(null, { status: 410 }));
+		await dispatch("/v1/push/event", event, auth);
+		expect(await read()).toEqual({ ok: true, state: "revoked", affected_categories: ["ask_dj", "dj_moments_v1"] });
+		expect(await env.DB.prepare("SELECT count(*) n FROM registrations").first("n")).toBe(0);
+		const prevented = await dispatch("/v1/push/register", payload, auth);
+		expect(prevented.status).toBe(409);
+		expect(await prevented.json()).toEqual({ error: "push_registration_revoked", id, state: "revoked", affected_categories: ["ask_dj", "dj_moments_v1"] });
+		for (const changed of [{ apns_token: "new-apns-token" }, { ha_user_hash: "changed-profile" }]) {
+			const unverified = await dispatch("/v1/push/register", { ...payload, ...changed }, auth);
+			expect(unverified.status).toBe(409);
+			expect(await unverified.json()).toEqual({ error: "push_registration_revoked" });
+		}
+
+		const replacement = { ...payload, categories: ["dj_moments_v1"], replaces_revoked_registration_id: id };
+		const registered = await dispatch("/v1/push/register", replacement, auth);
+		expect(registered.status).toBe(200);
+		const renewed = await registered.json<{ id: string }>();
+		expect(renewed.id).not.toBe(id);
+		expect(await read({ ...scope, registration_id: renewed.id })).toEqual({ ok: true, state: "active", affected_categories: [] });
+		expect(await env.DB.prepare("SELECT categories_json FROM registrations WHERE id=?").bind(renewed.id).first("categories_json"))
+			.toBe('["dj_moments_v1"]');
+		const replay = await dispatch("/v1/push/register", replacement, auth);
+		expect(replay.status).toBe(200);
+		expect((await replay.json<{ id: string }>()).id).toBe(renewed.id);
+		expect(await env.DB.prepare("SELECT apns_token_hash FROM ordinary_push_revocations WHERE registration_id=?").bind(id).first())
+			.toEqual({ apns_token_hash: null });
+		expect((await dispatch("/v1/push/register", { ...replacement, categories: ["ask_dj"] }, auth)).status).toBe(409);
+	});
+
+	it("captures Moment APNs revocation while keeping Watch's native Moments category separate", async () => {
+		const auth = await issueInstallAuth("example-ha-install");
+		const store = new MomentStore(env.DB);
+		const erasureTrigger = erasureMigration.match(/CREATE TRIGGER[\s\S]*?\bEND;/)?.[0];
+		expect(erasureTrigger).toBeDefined();
+		await env.DB.prepare(erasureTrigger!).run();
+		try {
+			for (const clientType of ["ios", "watchos"] as const) {
+				const payload = registerPayload({
+					device_id: `delivery-${clientType}`, client_type: clientType, ha_user_hash: "b".repeat(64),
+					categories: ["ask_dj", "dj_moments_v1", "watch_moment_v1"],
+					...(clientType === "ios" ? { moment_owner_hash: "a".repeat(64) } : {}),
+				});
+				const first = await dispatch("/v1/push/register", payload, auth);
+				expect(first.status).toBe(200);
+				const { id } = await first.json<{ id: string }>();
+				const registration = await env.DB.prepare("SELECT * FROM registrations WHERE id=?").bind(id).first<MomentRegistration>();
+				expect(registration).not.toBeNull();
+				await store.invalidateRejectedRegistration(registration!);
+				expect(await env.DB.prepare("SELECT id FROM registrations WHERE id=?").bind(id).first()).toBeNull();
+				const response = await dispatch("/v1/push/registration/status", {
+					ha_install_id: payload.ha_install_id, device_id: payload.device_id,
+					client_type: clientType, registration_id: id,
+				}, auth);
+				expect(await response.json()).toEqual({
+					ok: true, state: "revoked",
+					affected_categories: clientType === "ios" ? ["ask_dj", "dj_moments_v1"] : ["ask_dj"],
+				});
+			}
+		} finally {
+			await env.DB.exec("DROP TRIGGER IF EXISTS registrations_erase_on_deactivation");
+		}
 	});
 
 	it("preserves a refreshed registration when an earlier provider request reports an invalid token", async () => {

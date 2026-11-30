@@ -1,17 +1,33 @@
 import { requireInstallAuth } from "../auth";
 import { HttpError, json, readJson } from "../http";
-import { unregister, upsertRegistration } from "../repository";
+import { matchingOrdinaryPushRevocation, ordinaryPushRegistrationStatus, unregister, upsertRegistration } from "../repository";
 import { deliverPushEvent } from "../services/pushDelivery";
-import type { AppEnv, PushEventRequest, RegisterRequest, UnregisterRequest } from "../types";
+import type { AppEnv, OrdinaryPushRegistrationStatusRequest, PushEventRequest, RegisterRequest, UnregisterRequest } from "../types";
 import { requireBearerHeader, validatePushEvent, validateRegister, validateUnregister } from "../validation";
 
 export async function registerDevice(request: Request, env: AppEnv): Promise<Response> {
 	const input = await readJson<RegisterRequest>(request);
 	requireBearerHeader(request);
 	validateRegister(input);
-	await requireInstallAuth(request, env, input.ha_install_id);
-	const result = await upsertRegistration(env.DB, env, input);
+	const credentialId = await requireInstallAuth(request, env, input.ha_install_id);
+	const result = await upsertRegistration(env.DB, env, input, credentialId);
+	if (!result) {
+		const revocation = await matchingOrdinaryPushRevocation(env.DB, input, credentialId);
+		return json({ error: "push_registration_revoked", ...revocation }, { status: 409, headers: { "Cache-Control": "no-store" } });
+	}
 	return json({ ok: true, id: result.id, apns_token_hash: result.tokenHash });
+}
+
+export async function readOrdinaryPushRegistrationStatus(request: Request, env: AppEnv): Promise<Response> {
+	const input = await readJson<OrdinaryPushRegistrationStatusRequest>(request);
+	requireBearerHeader(request);
+	if (!input || Object.keys(input).length !== 4 || !["ios", "macos", "watchos"].includes(input.client_type) ||
+		![input.ha_install_id, input.device_id, input.registration_id].every(value =>
+			typeof value === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(value))) {
+		throw new HttpError(400, "unsafe_payload");
+	}
+	const credentialId = await requireInstallAuth(request, env, input.ha_install_id);
+	return json({ ok: true, ...await ordinaryPushRegistrationStatus(env.DB, input, credentialId) }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function unregisterDevice(request: Request, env: AppEnv): Promise<Response> {

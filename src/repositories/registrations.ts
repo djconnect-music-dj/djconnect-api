@@ -1,5 +1,5 @@
 import { cryptoRandomId, encryptSecret, sha256Hex } from "../crypto";
-import type { ApnsEnvironment, ClientType, PushEventRequest, RegisterRequest, Registration, UnregisterRequest } from "../types";
+import type { ApnsEnvironment, ClientType, OrdinaryPushRegistrationStatusRequest, PushEventRequest, RegisterRequest, Registration, UnregisterRequest } from "../types";
 
 function topicForClientType(env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string }, clientType: ClientType): string {
 	switch (clientType) {
@@ -12,13 +12,19 @@ function topicForClientType(env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: str
 	}
 }
 
-export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string; APNS_ENVIRONMENT: ApnsEnvironment; APNS_TOKEN_ENCRYPTION_KEY: string }, input: RegisterRequest): Promise<{ id: string; tokenHash: string }> {
+const currentCredential = "EXISTS(SELECT 1 FROM install_tokens WHERE id=? AND ha_install_id=? AND disabled=0)";
+
+export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string; APNS_ENVIRONMENT: ApnsEnvironment; APNS_TOKEN_ENCRYPTION_KEY: string }, input: RegisterRequest, credentialId: string): Promise<{ id: string; tokenHash: string } | null> {
 	const tokenHash = await sha256Hex(input.apns_token);
 	const encryptedToken = await encryptSecret(input.apns_token, env.APNS_TOKEN_ENCRYPTION_KEY);
 	const id = cryptoRandomId();
 	const apnsEnvironment = input.apns_environment ?? env.APNS_ENVIRONMENT;
 	const topic = topicForClientType(env, input.client_type);
 	const categories = JSON.stringify(input.categories ?? []);
+	const replaces = input.replaces_revoked_registration_id ?? null;
+	const scope = [input.ha_install_id, input.device_id, input.client_type];
+	const pending = `SELECT registration_id FROM ordinary_push_revocations
+		WHERE ha_install_id=? AND device_id=? AND client_type=? AND replaced_by IS NULL`;
 
 	const upsert = db.prepare(`
 		INSERT INTO registrations (
@@ -27,8 +33,13 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 			apns_environment, topic, app_bundle_id,
 			app_version, locale, categories_json, moment_owner_hash, disabled, invalid, created_at, updated_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now'))
+		SELECT ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, datetime('now'), datetime('now')
+		WHERE ${currentCredential} AND (
+		  (? IS NULL AND NOT EXISTS (${pending}))
+		  OR (? IS NOT NULL AND EXISTS (SELECT 1 FROM (${pending}) WHERE registration_id=?))
+		)
 		ON CONFLICT(ha_install_id, device_id, client_type, apns_token_hash) DO UPDATE SET
+			id = CASE WHEN ? IS NULL THEN registrations.id ELSE excluded.id END,
 			ha_user_hash = excluded.ha_user_hash,
 			apns_token = excluded.apns_token,
 			apns_token_ciphertext = excluded.apns_token_ciphertext,
@@ -63,6 +74,7 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		input.locale ?? null,
 		categories,
 		input.moment_owner_hash ?? null,
+		credentialId, input.ha_install_id, replaces, ...scope, replaces, ...scope, replaces, replaces,
 	);
 	// The last authenticated registration to commit owns this recipient's
 	// categories and token. D1 batches commit both writes atomically.
@@ -70,12 +82,61 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		DELETE FROM registrations
 		WHERE ha_install_id = ? AND device_id = ? AND client_type = ?
 		  AND ha_user_hash IS ? AND apns_token_hash <> ?
-	`).bind(input.ha_install_id, input.device_id, input.client_type, input.ha_user_hash ?? null, tokenHash);
-	const [written] = await db.batch<{ id: string }>([upsert, retirePrevious]);
+		  AND EXISTS(SELECT 1 FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type=? AND apns_token_nonce=?)
+	`).bind(...scope, input.ha_user_hash ?? null, tokenHash, ...scope, encryptedToken.nonce);
+	const consumeRevocation = db.prepare(`UPDATE ordinary_push_revocations SET replaced_by=?,apns_token_hash=NULL
+		WHERE ha_install_id=? AND device_id=? AND client_type=? AND replaced_by IS NULL
+		  AND ? IS NOT NULL AND EXISTS(SELECT 1 FROM registrations WHERE id=? AND apns_token_nonce=?)`)
+		.bind(id, ...scope, replaces, id, encryptedToken.nonce);
+	const [written] = await db.batch<{ id: string }>([upsert, retirePrevious, consumeRevocation]);
 	const persisted = written?.results[0];
-	if (!persisted) throw new Error("Registration write returned no row");
+	if (persisted) return { id: persisted.id, tokenHash };
+	if (!replaces) return null;
 
-	return { id: persisted.id, tokenHash };
+	// A lost success can be recovered without changing the new consent or token.
+	const replay = await db.prepare(`
+		SELECT r.id FROM ordinary_push_revocations v JOIN registrations r ON r.id=v.replaced_by
+		WHERE v.registration_id=? AND v.ha_install_id=? AND v.device_id=? AND v.client_type=?
+		  AND r.ha_install_id=v.ha_install_id AND r.device_id=v.device_id AND r.client_type=v.client_type
+		  AND r.disabled=0 AND r.invalid=0 AND r.apns_token_hash=? AND r.apns_environment=? AND r.topic=?
+		  AND r.ha_user_hash IS ? AND r.moment_owner_hash IS ? AND r.categories_json=?
+		  AND r.app_bundle_id IS ? AND r.app_version IS ? AND r.locale IS ?
+		  AND ${currentCredential}
+	`).bind(replaces, ...scope, tokenHash, apnsEnvironment, topic, input.ha_user_hash ?? null,
+		input.moment_owner_hash ?? null, categories, input.app_bundle_id ?? null, input.app_version ?? null,
+		input.locale ?? null, credentialId, input.ha_install_id).first<{ id: string }>();
+	return replay ? { id: replay.id, tokenHash } : null;
+}
+
+export async function matchingOrdinaryPushRevocation(db: D1Database, input: RegisterRequest, credentialId: string) {
+	if (input.replaces_revoked_registration_id !== undefined) return null;
+
+	const tokenHash = await sha256Hex(input.apns_token);
+	const rows = await db.prepare(`
+		SELECT registration_id, affected_categories_json FROM ordinary_push_revocations
+		WHERE ha_install_id=? AND device_id=? AND client_type=? AND ha_user_hash IS ? AND apns_token_hash=?
+		  AND replaced_by IS NULL AND ${currentCredential}
+		LIMIT 2
+	`).bind(input.ha_install_id, input.device_id, input.client_type, input.ha_user_hash ?? null,
+		tokenHash, credentialId, input.ha_install_id).all<{ registration_id: string; affected_categories_json: string }>();
+	const row = rows.results.length === 1 ? rows.results[0] : undefined;
+	return row ? {
+		id: row.registration_id,
+		state: "revoked",
+		affected_categories: JSON.parse(row.affected_categories_json) as string[],
+	} : null;
+}
+
+export async function ordinaryPushRegistrationStatus(db: D1Database, input: OrdinaryPushRegistrationStatusRequest, credentialId: string) {
+	const coordinates = [input.registration_id, input.ha_install_id, input.device_id, input.client_type];
+	const row = await db.prepare(`
+		SELECT 'revoked' state, affected_categories_json FROM ordinary_push_revocations
+		WHERE registration_id=? AND ha_install_id=? AND device_id=? AND client_type=? AND ${currentCredential}
+		UNION ALL
+		SELECT 'active' state, '[]' affected_categories_json FROM registrations
+		WHERE id=? AND ha_install_id=? AND device_id=? AND client_type=? AND disabled=0 AND invalid=0 AND ${currentCredential}
+	`).bind(...coordinates, credentialId, input.ha_install_id, ...coordinates, credentialId, input.ha_install_id).first<{ state: "revoked" | "active"; affected_categories_json: string }>();
+	return { state: row?.state ?? "unknown", affected_categories: row ? JSON.parse(row.affected_categories_json) as string[] : [] };
 }
 
 export async function unregister(db: D1Database, input: UnregisterRequest): Promise<number> {
@@ -127,8 +188,12 @@ export async function markRegistrationSuccess(db: D1Database, registration: Regi
 
 export async function markRegistrationError(db: D1Database, registration: Registration, code: string, disable: boolean): Promise<void> {
 	if (disable) {
-		await db.prepare("DELETE FROM registrations WHERE id = ? AND apns_token_nonce IS ?")
-			.bind(registration.id, registration.apns_token_nonce).run();
+		const coordinates = [registration.id, registration.apns_token_nonce];
+		await db.batch([
+			db.prepare(`UPDATE registrations SET invalid=1,disabled=1,last_error_code='InvalidOrdinaryPushToken'
+				WHERE id=? AND apns_token_nonce IS ? AND disabled=0 AND invalid=0`).bind(...coordinates),
+			db.prepare("DELETE FROM registrations WHERE id=? AND apns_token_nonce IS ? AND invalid=1").bind(...coordinates),
+		]);
 		return;
 	}
 	await db.prepare(`
