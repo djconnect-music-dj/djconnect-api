@@ -9,6 +9,7 @@ import { createMomentTransport, type Admission, type MomentPorts } from "../src/
 import { canonical, CATEGORY, decodeEvent, readEvent, VERSION, type MomentEvent } from "../src/watch-moment/wire";
 import type { AppEnv, ClientType } from "../src/types";
 import { createMomentHttpHandler } from "../src/watch-moment/http";
+import { createVerifiedMomentHandler, momentProducerTranscript } from "../src/watch-moment/producer-proof";
 import type { MomentRegistration } from "../src/watch-moment/store";
 import { MomentError } from "../src/watch-moment/wire";
 import proposal from "../docs/push/watch-moment-alert-proposal-v1.json";
@@ -66,6 +67,40 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			.bind(registration.id, registration.apns_token_hash, registration.ha_install_id, registration.ha_user_hash,
 				registration.device_id, registration.topic, registration.apns_environment, registration.client_type,
 				registration.app_bundle_id, registration.categories_json, registration.apns_token_ciphertext, registration.apns_token_nonce).run();
+	});
+
+	it.each([false, true])("requires a fresh original Core signature at provider entry, replay=%s", async replay => {
+		let providerEntries = 0;
+		const { ports } = setup({ async send(_r, _p, ctx) {
+			await ctx.beforeFetch();
+			providerEntries++;
+			return { status: 200 };
+		} });
+		const original = publish();
+		const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const originalHash = await sha256Hex(canonical(original));
+		let lastSignature: Uint8Array<ArrayBuffer> | undefined;
+		const challenges: string[] = [];
+		const handler = createVerifiedMomentHandler({
+			...ports, admitRecipient: ports.admit,
+			async resolveProducer() {
+				return { installation: original.ha_install_id, audience: "test-moments", publicKey: keyPair.publicKey,
+					assertCurrent() {},
+					async signCurrentPublication(_event, challenge, action, deadline) {
+						challenges.push(challenge);
+						if (replay && lastSignature) return lastSignature;
+						lastSignature = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" },
+							keyPair.privateKey, momentProducerTranscript("test-moments", originalHash, challenge, action, deadline)));
+						return lastSignature;
+					},
+				};
+			},
+		}, "watchos");
+		const response = await handler(new Request("https://test.invalid/moment", { method: "POST",
+			headers: { "content-type": "application/json" }, body: JSON.stringify(original) }), "send");
+		expect((await response.json<{ state: string }>()).state).toBe(replay ? "unknown" : "provider_accepted");
+		expect(new Set(challenges).size).toBe(2);
+		expect(providerEntries).toBe(replay ? 0 : 1);
 	});
 
 	it("sends a generic exact-target alert and never treats provider acceptance as device delivery", async () => {
