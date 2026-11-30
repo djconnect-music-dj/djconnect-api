@@ -1,0 +1,23 @@
+{
+  "name": "djconnect-moment-core-authority",
+  "main": "../../src/watch-moment/authority-worker.ts",
+  "compatibility_date": "2026-06-20",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "observability": { "enabled": false },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "djconnect_api",
+      "database_id": "476a564f-08b2-4966-83b0-1221e2a4d063"
+    }
+  ],
+  "services": [
+    {
+      "binding": "MOMENT_CALLBACK_SIGNER",
+      "service": "djconnect-moment-callback-signer",
+      "entrypoint": "AppMomentCallbackSigner"
+    }
+  ]
+}

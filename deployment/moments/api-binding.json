@@ -1,0 +1,5 @@
+{
+  "binding": "MOMENT_CORE_AUTHORITY",
+  "service": "djconnect-moment-core-authority",
+  "entrypoint": "AppMomentCoreAuthority"
+}
