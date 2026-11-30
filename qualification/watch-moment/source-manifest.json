@@ -9,6 +9,11 @@
     "src/messages.ts",
     "src/surface-push/wire.ts",
     "src/validation.ts",
+    "src/watch-lifecycle/dispatch-fence.ts",
+    "src/watch-lifecycle/dispatch-identity.ts",
+    "src/watch-lifecycle/registry-scope.ts",
+    "src/watch-lifecycle/restore-authority.ts",
+    "src/watch-lifecycle/restore-dispatch.ts",
     "src/watch-moment/http.ts",
     "src/watch-moment/index.ts",
     "src/watch-moment/payload.ts",
@@ -39,11 +44,16 @@
     "src/watch-moment/service.ts": "687f6890f27979e7d4c297a61d38a8124e81905d114a1ebfcbfd21e16e44f68e",
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
-    "test/watch-moment.spec.ts": "1c55df314d286fc077296c229cb548c8faa06f76cc5a757967e75a073891b9cd",
+    "test/watch-moment.spec.ts": "c1fd87241db10862d79a075ed2269bf6f74216c96bb15a69dde63c647f00aff6",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "1003bdb1be07ff380278e6713b08768d41be6c98ee21dcfaf799b9c2c4441738",
     ".github/workflows/watch-moment-alert-source.yml": "da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007",
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
-    "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a"
+    "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a",
+    "src/watch-lifecycle/dispatch-fence.ts": "a62c190da9f11acac74a7e5663a3f9e06970fcb81ffdc17a58924369b26b8769",
+    "src/watch-lifecycle/dispatch-identity.ts": "c5e2c187b6f56e5bafc25269b1661d76553b8a50ad50f06e6b978691c670aa58",
+    "src/watch-lifecycle/registry-scope.ts": "3f373a5b9a55ec433a4962b511664cdec071961e9901f59a942b8e2d4bf9d8b2",
+    "src/watch-lifecycle/restore-authority.ts": "77ee2c2f66d739954b5e7b6f1a06fd1084149db7ff7e0ea1f952272f0042e652",
+    "src/watch-lifecycle/restore-dispatch.ts": "773e7bf63339459fb678a832bfe4191c0e78bc2a42675f107e0eee0507a73845"
   }
 }

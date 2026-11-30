@@ -2158,7 +2158,7 @@ def watch_widget_installation_delta():
 
 
 APPLE_PUSH_DELIVERY_PATH = 'docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json'
-APPLE_PUSH_DELIVERY_PIN = '34c65e57bd0dcbece116848aa661f71a414481e011ef0da847335c85f144061f'
+APPLE_PUSH_DELIVERY_PIN = '72ea73857ba67f40446a89da0dc233912c177d4d76c69fdd2d090ddaee423cd7'
 APPLE_PUSH_DELIVERY_MAP = '4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04'
 APPLE_PUSH_DELIVERY_SOURCES = {'rendezvous-build-inputs.json', 'src/index.ts',
                                'src/repositories/registrations.ts', 'src/validation.ts'}

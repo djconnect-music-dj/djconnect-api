@@ -101,7 +101,7 @@
     "coordinator/installation-registry/source-manifest.json": "b0b75e83f2e4ffe9474b3c0f237b1ec0068ae8c2ce28c65b15bad10c5de70071",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "3eefda55e95c37cb9214d1bc021a67a60fe4aed815fb646c192631eca8b99fa3",
+    "qualification/watch-moment/source-manifest.json": "ee97f4e3696babdbb6fc88a62344d2e852765fea677556240d196391334a3ade",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -174,7 +174,7 @@
     "src/watch-moment/core-authority.ts": "eabd055da7aaec5152a48fea645e99f21517d2d6bfcec8a5b321e03432a6f502",
     "src/watch-moment/dispatch.ts": "6781ca3a2d9517550edd759238160aebfab14061a26d8927cd48293a64e0d2d3",
     "src/watch-moment/producer-proof.ts": "cd43f1c8f8298700966b122d41d7be4fecaba6dc47b7ad7f8a7e5fbb1122d345",
-    "docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json": "34c65e57bd0dcbece116848aa661f71a414481e011ef0da847335c85f144061f"
+    "docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json": "72ea73857ba67f40446a89da0dc233912c177d4d76c69fdd2d090ddaee423cd7"
   },
   "schema_version": 1,
   "secret_names": [
@@ -438,7 +438,7 @@
     "apple_moment_platform_delta_sha256": "3ecb955933cb44834b3eecfe174d22c4990d9b3a7ff9913f80bc769fd95419f8",
     "watch_widget_installation_delta_sha256": "a79de4bb84740bd29f9139264bc3c3d6e81a360641ff793f02519fc0f3d746a2",
     "watch_widget_installation_source_map_sha256": "fb33ac76060c19d540ab4c7f2b7d7c0dcfaa770bc55956c509ba52efd16ba109",
-    "apple_push_delivery_wiring_delta_sha256": "34c65e57bd0dcbece116848aa661f71a414481e011ef0da847335c85f144061f",
+    "apple_push_delivery_wiring_delta_sha256": "72ea73857ba67f40446a89da0dc233912c177d4d76c69fdd2d090ddaee423cd7",
     "apple_push_delivery_wiring_source_map_sha256": "4f302ae53a638221242ccb856aff2997fb1ba4a59a19c41a765850bb212d4c04"
   },
   "status": "NOT_AUTHORIZED",

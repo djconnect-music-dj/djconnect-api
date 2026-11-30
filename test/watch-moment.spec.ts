@@ -86,7 +86,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			return { status: 200 };
 		} });
 		const original = publish();
-		const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
+		const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]) as CryptoKeyPair;
 		const originalHash = await sha256Hex(canonical(original));
 		let lastSignature: Uint8Array<ArrayBuffer> | undefined;
 		const challenges: string[] = [];
@@ -126,16 +126,16 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	it.each([false, true])("sends only a signed callback to the database-enrolled Core origin, revoked=%s", async revoked => {
 		const original = publish();
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
-		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-		const coreKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-		const spki = base64Url(await crypto.subtle.exportKey("spki", coreKey.publicKey));
+		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+		const coreKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+		const spki = base64Url(await crypto.subtle.exportKey("spki", coreKey.publicKey) as ArrayBuffer);
 		await env.DB.prepare("INSERT INTO app_moment_producers VALUES(?,?,?,?,?,?,?,?,0)")
 			.bind(original.ha_install_id, credential.id, "test-moments", 1, NOW + 12000, spki,
 				"https://core.test.invalid", "callback-key-a").run();
 		const signer = createMomentCallbackSigner({ MOMENT_CALLBACK_SIGNING_ASSIGNMENTS: JSON.stringify([{
 			key_id: "callback-key-a", origin: "https://core.test.invalid", installation: original.ha_install_id,
 			generation: 1, expires_at_ms: NOW + 12000,
-			private_key_pkcs8: base64Url(await crypto.subtle.exportKey("pkcs8", callbackKey.privateKey)),
+			private_key_pkcs8: base64Url(await crypto.subtle.exportKey("pkcs8", callbackKey.privateKey) as ArrayBuffer),
 		}]) }, () => NOW);
 		const bodyHash = await sha256Hex(canonical(original));
 		const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -416,10 +416,10 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const original = publish({ device_id: registration.device_id, ha_user_hash: "c".repeat(64),
 			...(outcome === "other-owner" ? { ha_user_hash: "b".repeat(64) } : {}) });
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
-		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-		const publicKeySPKI = new Uint8Array(await crypto.subtle.exportKey("spki", producer.publicKey));
-		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
-		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey));
+		const producer = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+		const publicKeySPKI = new Uint8Array(await crypto.subtle.exportKey("spki", producer.publicKey) as ArrayBuffer);
+		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
+		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey) as ArrayBuffer);
 		const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...providerBytes)) + "\n-----END PRIVATE KEY-----";
 		const appEnv = { DB: env.DB, APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: pem,
 			APNS_TOKEN_ENCRYPTION_KEY: key } as AppEnv;
