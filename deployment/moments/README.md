@@ -152,3 +152,37 @@ before use. A rerun requires a new authorized store or rotation procedure.
 
 These commands perform local staging. They do not select a real device,
 rotate a credential, register a producer, or change any running service.
+
+### Initial protected Worker deployment
+
+The standalone `Deploy private DJ Moment Workers` workflow accepts an
+artifact ID and the exact current canonical Core commit. It requires the
+Core release record `docs/release/MOMENT_PRIVATE_WORKERS_OPERATIONAL_MANIFEST.json`
+to contain the following protected decision:
+
+- `schema_version` 1 and `kind` `djconnect_moment_private_worker_initial_deployment`.
+- `approval.state` `APPROVED`, `approval.transcript_sha256` matching the
+  custody-approved producer transcript, and future `approval.expires_at_ms`.
+- `source.repository`, `source.sha`, `source.artifact_id`,
+  `source.artifact_sha256` and `source.artifact_workflow_run` matching the
+  protected API artifact.
+- `provider.account_id` for the approved Cloudflare account and
+  `provider.workers` with signer first, then Core authority.
+
+The `moment-private-workers-production` environment requires a reviewer
+and the protected main branch. Its Cloudflare custodian supplies the
+account-scoped `MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN`,
+`MOMENT_CALLBACK_SIGNING_ASSIGNMENTS` (the inner assignment JSON), and
+`MOMENT_PRIVATE_APPROVED_PROPOSAL` (the exact two-proof proposal).
+The HA private key remains in its own Core custody. Archive verification
+requires both private configurations and exact source-bound bytes before
+either Cloudflare operation. The signer step verifies that the supplied
+key matches the approved public key and scope.
+
+This workflow only admits initial installation. It checks both names are
+currently absent, installs the signer and then the authority, and verifies
+each resulting active provider version. If installation is interrupted
+after creating either Worker, preserve its readback and resolve that
+existing version under protected recovery before another attempt. Producer
+registry writes, HA assignment installation and API binding activation
+remain separately protected. The workflow does not run those operations.
