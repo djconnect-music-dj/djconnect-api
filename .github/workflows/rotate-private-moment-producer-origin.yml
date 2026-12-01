@@ -65,6 +65,27 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$predecessor" |
             jq -e '.head_branch=="main" and .event=="workflow_dispatch" and .conclusion=="success" and
                    .path==".github/workflows/deploy-moment-private-workers.yml"' >/dev/null
+          if jq -e '.provider | has("recovery")' "$manifest" >/dev/null; then
+            jq -e '.provider as $p | $p.recovery |
+              (keys==["active_signer_version","failed_run","source_sha"]) and
+              (.failed_run|test("^[1-9][0-9]+$")) and (.source_sha|test("^[a-f0-9]{40}$")) and
+              (.active_signer_version|test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$")) and
+              .active_signer_version!=$p.previous_signer_version' "$manifest" >/dev/null
+            recovery_run="$(jq -er .provider.recovery.failed_run "$manifest")"
+            recovery_sha="$(jq -er .provider.recovery.source_sha "$manifest")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" |
+              jq -e --arg sha "$recovery_sha" '.head_sha==$sha and .head_branch=="main" and
+                .event=="workflow_dispatch" and .conclusion=="failure" and .run_attempt==1 and
+                .path==".github/workflows/rotate-private-moment-producer-origin.yml"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run/jobs?filter=latest" |
+              jq -e '[.jobs[]|{name,conclusion}]|sort_by(.name)==
+                [{name:"registry",conclusion:"skipped"},{name:"scope",conclusion:"success"},
+                 {name:"signer",conclusion:"failure"}]' >/dev/null
+            previous_scope="$RUNNER_TEMP/prior-approved-moment-rotation"
+            gh run download "$recovery_run" --repo "$GITHUB_REPOSITORY" --name approved-moment-rotation --dir "$previous_scope"
+            cmp -s <(jq -S 'del(.provider.recovery)' "$manifest") \
+              <(jq -S . "$previous_scope/approved-moment-rotation.json")
+          fi
           printf 'artifact=%s\npackage=%s\npredecessor_deployment=%s\n' "$artifact" "$package" "$predecessor" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -119,7 +140,9 @@ jobs:
           WRANGLER_WRITE_LOGS: 'false'
           WRANGLER_SEND_METRICS: 'false'
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          phase=approval
+          trap 'printf "Moment signer verification failed at %s. Verify protected provider state before retrying.\n" "$phase" >&2' ERR
           umask 077
           manifest="$RUNNER_TEMP/approved/approved-moment-rotation.json"
           renew_scope() {
@@ -132,11 +155,13 @@ jobs:
           private="$RUNNER_TEMP/moment-rotation-proposal.json"
           secret="$RUNNER_TEMP/moment-rotation-secret.json"
           trap 'rm -f -- "$private" "$secret"' EXIT
+          phase=assignment_proof
           node deployment/moments/stage-protected-origin-rotation-signer.mjs "$(jq -c .approval "$manifest")" "$private" "$secret"
           jq -e --slurpfile proposal "$private" '
             .source.sha==$proposal[0].intent.source_sha and
             .source.artifact_sha256==$proposal[0].intent.artifact_sha256' "$manifest" >/dev/null
           unset MOMENT_PRIVATE_APPROVED_PROPOSAL MOMENT_ORIGIN_ROTATION_REQUEST MOMENT_CALLBACK_OPERATOR_KEY
+          phase=predecessor_evidence
           jq -e --slurpfile approved "$manifest" '
             $approved[0] as $m |
             .schema_version==1 and .kind=="private_moment_workers_deployed" and
@@ -151,19 +176,32 @@ jobs:
           authority="$(jq -er .provider.authority_version "$manifest")"
           provider_version() {
             node_modules/.bin/wrangler deployments list --config "$RUNNER_TEMP/private-package/$1/wrangler.jsonc" --json \
-              | jq -e --arg id "$2" '.[0].versions | length==1 and .[0].percentage==100 and .[0].version_id==$id' >/dev/null
+              | python3 deployment/moments/verify-active-worker-version.py "$2"
           }
-          provider_version callback-signer "$previous"
+          phase=authority_readback_before_effect
           provider_version core-authority "$authority"
+          phase=renew_approval
           renew_scope
           unset GH_TOKEN
-          details="$RUNNER_TEMP/moment-signer-rotation-wrangler.log"
-          node_modules/.bin/wrangler deploy --config "$RUNNER_TEMP/private-package/callback-signer/wrangler.jsonc" \
-            --secrets-file "$secret" > "$details" 2>&1
-          active="$(awk '/^Current Version ID: / { print $4 }' "$details")"
-          [[ "$active" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$active" != "$previous" ]]
+          if jq -e '.provider | has("recovery")' "$manifest" >/dev/null; then
+            phase=approved_existing_signer
+            active="$(jq -er .provider.recovery.active_signer_version "$manifest")"
+          else
+            phase=predecessor_signer_readback
+            provider_version callback-signer "$previous"
+            phase=deploy_signer
+            details="$RUNNER_TEMP/moment-signer-rotation-wrangler.log"
+            node_modules/.bin/wrangler deploy --config "$RUNNER_TEMP/private-package/callback-signer/wrangler.jsonc" \
+              --secrets-file "$secret" > "$details" 2>&1
+            phase=signer_deploy_result
+            active="$(awk '/^Current Version ID: / { print $4 }' "$details")"
+            [[ "$active" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$active" != "$previous" ]]
+          fi
+          phase=signer_readback
           provider_version callback-signer "$active"
+          phase=authority_readback
           provider_version core-authority "$authority"
+          phase=signer_receipt
           jq -n --arg core "$CORE_SHA" --arg run "$GITHUB_RUN_ID" --arg active "$active" \
             --slurpfile approved "$manifest" --slurpfile proposal "$private" '
             {schema_version:1,kind:"private_moment_callback_rotation_staged",worker:"djconnect-moment-callback-signer",
