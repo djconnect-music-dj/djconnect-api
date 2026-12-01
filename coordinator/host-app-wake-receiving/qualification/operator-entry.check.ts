@@ -24,7 +24,8 @@ const fixtureSecret = 'synthetic-only-operator-hmac-value';
 const uuid = (c: string) => `${c.repeat(8)}-${c.repeat(4)}-4444-8444-${c.repeat(12)}`;
 const algorithm = { name: 'ECDSA', hash: 'SHA-256' };
 
-async function setup({ withdrawnOnReply = false } = {}) {
+async function setup({ withdrawnOnReply = false, platform = 'ios' }:
+ {withdrawnOnReply?: boolean; platform?: 'ios' | 'ipados'} = {}) {
  const makeKey = () => crypto.subtle.generateKey(
   {name: 'ECDSA', namedCurve: 'P-256'}, true, ['sign', 'verify']
  ) as Promise<CryptoKeyPair>;
@@ -41,7 +42,7 @@ async function setup({ withdrawnOnReply = false } = {}) {
   device_binding: digest('3'), source_binding: digest('4'), selected_ha_origin_sha256: digest('5'),
   identity_policy_sha256: digest('6'), deployment_policy_sha256: digest('7'),
   target: {host_bundle_id: 'dev.djconnect.ios', installation_id: 'fixture-native-installation'},
-  platform: 'ios', apns_environment: 'sandbox', max_original_purpose_ms: 60_000,
+  platform, apns_environment: 'sandbox', max_original_purpose_ms: 60_000,
   max_operations: 8, max_reserved_sends: 4, original_authorization_issued_at_ms: at - 1000,
   original_authorization_expires_at_ms: at + 10_000,
  };
@@ -175,8 +176,9 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
   expect(valid.mockFetcher).not.toHaveBeenCalled();
  });
 
- it('admits one verified signed intent and returns a signed ACK without any policy write', async () => {
-  const valid = await setup();
+ it.each([['ios', 'iphone', 'ipad_mini'], ['ipados', 'ipad_mini', 'iphone']] as const)(
+  'admits exact %s signed intent and rejects the other protected host family', async (platform, profile, other) => {
+  const valid = await setup({platform});
   const intentOrigin = 'https://api.fixture.test';
   const notice = {
    version: CONSENT_VERSION, audience: CONSENT_AUDIENCE,
@@ -238,9 +240,9 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
    HOST_WAKE_CONSENT_INTENT_ASSIGNMENT: canonical({schema_version: 1, ingress_origin: intentOrigin,
     role_scope_sha256: notice.scope_sha256}),
    HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical({
-    schema_version: 1, kind: 'verified_internal_iphone_host_release', run_id: '10',
+    schema_version: 1, kind: `verified_internal_${profile}_host_release`, run_id: '10',
     relay_source_sha: 'a'.repeat(40), candidate_sha: 'b'.repeat(40),
-    manifest_id: 'release-apple-internal-4.1.0-40562-iphone',
+    manifest_id: `release-apple-internal-4.1.0-40562-${profile.replace('_', '-')}`,
     signed_receipt_artifact_id: '20', physical_deployment_artifact_id: '30',
     signed_artifact_sha256: digest('c'), signed_environment_receipt_sha256: digest('d'),
     bundle_version: '40562', apns_environment: 'sandbox', app_attest_environment: 'development',
@@ -252,11 +254,16 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
   await expect(prepareAuthorizedNativePolicy({...productionShape,
    HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical(badRelease)}, job, valid.now, valid.fetcher))
    .rejects.toThrow('host_wake_consent_release_unavailable');
+  const differentHost = {...JSON.parse(productionShape.HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT),
+   kind: `verified_internal_${other}_host_release`};
+  await expect(prepareAuthorizedNativePolicy({...productionShape,
+   HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical(differentHost)}, job, valid.now, valid.fetcher))
+   .rejects.toThrow('host_wake_native_authority');
   expect(valid.mockFetcher).not.toHaveBeenCalled();
   const prepared = await prepareAuthorizedNativePolicy(productionShape, job, valid.now, valid.fetcher);
   expect(valid.mockFetcher).toHaveBeenCalledTimes(2);
   expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
-  expect(JSON.parse(prepared.body)).toMatchObject({bundle_version: '40562',
+  expect(JSON.parse(prepared.body)).toMatchObject({bundle_version: '40562', scope: {platform},
    original_policy_expires_at_ms: valid.at + 9000});
   await expect(publishPreparedNativePolicy(productionShape, {...prepared,
    lookup: valid.input.lookup, acceptedIntent: job}, valid.now, valid.fetcher))

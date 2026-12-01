@@ -8,10 +8,12 @@ import unittest
 from zipfile import ZipFile
 
 from verified_iphone_release import (
-    BUNDLE, PHYSICAL_DEPLOYMENT, POLICY_ROUTE, RECEIVING_VERSION,
-    REPOSITORY, REPOSITORY_ID, RELEASE_ENVIRONMENT, SCOPE_HASHES, SIGNED_HOST,
+    BUNDLE, IPAD_WORKFLOW_PATH, POLICY_ROUTE, RECEIVING_VERSION,
+    REPOSITORY, REPOSITORY_ID, RELEASE_ENVIRONMENT, SCOPE_HASHES,
     WORKFLOW_PATH, CurrentLiveActivityConsent, ReleaseRejected, canonical,
-    export_verified_iphone_release_assignment, prepare_verified_iphone_policy, sha256, verify_protected_iphone_release,
+    export_verified_ipad_mini_release_assignment, export_verified_iphone_release_assignment,
+    prepare_verified_ipad_mini_policy, prepare_verified_iphone_policy, sha256,
+    verify_protected_ipad_mini_release, verify_protected_iphone_release,
 )
 
 
@@ -22,19 +24,21 @@ def zip_entry(filename, value):
     return buffer.getvalue()
 
 
-def fixture(build="40562", conclusion="success"):
+def fixture(build="40562", conclusion="success", *, mini=False, signed_target=None, physical_overrides=None):
     run_id, run_attempt = 112233, 2
     relay_sha = "a" * 40
     root = f"repos/{REPOSITORY}"
-    manifest = f"release-apple-internal-4.1.0-{build}-iphone"
+    relay_device = "ipad" if mini else "iphone"
+    physical_target = "ipad-mini" if mini else "iphone"
+    manifest = f"release-apple-internal-4.1.0-{build}-{physical_target}"
     shared = {
         "candidate_sha": "b" * 40, "manifest_id": manifest, "artifact_id": "123",
         "artifact_sha256": "c" * 64,
     }
     payload = {
-        **shared, "kind": "apple_private_iphone_signed_host_v1",
+        **shared, "kind": f"apple_private_{physical_target.replace('-', '_')}_signed_host_v1",
         "repository": REPOSITORY, "relay_source_sha": relay_sha, "run_id": str(run_id),
-        "run_attempt": str(run_attempt), "target_device": "iphone", "signed_bundle_id": BUNDLE,
+        "run_attempt": str(run_attempt), "target_device": signed_target or physical_target, "signed_bundle_id": BUNDLE,
         "signed_bundle_version": "4.1.0", "signed_bundle_build": build,
         "signed_artifact_digest_format": "djconnect-signed-app-tree-v1",
         "signed_artifact_sha256": "d" * 64, "signed_provisioning_profile_sha256": "e" * 64,
@@ -43,13 +47,18 @@ def fixture(build="40562", conclusion="success"):
     }
     receipt = {"payload": payload, "signed_environment_receipt_sha256": sha256(canonical(payload))}
     deployment = {
-        **shared, "kind": "apple_private_iphone_deployment", "target": "apple_private_device",
-        "target_device": "iphone", "deployment_result": "DEPLOYED_PENDING_SMOKE",
+        **shared, "kind": f"apple_private_{relay_device}_deployment", "target": "apple_private_device",
+        "target_device": physical_target, "deployment_result": "DEPLOYED_PENDING_SMOKE",
     }
+    if mini:
+        deployment.update({key: payload[key] for key in (
+            "repository", "run_id", "run_attempt", "relay_source_sha", "signed_artifact_sha256",
+        )}, signed_environment_receipt_sha256=receipt["signed_environment_receipt_sha256"])
+    deployment.update(physical_overrides or {})
     docs = {
         f"{root}/actions/runs/{run_id}": canonical({
             "id": run_id, "head_sha": relay_sha, "status": "completed", "conclusion": conclusion,
-            "run_attempt": run_attempt, "path": WORKFLOW_PATH, "head_branch": "main",
+            "run_attempt": run_attempt, "path": IPAD_WORKFLOW_PATH if mini else WORKFLOW_PATH, "head_branch": "main",
             "event": "workflow_dispatch", "repository": {"id": REPOSITORY_ID},
             "head_repository": {"id": REPOSITORY_ID},
         }),
@@ -63,8 +72,8 @@ def fixture(build="40562", conclusion="success"):
         }),
     }
     assets = [
-        (456, SIGNED_HOST, f"apple-iphone-signed-host-{run_id}-{run_attempt}.json", receipt),
-        (457, PHYSICAL_DEPLOYMENT, "apple-iphone-deployment-evidence.json", deployment),
+        (456, f"apple-{relay_device}-signed-host-receipt", f"apple-{relay_device}-signed-host-{run_id}-{run_attempt}.json", receipt),
+        (457, f"apple-{relay_device}-deployment-evidence", f"apple-{relay_device}-deployment-evidence.json", deployment),
     ]
     artifact_index = []
     for identifier, name, filename, document in assets:
@@ -86,7 +95,7 @@ def fixture(build="40562", conclusion="success"):
         "authorization_id": "fixture-auth", "core_install_token_record_id": "fixture-bearer-record",
         "ha_install_id": "fixture-ha", "native_key_ref": "fixture-key-ref",
         "target": {"host_bundle_id": BUNDLE, "installation_id": "fixture-device-install"},
-        "platform": "ios", "apns_environment": "sandbox",
+        "platform": "ipados" if mini else "ios", "apns_environment": "sandbox",
         "original_authorization_issued_at_ms": 1000, "original_authorization_expires_at_ms": 2000,
         **{key: "1" * 64 for key in SCOPE_HASHES},
     }
@@ -95,6 +104,40 @@ def fixture(build="40562", conclusion="success"):
         payload["signed_artifact_sha256"], receipt["signed_environment_receipt_sha256"],
     )
     return run_id, receipt, docs, consent
+
+
+class VerifiedIpadMiniReleaseTests(unittest.TestCase):
+    def test_requires_independent_same_run_mini_install_and_current_ipados_consent(self):
+        run, receipt, docs, consent = fixture(mini=True)
+        verified = verify_protected_ipad_mini_release(run, docs.__getitem__)
+        self.assertEqual(verified.platform, "ipados")
+        assignment = json.loads(export_verified_ipad_mini_release_assignment(run, docs.__getitem__))
+        self.assertEqual(assignment["kind"], "verified_internal_ipad_mini_host_release")
+        self.assertEqual(assignment["signed_environment_receipt_sha256"], receipt["signed_environment_receipt_sha256"])
+        kwargs = dict(run_id=run, authorization_id="fixture-auth", operation_id="fixture-op",
+                      read_release=docs.__getitem__, observe_utc_ms=lambda: 1200)
+        policy = json.loads(prepare_verified_ipad_mini_policy(**kwargs, read_current_consent=lambda _: consent))
+        self.assertEqual(policy["scope"]["platform"], "ipados")
+        phone_consent = replace(consent, authorization={**consent.authorization, "platform": "ios"})
+        with self.assertRaisesRegex(ReleaseRejected, "authority_mismatch"):
+            prepare_verified_ipad_mini_policy(**kwargs, read_current_consent=lambda _: phone_consent)
+        with self.assertRaises(ReleaseRejected):
+            verify_protected_iphone_release(run, docs.__getitem__)
+
+    def test_denies_iphone_other_ipad_stale_attempt_and_unmatched_signed_artifact(self):
+        scenarios = [
+            {},
+            {"mini": True, "conclusion": "failure"},
+            {"mini": True, "signed_target": "ipad-pro"},
+            {"mini": True, "physical_overrides": {"target_device": "ipad-pro"}},
+            {"mini": True, "physical_overrides": {"run_attempt": "1"}},
+            {"mini": True, "physical_overrides": {"signed_artifact_sha256": "0" * 64}},
+            {"mini": True, "physical_overrides": {"signed_environment_receipt_sha256": "0" * 64}},
+        ]
+        for options in scenarios:
+            with self.subTest(options=options), self.assertRaises(ReleaseRejected):
+                run, _, docs, _ = fixture(**options)
+                verify_protected_ipad_mini_release(run, docs.__getitem__)
 
 
 class VerifiedIphoneReleaseTests(unittest.TestCase):

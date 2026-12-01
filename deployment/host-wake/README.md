@@ -54,8 +54,14 @@ checkout with lockfile-installed dependencies. Supply its full
 GitHub repository and packages the separate named Worker with a local
 Wrangler dry run. The public API release artifact is a different product.
 
-Pass the actual `--iphone-run` with both protected release artifacts and a
-redacted, independently verified `--custody-readback` JSON record. Its
+Pass the actual `--iphone-run` or `--ipad-mini-run` with both protected release
+artifacts and a redacted, independently verified `--custody-readback` JSON
+record. Select one host for this role. For iPad mini, the protected iPad relay
+must bind the same run and attempt to the exact `ipad-mini` signed app digest,
+separate APS and App Attest environments, and the matching physical install.
+The private operator then requires a current `ipados` consent witness and
+authorization for that exact Apple installation. A successful iPhone install,
+other iPad install, or signing-only receipt cannot supply that evidence. Its
 fields are listed in the tool's `CUSTODY_DIGESTS`. Obtain those commitments
 from the actual assigned account, existing receiving database and schema,
 selected installation and operator grant, two distinct signer public keys,
@@ -76,3 +82,58 @@ canonical API main commit identified by a successful Final. Its source-only
 archive and separate evidence include the exact SHA, Final run, artifact ID
 and packed byte digest. This workflow has no deploy permissions or production
 environment, and intentionally records production activation as false.
+
+## Protected private Worker deployment
+
+`Deploy private Live Activity Worker` accepts the exact current protected Core
+main approval commit and the private archive artifact ID. The workflow loads
+`docs/release/host-wake-private-worker/OPERATIONAL_MANIFEST.json` and the
+`ha-dev-runtime-readback.json` and `custody-readback.json` records from that
+commit. The `apple_release.target_device` field selects `iphone` or `ipad-mini`
+with its distinct proof reader. The records bind the canonical API Final and
+archive bytes, the exact signed-and-installed Apple host run, the current
+HA-dev authority and
+installation assignments, the independent operator grant and two distinct
+verification keys, and the precise Cloudflare account, database, effective
+configuration and retained rollback. Readback from other HA targets, offline
+configuration validation, a signing-only Apple run, and expired approval do
+not satisfy these checks. The public dispatch binding is disabled in this
+operation. The owner-controlled runtime separately enforces current consent,
+App Attest and the exact installation role for each first enrollment.
+
+Configure the dedicated protected `host-wake-private-workers-production`
+environment with required reviewers and protected-branch-only deployment.
+`HOST_WAKE_RELEASE_READ_TOKEN` reads fixed GitHub source and artifact evidence.
+Use separate protected Cloudflare credentials for
+`HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN` and
+`HOST_WAKE_PRIVATE_CLOUDFLARE_API_TOKEN`. Limit the writer to Workers Scripts
+Write on the chosen account. The reader needs Worker metadata and content, zone
+inventory and Worker routes on the exact approved zones. Keep runtime signing
+and relay secrets in their independently assigned provider custody. The
+workflow checks closed entrypoints, the exact version bytes, resolved bindings
+and the retained queue namespace. It uploads a version without activation and
+inherits every binding explicitly from the approved rollback version. It then
+switches only that named service to the independently verified version.
+If the switch fails verification, it restores the checked old version only
+when the exact attempted version is confirmed active. An uncertain failure has
+no success receipt and requires provider state reconciliation before another
+controlled dispatch.
+
+### First installation
+
+Cloudflare's [named Worker create API](https://developers.cloudflare.com/api/resources/workers/subresources/beta/subresources/workers/methods/create/)
+can create an empty `djc-host-wake-consent-operator` with `subdomain.enabled`
+and `subdomain.previews_enabled` explicitly false. The first-creation approval
+must bind the account, exact name and closed initial configuration. Confirm the
+name is absent before creation and read back the still-undeployed Worker,
+closed subdomain and preview settings, and absence of routes and custom
+domains. That separate action needs no live Core grant or Apple push access.
+
+The independently approved closed baseline then needs a 100% rollback version
+whose exposed handlers decline requests, the retained SQLite namespace, the
+approved database and self-service bindings, and the previously provisioned
+runtime secret bindings. Preserve its version ID, deployment ID and exact
+module digest for the later protected manifest. This version workflow starts
+after that baseline exists and cannot skip the rollback requirement. The
+first-creation and baseline actions have separate operator approval. Neither
+one configures the public API dispatcher or publishes any role or push.

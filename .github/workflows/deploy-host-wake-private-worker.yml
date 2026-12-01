@@ -1,0 +1,66 @@
+name: Deploy private Live Activity Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_manifest_sha:
+        description: Exact protected Core main approval commit
+        required: true
+        type: string
+      artifact_id:
+        description: Exact private API Worker archive artifact ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: host-wake-private-workers-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: host-wake-private-workers-production
+    env:
+      CORE_MANIFEST_SHA: ${{ inputs.core_manifest_sha }}
+      PRIVATE_ARTIFACT_ID: ${{ inputs.artifact_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify the consumer at the dispatched source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          python3 -m unittest discover -s deployment/host-wake -p 'test_*.py'
+      - name: Verify exact approval and stage immutable release evidence
+        env:
+          GH_TOKEN: ${{ secrets.HOST_WAKE_RELEASE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 deployment/host-wake/consume_private_worker.py "$CORE_MANIFEST_SHA" \
+            "$PRIVATE_ARTIFACT_ID" "$RUNNER_TEMP/host-wake-private-stage"
+      - name: Deploy exact private version and verify closure and provider readback
+        env:
+          GH_TOKEN: ${{ secrets.HOST_WAKE_RELEASE_READ_TOKEN }}
+          HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN: ${{ secrets.HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN }}
+          HOST_WAKE_PRIVATE_CLOUDFLARE_API_TOKEN: ${{ secrets.HOST_WAKE_PRIVATE_CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 deployment/host-wake/run_private_worker_deployment.py \
+            "$RUNNER_TEMP/host-wake-private-stage" "$RUNNER_TEMP/host-wake-private-deployment.json" \
+            "$CORE_MANIFEST_SHA" "$PRIVATE_ARTIFACT_ID"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: host-wake-private-deployment-${{ inputs.artifact_id }}
+          path: ${{ runner.temp }}/host-wake-private-deployment.json
+          if-no-files-found: error
