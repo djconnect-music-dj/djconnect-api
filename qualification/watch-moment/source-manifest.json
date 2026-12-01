@@ -33,7 +33,7 @@
     "src/apns.ts": "aa1c79c74f73f9ed6fcf4b45d3359e3d59fb6809f07e764750447fae280f4322",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
     "src/http.ts": "3828f75c474dd5dcab4d5804cbcb48b129bfda684a32ff5261123e50914cbc5f",
-    "src/messages.ts": "1c8598d6fe40bd237de33a31ee8df15fb129267a58addbd83887f16ccd7fe57f",
+    "src/messages.ts": "7c662a1a1fabab90974ccfb6de042d4aaf86e142f25f2d98ef56111856175758",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "src/types.ts": "6581c4d4918f3a6a61d6b5bb7b576873900d15de5f7c729714627cd0837efc5f",
     "src/validation.ts": "1d6cbe02accd6d63825375229116ea6f9e2f22ad99366988d9445b10ed7d2dd6",
