@@ -2,9 +2,13 @@
 
 import argparse
 import base64
+from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
+from secrets import token_hex
 import subprocess
+from urllib.error import HTTPError
 
 from consume_private_worker import CF_ID, CORE, ENVIRONMENT, SHA, UUID, fields, gh, matches, pinned_main, time_ms
 from run_private_worker_deployment import CloudflareReader, CloudflareWriter, QUEUE, WORKER
@@ -15,6 +19,33 @@ MODULE = "operator-worker.js"
 QUEUE_CLASS = "HostWakeConsentJobQueue"
 MIGRATION = {"new_tag": "host-wake-consent-queue-v1", "new_sqlite_classes": [QUEUE_CLASS]}
 QUEUE_BINDING = {"name": QUEUE, "type": "durable_object_namespace", "class_name": QUEUE_CLASS}
+
+
+@contextmanager
+def phase(name):
+    """Keep remote diagnostics categorical and never show URLs or credentials."""
+    try:
+        yield
+    except ReleaseRejected as error:
+        raise ReleaseRejected(f"{name}: {error}") from None
+    except HTTPError as error:
+        provider_code = None
+        try:
+            with error:
+                data = error.read(2049)
+            if len(data) <= 2048:
+                codes = json.loads(data).get("errors", ())
+                provider_code = next((entry.get("code") for entry in codes
+                                      if type(entry) is dict and type(entry.get("code")) is int
+                                      and 0 < entry["code"] <= 999999), None)
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        suffix = "" if provider_code is None else f", provider code {provider_code}"
+        raise ReleaseRejected(f"{name}: HTTP {error.code}{suffix}") from None
+    except subprocess.SubprocessError:
+        raise ReleaseRejected(f"{name}: GitHub read failed") from None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        raise ReleaseRejected(f"{name}: response not verified") from None
 
 
 def approved(raw, source_sha, module, now):
@@ -47,14 +78,13 @@ def payload(module, digest):
             "migrations": MIGRATION, "bindings": [QUEUE_BINDING]}
 
 
-def provider_inventory(reader, expected_versions):
+def provider_inventory(reader):
     versions, _ = reader.result(reader.worker + "/versions?per_page=2")
     deployments, _ = reader.result(reader.script + "/deployments?per_page=2")
-    require(type(versions) is list and [row.get("id") for row in versions] == expected_versions
-            and deployments.get("deployments") == [], "rollback_baseline_worker_not_empty")
+    require(versions == [] and deployments.get("deployments") == [], "rollback_baseline_worker_not_empty")
 
 
-def check_version(reader, version, required, active=False):
+def check_version(reader, version, required):
     actual, _ = reader.result(reader.worker + "/versions/" + version + "?include=modules")
     fields_available = ("id", "urls", "main_module", "modules", "compatibility_date", "compatibility_flags")
     expected = {key: required[key] for key in fields_available if key in required}
@@ -68,53 +98,85 @@ def check_version(reader, version, required, active=False):
             and bindings[0].get("script_name") in (None, WORKER)
             and bindings[0].get("environment") in (None, "production")
             and bindings[0].get("dispatch_namespace") is None, "rollback_baseline_binding_drift")
-    if active:
-        require(actual.get("migration_tag") == MIGRATION["new_tag"]
-                and matches(CF_ID, bindings[0].get("namespace_id")), "rollback_baseline_namespace_missing")
+    require(actual.get("migration_tag") == MIGRATION["new_tag"]
+            and matches(CF_ID, bindings[0].get("namespace_id")), "rollback_baseline_namespace_missing")
+
+
+def first_deployment_request(module, plan):
+    # Initial Durable Object migrations apply with the first actual deploy.
+    # A standalone version upload cannot bind the not-yet-created namespace.
+    boundary = "djconnect-" + token_hex(16)
+    metadata = {key: value for key, value in plan.items() if key != "modules"}
+    part = plan["modules"][0]
+    body = b"".join((
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"metadata\"\r\n"
+        "Content-Type: application/json\r\n\r\n".encode("ascii"),
+        canonical(metadata),
+        f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"{part['name']}\"; filename=\"{part['name']}\"\r\n"
+        f"Content-Type: {part['content_type']}\r\n\r\n".encode("ascii"),
+        module,
+        f"\r\n--{boundary}--\r\n".encode("ascii"),
+    ))
+    return body, f"multipart/form-data; boundary={boundary}"
 
 
 def publish(decision, module, reader, writer, fence):
     zones = decision["zones"]
-    reader.closed(zones)
-    provider_inventory(reader, [])
+    preflight(reader, zones)
     fence()
     plan = payload(module, decision["module_sha256"])
-    result, _ = writer.api.result(writer.api.worker + "/versions?deploy=false", plan)
-    version = result.get("id")
-    require(matches(UUID, version), "rollback_baseline_upload_unconfirmed")
-    check_version(reader, version, plan)
-    reader.closed(zones)
-    fence()
-    provider_inventory(reader, [version])
-    deployed = writer.route(version, plan["annotations"]["workers/message"])
-    require(reader.active() == deployed, "rollback_baseline_deployment_unconfirmed")
-    reader.closed(zones)
-    check_version(reader, version, plan, active=True)
-    require(reader.active() == deployed, "rollback_baseline_deployment_unconfirmed")
+    with phase("cloudflare_first_script_deployment"):
+        body, content_type = first_deployment_request(module, plan)
+        result, _ = writer.api.result(writer.api.script, body, method="PUT", content_type=content_type)
+        require(result.get("id") == WORKER and result.get("migration_tag") == MIGRATION["new_tag"],
+                "rollback_baseline_first_deployment_unconfirmed")
+    with phase("cloudflare_active_version_readback"):
+        deployed = reader.active()
+        reader.closed(zones)
+        check_version(reader, deployed[1], plan)
+        require(reader.active() == deployed, "rollback_baseline_deployment_unconfirmed")
     return deployed
+
+
+def preflight(reader, zones):
+    with phase("cloudflare_closed_worker_readback"):
+        reader.closed(zones)
+    with phase("cloudflare_empty_worker_inventory"):
+        provider_inventory(reader)
 
 
 def dispatch(args):
     base = Path(__file__).parent
     module = (base / "deny-only-worker.js").read_bytes()
-    pinned_main(args.core_sha)
-    raw = gh(f"repos/{CORE}/contents/{APPROVAL_PATH}?ref={args.core_sha}", raw=True)
-    decision = approved(raw, args.source_sha, module, time_ms())
-    protection = decode(gh(f"repos/djconnect-music-dj/djconnect-api/environments/{ENVIRONMENT}"))
+    with phase("github_core_main_and_approval"):
+        pinned_main(args.core_sha)
+        raw = gh(f"repos/{CORE}/contents/{APPROVAL_PATH}?ref={args.core_sha}", raw=True)
+        decision = approved(raw, args.source_sha, module, time_ms())
+    with phase("github_environment_protection"):
+        protection = decode(gh(f"repos/djconnect-music-dj/djconnect-api/environments/{ENVIRONMENT}"))
     require(protection.get("name") == ENVIRONMENT
             and (protection.get("deployment_branch_policy") or {}).get("protected_branches") is True
             and any(rule.get("type") == "required_reviewers" and rule.get("reviewers")
                     for rule in protection.get("protection_rules", [])), "private_worker_environment_unprotected")
     read, write = (os.environ.pop(var, "") for var in (
         "HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN", "HOST_WAKE_PRIVATE_CLOUDFLARE_API_TOKEN"))
-    require(read and write and read != write, "private_worker_provider_custody_missing")
-
-    def fence():
-        pinned_main(args.core_sha)
-        approved(raw, args.source_sha, module, time_ms())
+    require(read, "private_worker_provider_reader_missing")
 
     account = decision["account_id"]
-    active = publish(decision, module, CloudflareReader(account, read), CloudflareWriter(account, write), fence)
+    reader = CloudflareReader(account, read)
+    if args.verify_only:
+        preflight(reader, decision["zones"])
+        print("Closed private Worker and empty deployment inventory verified. No changes were made.")
+        return
+
+    require(write and read != write, "private_worker_provider_writer_missing")
+
+    def fence():
+        with phase("github_approval_before_effect"):
+            pinned_main(args.core_sha)
+            approved(raw, args.source_sha, module, time_ms())
+
+    active = publish(decision, module, reader, CloudflareWriter(account, write), fence)
     args.output.write_bytes(canonical({"schema_version": 1, "kind": "host_wake_private_deny_only_baseline_active",
         "worker": WORKER, "source_sha": args.source_sha, "core_manifest_sha": args.core_sha,
         "artifact_sha256": decision["module_sha256"], "deployment_id": active[0], "version_id": active[1],
@@ -126,6 +188,7 @@ if __name__ == "__main__":
     parser.add_argument("core_sha")
     parser.add_argument("source_sha")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--verify-only", action="store_true", help="Check the protected provider read path only.")
     try:
         dispatch(parser.parse_args())
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:

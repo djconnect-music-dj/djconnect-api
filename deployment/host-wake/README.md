@@ -145,8 +145,13 @@ exact API main source, raw deny-only module digest, provider account, complete
 approved zone inventory and a current approval transcript. The source-defined
 registry has a single SQLite queue class that rejects all work. The workflow
 verifies that the Worker has no versions, deployments, public routes or external
-service bindings, uploads without activating, verifies the exact module, then
-makes that deny-only version active and independently confirms provider state.
+service bindings, then uses the first Worker Script Upload to deploy the initial
+SQLite migration and exact deny-only module together. Cloudflare cannot bind a
+previously nonexistent Durable Object during an upload-only step. A separate
+reader independently verifies the active version's exact bytes, namespace and
+closed ingress immediately after the first deployment. The verify-only option
+checks the same read path and cannot use the writer credential or emit a
+deployment receipt.
 It attaches no database, secrets, issuer or public dispatcher. If a candidate
 already exists, the workflow stops for operator reconciliation.
 
