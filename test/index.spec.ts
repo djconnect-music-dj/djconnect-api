@@ -548,13 +548,13 @@ describe("DJConnect API worker", () => {
 		expect(unregister.status).toBe(200);
 	});
 
-	it("builds an APNs payload without prompts, responses, or secrets", () => {
+	it.each(["nl-NL", "nl_NL"])("builds a localized APNs payload for %s without prompts, responses, or secrets", (locale) => {
 		const payload = buildApnsPayload({
 			event_type: "ask_dj_response",
 			history_revision: "42",
 			client_message_id: "msg-1",
 			open_target: "history",
-			locale: "nl-NL",
+			locale,
 		});
 		const serialized = JSON.stringify(payload);
 		expect(serialized).toContain("Ask DJ heeft geantwoord.");
@@ -634,7 +634,8 @@ describe("DJConnect API worker", () => {
 		const authorization = await issueInstallAuth("example-ha-install");
 		const requestedDevice = "djconnect-ios-ABCDEFGHIJKL";
 		const owner = "a".repeat(64);
-		await registerDevice(authorization, { device_id: requestedDevice, ha_user_hash: owner, apns_token: "example-requester-apns" });
+		await registerDevice(authorization, { device_id: requestedDevice, ha_user_hash: owner,
+			apns_token: "example-requester-apns", locale: "nl_NL" });
 		await registerDevice(authorization, { device_id: "djconnect-ios-ABCDEFGHIJKM", ha_user_hash: owner, apns_token: "example-other-apns" });
 		await registerDevice(authorization, { device_id: "djconnect-ios-ABCDEFGHIJKN", ha_user_hash: "b".repeat(64), apns_token: "example-unrelated-apns" });
 		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
@@ -652,7 +653,8 @@ describe("DJConnect API worker", () => {
 		expect(provider).toHaveBeenCalledOnce();
 		expect(String(provider.mock.calls[0]?.[0])).toContain("example-requester-apns");
 		const payload = JSON.parse(String(provider.mock.calls[0]?.[1]?.body));
-		expect(payload).toMatchObject({ event_type: "ask_dj_confirm", history_revision: "12" });
+		expect(payload).toMatchObject({ event_type: "ask_dj_confirm", history_revision: "12",
+			aps: { alert: { body: "Ask DJ wacht op je keuze." } } });
 		expect(payload).not.toHaveProperty("target_device_id");
 		await registerDevice(authorization, { device_id: requestedDevice, ha_user_hash: owner, apns_token: "example-rotated-apns" });
 		const rotated = await dispatch("/v1/push/event", input, authorization);
@@ -686,7 +688,7 @@ describe("DJConnect API worker", () => {
 		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0 });
 		expect(provider).not.toHaveBeenCalled();
 		await registerDevice(authorization, { device_id: device, ha_user_hash: owner, apns_token: "example-origin-apns",
-			categories: ["ask_dj", "ask_dj_private_reply_v1"] });
+			locale: "nl_NL", categories: ["ask_dj", "ask_dj_private_reply_v1"] });
 		const response = await dispatch("/v1/push/event", input, authorization);
 		expect(await response.json()).toMatchObject({ delivered: 1 });
 		expect(provider).toHaveBeenCalledOnce();
@@ -694,7 +696,7 @@ describe("DJConnect API worker", () => {
 		expect(String(endpoint)).toContain("example-origin-apns");
 		expect(new Headers(options?.headers).get("apns-expiration")).toBe(String(expires));
 		expect(JSON.parse(String(options?.body))).toEqual({
-			aps: { alert: expect.any(Object), sound: "default", "thread-id": "ask-dj", "interruption-level": "active" },
+			aps: { alert: { title: "Ask DJ", body: "Ask DJ heeft geantwoord." }, sound: "default", "thread-id": "ask-dj", "interruption-level": "active" },
 			event_type: "ask_dj_response", open_target: "ask_dj_private", client_message_id: messageID,
 			private_reply_expires_at: expires,
 		});

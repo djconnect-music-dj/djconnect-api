@@ -283,7 +283,7 @@ export function notificationText(eventType: EventType, language: SupportedLangua
 
 export function resolveSupportedLanguage(value: string | null | undefined): SupportedLanguage {
 	if (!value) return DEFAULT_LANGUAGE;
-	const normalized = value.toLowerCase().split("-")[0];
+	const normalized = value.toLowerCase().split(/[-_]/, 1)[0];
 	return isSupportedLanguage(normalized) ? normalized : DEFAULT_LANGUAGE;
 }
 
