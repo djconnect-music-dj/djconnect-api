@@ -1,0 +1,229 @@
+name: Rotate the approved private Moment callback origin
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_manifest_sha: {required: true, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: moment-private-workers-production
+  cancel-in-progress: false
+
+jobs:
+  scope:
+    if: github.repository_id == '1275206655' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.scope.outputs.artifact }}
+      package: ${{ steps.scope.outputs.package }}
+      predecessor_deployment: ${{ steps.scope.outputs.predecessor_deployment }}
+    steps:
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CORE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          core=djconnect-music-dj/djconnect
+          test "$(gh api repositories/1258575431 --jq .full_name)" = "$core"
+          test "$(gh api "repos/$core/git/ref/heads/main" --jq .object.sha)" = "$CORE_SHA"
+          for environment in moment-private-workers-production moment-producer-registry-production; do
+            gh api "repos/$GITHUB_REPOSITORY/environments/$environment" |
+              jq -e '(.protection_rules | any(.type=="required_reviewers" and (.reviewers|length)>0)) and
+                     .deployment_branch_policy.protected_branches == true' >/dev/null
+          done
+          manifest="$RUNNER_TEMP/approved-moment-rotation.json"
+          gh api "repos/$core/contents/docs/release/MOMENT_PRIVATE_WORKERS_ORIGIN_ROTATION_MANIFEST.json?ref=$CORE_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$manifest"
+          jq -e '
+            .schema_version==1 and .kind=="djconnect_private_moment_callback_origin_rotation" and
+            .approval.state=="APPROVED" and .approval.expires_at_ms>now*1000 and
+            (.approval.transcript_sha256|test("^[a-f0-9]{64}$")) and
+            (.approval.predecessor_transcript_sha256|test("^[a-f0-9]{64}$")) and
+            .source.repository=="djconnect-music-dj/djconnect-api" and
+            (.source.sha|test("^[a-f0-9]{40}$")) and (.source.artifact_sha256|test("^[a-f0-9]{64}$")) and
+            (.source.artifact_id|test("^[1-9][0-9]+$")) and (.source.artifact_workflow_run|test("^[1-9][0-9]+$")) and
+            (.provider.account_id|test("^[a-f0-9]{32}$")) and
+            (.provider.predecessor_deployment_run|test("^[1-9][0-9]+$")) and
+            ([.provider.database_id,.provider.previous_signer_version,.provider.authority_version] |
+             all(test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$")))' "$manifest" >/dev/null
+          source="$(jq -er .source.sha "$manifest")"
+          artifact="$(jq -er .source.artifact_id "$manifest")"
+          package="$(jq -er .source.artifact_workflow_run "$manifest")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" |
+            jq -e --arg name "moment-private-workers-$source" --arg run "$package" '
+              .expired==false and .name==$name and (.workflow_run.id|tostring)==$run' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$package" |
+            jq -e --arg sha "$source" '.head_sha==$sha and .head_branch=="main" and .event=="workflow_run" and
+                    .conclusion=="success" and .path==".github/workflows/moment-private-worker-artifact.yml"' >/dev/null
+          predecessor="$(jq -er .provider.predecessor_deployment_run "$manifest")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$predecessor" |
+            jq -e '.head_branch=="main" and .event=="workflow_dispatch" and .conclusion=="success" and
+                   .path==".github/workflows/deploy-moment-private-workers.yml"' >/dev/null
+          printf 'artifact=%s\npackage=%s\npredecessor_deployment=%s\n' "$artifact" "$package" "$predecessor" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: approved-moment-rotation
+          path: ${{ runner.temp }}/approved-moment-rotation.json
+          if-no-files-found: error
+
+  signer:
+    needs: scope
+    runs-on: ubuntu-latest
+    environment: moment-private-workers-production
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: approved-moment-rotation
+          path: ${{ runner.temp }}/approved
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.scope.outputs.artifact }}
+          run-id: ${{ needs.scope.outputs.package }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-package
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: moment-private-deployment-evidence
+          run-id: ${{ needs.scope.outputs.predecessor_deployment }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/predecessor-deployment
+      - name: Verify the exact original private package
+        run: |
+          set -euo pipefail
+          manifest="$RUNNER_TEMP/approved/approved-moment-rotation.json"
+          python3 deployment/moments/verify-private-release.py "$RUNNER_TEMP/original-package/moment-private-workers.tar.gz" \
+            "$(jq -er .source.sha "$manifest")" "$(jq -er .source.artifact_sha256 "$manifest")" "$RUNNER_TEMP/private-package"
+          npm ci
+      - name: Activate original and successor signer assignments for the same scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN }}
+          MOMENT_PRIVATE_APPROVED_PROPOSAL: ${{ secrets.MOMENT_PRIVATE_APPROVED_PROPOSAL }}
+          MOMENT_ORIGIN_ROTATION_REQUEST: ${{ secrets.MOMENT_ORIGIN_ROTATION_REQUEST }}
+          MOMENT_CALLBACK_OPERATOR_KEY: ${{ secrets.MOMENT_CALLBACK_OPERATOR_KEY }}
+          WRANGLER_WRITE_LOGS: 'false'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          umask 077
+          manifest="$RUNNER_TEMP/approved/approved-moment-rotation.json"
+          renew_scope() {
+            test "$(gh api repos/djconnect-music-dj/djconnect/git/ref/heads/main --jq .object.sha)" = "$CORE_SHA"
+            jq -e '.approval.expires_at_ms>now*1000' "$manifest" >/dev/null
+          }
+          renew_scope
+          export CLOUDFLARE_ACCOUNT_ID="$(jq -er .provider.account_id "$manifest")"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          private="$RUNNER_TEMP/moment-rotation-proposal.json"
+          secret="$RUNNER_TEMP/moment-rotation-secret.json"
+          trap 'rm -f -- "$private" "$secret"' EXIT
+          node deployment/moments/stage-protected-origin-rotation-signer.mjs "$(jq -c .approval "$manifest")" "$private" "$secret"
+          jq -e --slurpfile proposal "$private" '
+            .source.sha==$proposal[0].intent.source_sha and
+            .source.artifact_sha256==$proposal[0].intent.artifact_sha256' "$manifest" >/dev/null
+          unset MOMENT_PRIVATE_APPROVED_PROPOSAL MOMENT_ORIGIN_ROTATION_REQUEST MOMENT_CALLBACK_OPERATOR_KEY
+          jq -e --slurpfile approved "$manifest" '
+            $approved[0] as $m |
+            .schema_version==1 and .kind=="private_moment_workers_deployed" and
+            .repository==$m.source.repository and .source_sha==$m.source.sha and
+            .artifact_id==$m.source.artifact_id and .artifact_sha256==$m.source.artifact_sha256 and
+            .transcript_sha256==$m.approval.predecessor_transcript_sha256 and
+            .workflow_run==$m.provider.predecessor_deployment_run and
+            .versions==[{worker:"djconnect-moment-callback-signer",version:$m.provider.previous_signer_version},
+                        {worker:"djconnect-moment-core-authority",version:$m.provider.authority_version}]' \
+            "$RUNNER_TEMP/predecessor-deployment/moment-private-deployment.json" >/dev/null
+          previous="$(jq -er .provider.previous_signer_version "$manifest")"
+          authority="$(jq -er .provider.authority_version "$manifest")"
+          provider_version() {
+            node_modules/.bin/wrangler deployments list --config "$RUNNER_TEMP/private-package/$1/wrangler.jsonc" --json \
+              | jq -e --arg id "$2" '.[0].versions | length==1 and .[0].percentage==100 and .[0].version_id==$id' >/dev/null
+          }
+          provider_version callback-signer "$previous"
+          provider_version core-authority "$authority"
+          renew_scope
+          unset GH_TOKEN
+          details="$RUNNER_TEMP/moment-signer-rotation-wrangler.log"
+          node_modules/.bin/wrangler deploy --config "$RUNNER_TEMP/private-package/callback-signer/wrangler.jsonc" \
+            --secrets-file "$secret" > "$details" 2>&1
+          active="$(awk '/^Current Version ID: / { print $4 }' "$details")"
+          [[ "$active" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ && "$active" != "$previous" ]]
+          provider_version callback-signer "$active"
+          provider_version core-authority "$authority"
+          jq -n --arg core "$CORE_SHA" --arg run "$GITHUB_RUN_ID" --arg active "$active" \
+            --slurpfile approved "$manifest" --slurpfile proposal "$private" '
+            {schema_version:1,kind:"private_moment_callback_rotation_staged",worker:"djconnect-moment-callback-signer",
+             core_manifest_sha:$core,workflow_run:$run,active_signer_version:$active,
+             artifact_sha256:$approved[0].source.artifact_sha256,transcript_sha256:$approved[0].approval.transcript_sha256,
+             previous_signer_version:$approved[0].provider.previous_signer_version,authority_version:$approved[0].provider.authority_version,
+             callback_proof:$proposal[0].callback_proof}' > "$RUNNER_TEMP/signer-moment-origin-rotation.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-moment-origin-rotation
+          path: ${{ runner.temp }}/signer-moment-origin-rotation.json
+          if-no-files-found: error
+
+  registry:
+    needs: [scope, signer]
+    runs-on: ubuntu-latest
+    environment: moment-producer-registry-production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: approved-moment-rotation
+          path: ${{ runner.temp }}/approved
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-moment-origin-rotation
+          path: ${{ runner.temp }}/signed
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.scope.outputs.artifact }}
+          run-id: ${{ needs.scope.outputs.package }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original-package
+      - name: Rotate and read back only the same active producer row
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          MOMENT_PRIVATE_APPROVED_PROPOSAL: ${{ secrets.MOMENT_PRIVATE_APPROVED_PROPOSAL }}
+          MOMENT_ORIGIN_ROTATION_REQUEST: ${{ secrets.MOMENT_ORIGIN_ROTATION_REQUEST }}
+          MOMENT_PRODUCER_D1_API_TOKEN: ${{ secrets.MOMENT_PRODUCER_D1_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          manifest="$RUNNER_TEMP/approved/approved-moment-rotation.json"
+          python3 deployment/moments/verify-private-release.py "$RUNNER_TEMP/original-package/moment-private-workers.tar.gz" \
+            "$(jq -er .source.sha "$manifest")" "$(jq -er .source.artifact_sha256 "$manifest")" "$RUNNER_TEMP/private-package"
+          test "$(gh api repos/djconnect-music-dj/djconnect/git/ref/heads/main --jq .object.sha)" = "$CORE_SHA"
+          unset GH_TOKEN
+          node deployment/moments/rotate-approved-producer-origin.mjs "$manifest" \
+            "$RUNNER_TEMP/signed/signer-moment-origin-rotation.json" "$RUNNER_TEMP/private-package/core-authority/wrangler.jsonc" \
+            "$CORE_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/moment-origin-rotation.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moment-origin-rotation-evidence
+          path: ${{ runner.temp }}/moment-origin-rotation.json
+          if-no-files-found: error
