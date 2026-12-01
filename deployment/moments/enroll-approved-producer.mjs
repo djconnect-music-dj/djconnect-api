@@ -9,14 +9,14 @@ const shaPattern = /^[a-f0-9]{40}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
 const workerNames = ["djconnect-moment-callback-signer", "djconnect-moment-core-authority"];
 
-const verifyRegistration = `
+export const verifyRegistration = `
 SELECT 1 AS enrolled FROM app_moment_producers p
 JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.installation AND t.disabled=0
 WHERE p.audience=? AND p.generation=? AND p.expires_at_ms=? AND p.core_public_spki=?
  AND p.callback_origin=? AND p.callback_signer_id=? AND p.credential_id=? AND p.installation=?
  AND p.withdrawn=0 AND p.expires_at_ms>CAST(unixepoch('subsec')*1000 AS INTEGER)`.trim();
 
-class RegistryFailure extends Error {
+export class RegistryFailure extends Error {
 	constructor(stage, { httpStatus, providerCode } = {}) {
 		super("Moment registry operation rejected");
 		this.stage = stage;
@@ -37,7 +37,7 @@ function exactWorkers(items) {
 		&& items.every((name, index) => name === workerNames[index]);
 }
 
-async function runBoundQuery(url, token, sql, params, fetcher, phase) {
+export async function runBoundQuery(url, token, sql, params, fetcher, phase) {
 	let response;
 	try {
 		response = await fetcher(url, {

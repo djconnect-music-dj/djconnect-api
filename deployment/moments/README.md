@@ -240,3 +240,32 @@ executes the existing one parameterized initial producer insert and an exact
 active-instance readback. It emits only the scope-free success count. A
 failure after the insert is uncertain and requires protected readback before
 retrying. There is no arbitrary SQL input, rotation or API binding activation.
+
+### Rotate the callback origin of the installed iPad mini producer
+
+Use `Rotate the approved private Moment callback origin` for the move to
+`https://ha-dev.djconnect.dev`. The scope is the same deployed installation,
+credential, signer, keys, audience and expiry. The proposed origin advances
+one generation. The original Core and callback operators sign the separate
+origin-rotation transcript in their own custody. The protected Core manifest
+`docs/release/MOMENT_PRIVATE_WORKERS_ORIGIN_ROTATION_MANIFEST.json` binds that
+transcript, the original enrollment digest, the existing private package and
+the exact previously deployed signer and authority versions.
+
+Core supplies the generation successor intent and its Core custody proof in
+`MOMENT_ORIGIN_ROTATION_REQUEST` through each protected environment. Keep the
+initial producer proposal in its existing secret. The signer job verifies the
+original package, proof and current Worker versions. It stages both origins on
+the existing callback signer so the original generation remains serviceable
+until the registry transition. The authority Worker version stays pinned.
+
+The separately protected registry job needs that signer's exact deployment
+receipt and its counter-signature. A conditional update changes only the
+active original row. It checks the original row, active installation
+credential, database clock and competing generation in the write statement,
+then reads back the new generation. A failed or uncertain run requires
+independent provider readback before another protected invocation. The
+protected HA owner installs the verified generation successor after the
+registry receipt is available. The runtime can adopt the new assignment via
+its existing reload. Test an actual new proactive Moment after both services
+report the new generation.
