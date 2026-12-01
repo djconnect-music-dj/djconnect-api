@@ -137,3 +137,20 @@ module digest for the later protected manifest. This version workflow starts
 after that baseline exists and cannot skip the rollback requirement. The
 first-creation and baseline actions have separate operator approval. Neither
 one configures the public API dispatcher or publishes any role or push.
+
+`Bootstrap private Live Activity rollback` implements the intermediate step for
+an already-created, empty Worker. Its protected Core approval is
+`docs/release/host-wake-private-worker/BOOTSTRAP_ROLLBACK.json`. It binds the
+exact API main source, raw deny-only module digest, provider account, complete
+approved zone inventory and a current approval transcript. The source-defined
+registry has a single SQLite queue class that rejects all work. The workflow
+verifies that the Worker has no versions, deployments, public routes or external
+service bindings, uploads without activating, verifies the exact module, then
+makes that deny-only version active and independently confirms provider state.
+It attaches no database, secrets, issuer or public dispatcher. If a candidate
+already exists, the workflow stops for operator reconciliation.
+
+The first deny-only deployment is infrastructure evidence. It does not satisfy
+the replacement workflow's independently approved, fully bound rollback
+requirement. Applying real bindings and authority is a separate protected
+operation on the same closed service and retained queue namespace.
