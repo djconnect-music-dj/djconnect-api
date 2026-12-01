@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_HOST_WAKE_INTENT_DISPATCH_SOURCE_ONLY",
+  "base_source": "b2c2411ca4d9bb6a2ceb896a532fc427780df932",
+  "baseline_source_map_sha256": "9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1",
+  "effective_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
+  "changes": {
+    "src/host-wake-receiving/dispatch.ts": {
+      "before": "f5f0fc8ac40c58e60e78600564055a0c33dcfa4cac21dade34c8eb9f1d713fb9",
+      "after": "702e500715ad16f34fe6676c0b177061f8efc3f9d3d09cadd14deca82e3f0553",
+      "revert": [
+        {
+          "offset": 354,
+          "remove": 1289,
+          "restore": ""
+        },
+        {
+          "offset": 3505,
+          "remove": 66,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}

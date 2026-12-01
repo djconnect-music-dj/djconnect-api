@@ -2362,8 +2362,32 @@ def foundation_push_locale_delta():
     return delta
 
 
+HOST_WAKE_INTENT_DISPATCH_PATH = 'docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json'
+HOST_WAKE_INTENT_DISPATCH_PIN = '990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326'
+HOST_WAKE_INTENT_DISPATCH_MAP = 'dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862'
+HOST_WAKE_INTENT_DISPATCH_SOURCE = 'src/host-wake-receiving/dispatch.ts'
+SOURCE_PROVENANCE.update(host_wake_intent_dispatch_delta_sha256=HOST_WAKE_INTENT_DISPATCH_PIN,
+                         host_wake_intent_dispatch_source_map_sha256=HOST_WAKE_INTENT_DISPATCH_MAP)
+
+
+def host_wake_intent_dispatch_delta():
+    delta = pinned_working_proof(HOST_WAKE_INTENT_DISPATCH_PATH, HOST_WAKE_INTENT_DISPATCH_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_HOST_WAKE_INTENT_DISPATCH_SOURCE_ONLY'
+            and delta['base_source'] == 'b2c2411ca4d9bb6a2ceb896a532fc427780df932'
+            and delta['baseline_source_map_sha256'] == FOUNDATION_PUSH_LOCALE_MAP
+            and delta['effective_source_map_sha256'] == HOST_WAKE_INTENT_DISPATCH_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {HOST_WAKE_INTENT_DISPATCH_SOURCE})
+    return delta
+
+
 def read_before_foundation_push_locale(name):
     raw = safe_path(name).read_bytes()
+    if name == HOST_WAKE_INTENT_DISPATCH_SOURCE:
+        raw = restore_pinned_dependency_input(raw, host_wake_intent_dispatch_delta()['changes'][name])
     layer = foundation_push_locale_delta()
     change = layer['changes'].get(name) or layer['reference_changes'].get(name)
     return restore_pinned_dependency_input(raw, change) if change else raw
@@ -2627,6 +2651,12 @@ def baseline():
             hashes[name] = change['after']
     require(source_map_digest(sources) == FOUNDATION_PUSH_LOCALE_MAP)
     refs[FOUNDATION_PUSH_LOCALE_PATH] = FOUNDATION_PUSH_LOCALE_PIN
+    name = HOST_WAKE_INTENT_DISPATCH_SOURCE
+    change = host_wake_intent_dispatch_delta()['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_foundation_push_locale(name)))
+    sources[name] = change['after']
+    require(source_map_digest(sources) == HOST_WAKE_INTENT_DISPATCH_MAP)
+    refs[HOST_WAKE_INTENT_DISPATCH_PATH] = HOST_WAKE_INTENT_DISPATCH_PIN
     return sources, refs
 
 

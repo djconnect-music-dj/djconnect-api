@@ -396,6 +396,24 @@ async function ordinaryPushCapabilityLayer(){
 
 const foundationPushLocalePath='docs/rendezvous/foundation-push-locale-source-delta-v1.json';
 const foundationPushLocalePin='b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d';
+const hostWakeIntentDispatchPath='docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json';
+const hostWakeIntentDispatchPin='990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326';
+const hostWakeIntentDispatchSource='src/host-wake-receiving/dispatch.ts';
+
+async function hostWakeIntentDispatchLayer(){
+ const raw=await readFile(join(repo,hostWakeIntentDispatchPath));
+ need(sha(raw)===hostWakeIntentDispatchPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_HOST_WAKE_INTENT_DISPATCH_SOURCE_ONLY' &&
+      delta.base_source==='b2c2411ca4d9bb6a2ceb896a532fc427780df932' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[hostWakeIntentDispatchSource]));
+ return delta;
+}
+
+async function readBeforeHostWakeIntentDispatch(name,raw){
+ if(name!==hostWakeIntentDispatchSource) return raw;
+ return wrangler4164Previous(name,raw,await hostWakeIntentDispatchLayer());
+}
 
 async function foundationPushLocaleLayer(){
  const raw=await readFile(join(repo,foundationPushLocalePath));
@@ -420,7 +438,7 @@ async function privateMomentBindingLayer(){
 
 async function readBeforePrivateMomentBinding(name,raw){
  const locale=await foundationPushLocaleLayer();
- const previous=wrangler4164Previous(name,raw,locale);
+ const previous=wrangler4164Previous(name,await readBeforeHostWakeIntentDispatch(name,raw),locale);
  return wrangler4164Previous(name,previous,await privateMomentBindingLayer());
 }
 
@@ -501,6 +519,16 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const intent=await hostWakeIntentDispatchLayer(), change=intent.changes[hostWakeIntentDispatchSource];
+ need(plan.reference_hashes[hostWakeIntentDispatchPath]===hostWakeIntentDispatchPin &&
+      plan.source_provenance.host_wake_intent_dispatch_delta_sha256===hostWakeIntentDispatchPin &&
+      plan.source_provenance.host_wake_intent_dispatch_source_map_sha256===intent.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===intent.effective_source_map_sha256 &&
+      plan.source_hashes[hostWakeIntentDispatchSource]===change.after);
+ await readBeforeHostWakeIntentDispatch(hostWakeIntentDispatchSource,await readFile(join(repo,hostWakeIntentDispatchSource)));
+ plan.source_hashes[hostWakeIntentDispatchSource]=change.before;
+ delete plan.reference_hashes[hostWakeIntentDispatchPath];
+ need(mapHash(plan.source_hashes)===intent.baseline_source_map_sha256);
  const locale=await foundationPushLocaleLayer();
  need(plan.reference_hashes[foundationPushLocalePath]===foundationPushLocalePin &&
       plan.source_provenance.foundation_push_locale_delta_sha256===foundationPushLocalePin &&
