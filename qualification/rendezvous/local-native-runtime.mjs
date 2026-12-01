@@ -397,7 +397,7 @@ async function ordinaryPushCapabilityLayer(){
 const foundationPushLocalePath='docs/rendezvous/foundation-push-locale-source-delta-v1.json';
 const foundationPushLocalePin='b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d';
 const hostWakeIntentDispatchPath='docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json';
-const hostWakeIntentDispatchPin='65a9bd68580fcbc2d1a72307d6aadc0ed02cefe6444309907f4a839376aa9e06';
+const hostWakeIntentDispatchPin='990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326';
 const hostWakeIntentDispatchSource='src/host-wake-receiving/dispatch.ts';
 
 async function hostWakeIntentDispatchLayer(){

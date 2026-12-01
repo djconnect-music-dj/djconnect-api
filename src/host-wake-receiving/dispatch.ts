@@ -2,10 +2,10 @@
 import type {AppEnv} from '../types';
 import {createReceivingService,type ReceivingOptions} from '../../coordinator/host-app-wake-receiving/service';
 import {privateError} from '../../coordinator/host-app-wake-receiving/server-reply';
-import {INTENT_PATH} from '../../coordinator/host-app-wake-receiving/operator-consent/operator-intent';
-import {RESPONSE_SIGNATURE} from '../../coordinator/host-app-wake-receiving/operator-consent/core-readback';
 const PREFIX='/v1/push/host-app-wake';
+const INTENT_PATH=PREFIX+'/operator/consent-intents';
 const INTENT_URL='https://api.djconnect.dev'+INTENT_PATH;
+const CORE_SIGNATURE='x-djconnect-core-consent-signature';
 const CLIENT_HEADERS=['authorization','cookie','origin','x-djconnect-device-id','x-djconnect-client-type'];
 
 interface HostWakeIntentBinding {
@@ -14,7 +14,7 @@ interface HostWakeIntentBinding {
 
 async function dispatchConsentIntent(request:Request, environment:unknown):Promise<Response>{
  if(request.method!=='POST'||request.url!==INTENT_URL)return privateError('host_wake_receiving_route',404);
- if(CLIENT_HEADERS.some(header=>request.headers.has(header))||!request.headers.has(RESPONSE_SIGNATURE)){
+ if(CLIENT_HEADERS.some(header=>request.headers.has(header))||!request.headers.has(CORE_SIGNATURE)){
   return privateError('host_wake_server_transport',403);
  }
  const env=environment as {HOST_WAKE_CONSENT_OPERATOR?:HostWakeIntentBinding};

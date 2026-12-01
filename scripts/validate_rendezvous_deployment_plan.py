@@ -2363,8 +2363,8 @@ def foundation_push_locale_delta():
 
 
 HOST_WAKE_INTENT_DISPATCH_PATH = 'docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json'
-HOST_WAKE_INTENT_DISPATCH_PIN = '65a9bd68580fcbc2d1a72307d6aadc0ed02cefe6444309907f4a839376aa9e06'
-HOST_WAKE_INTENT_DISPATCH_MAP = 'bd7a6ab87ddbd6821ad64d495ee0751443b5a1547326aeec270564b1ecd75193'
+HOST_WAKE_INTENT_DISPATCH_PIN = '990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326'
+HOST_WAKE_INTENT_DISPATCH_MAP = 'dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862'
 HOST_WAKE_INTENT_DISPATCH_SOURCE = 'src/host-wake-receiving/dispatch.ts'
 SOURCE_PROVENANCE.update(host_wake_intent_dispatch_delta_sha256=HOST_WAKE_INTENT_DISPATCH_PIN,
                          host_wake_intent_dispatch_source_map_sha256=HOST_WAKE_INTENT_DISPATCH_MAP)

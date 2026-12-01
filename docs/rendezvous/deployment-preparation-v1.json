@@ -64,7 +64,7 @@
   },
   "public_entrypoint": null,
   "reference_hashes": {
-    "docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json": "65a9bd68580fcbc2d1a72307d6aadc0ed02cefe6444309907f4a839376aa9e06",
+    "docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json": "990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326",
     "docs/rendezvous/api-guard-reference-source-delta-v1.json": "a8ab1f34ef94c7c2ea44095d0b990b1d8ce25a59956aef83d32fda06aa38b32a",
     "wrangler.jsonc": "e1ccb5506700b581cb8d2b9211e3b1731e687f16c6862567882a4bc97f1e4200",
     ".github/workflows/api-worker-post-deployment-smoke.yml": "5feaba57af45d880f0a46e322a854023cbaad766c9da99bad6f8e4a52d070693",
@@ -344,7 +344,7 @@
     "coordinator/host-app-wake/service.ts": "d5fc50e6f2ba4450fad35c2057de174a5441cb1c989b8a82a5d926f0c8f44ad0",
     "coordinator/host-app-wake/store.ts": "7c2ba2750216da5bb9f4c67f3925e036b4a953a6941a8e361ce17ee4c949e969",
     "coordinator/host-app-wake/wire.ts": "4c1da6b524c312d36f5df226e59385eb0b4a041412dd14dc55b4b3f9b0747aae",
-    "src/host-wake-receiving/dispatch.ts": "6722b5c099c80281fe513521950cddc412055315ed5dbde01ea5ff30bb77db3a",
+    "src/host-wake-receiving/dispatch.ts": "702e500715ad16f34fe6676c0b177061f8efc3f9d3d09cadd14deca82e3f0553",
     "scripts/cleanup_workflow_runs.py": "546560243ab53a6503d01cbb72cf9911515c2dcbb38fff82ff9322f3d14bba86",
     "scripts/test_cleanup_workflow_runs.py": "8c39ce1c90c64cb2c741240036a586d2acf5551a24b0ff9a17bb8a069441e096",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v4.json": "1270c280cca0adadde67da371afeba936d404552a51f7c8929daa34126bf57b3",
@@ -369,8 +369,8 @@
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d"
   },
   "source_provenance": {
-    "host_wake_intent_dispatch_source_map_sha256": "bd7a6ab87ddbd6821ad64d495ee0751443b5a1547326aeec270564b1ecd75193",
-    "host_wake_intent_dispatch_delta_sha256": "65a9bd68580fcbc2d1a72307d6aadc0ed02cefe6444309907f4a839376aa9e06",
+    "host_wake_intent_dispatch_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
+    "host_wake_intent_dispatch_delta_sha256": "990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326",
     "baseline_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
     "delta_sha256": "8353b2c06755d12ea08c304d6ddb4b691863ee0a774fc314bd95a938d85407e5",
     "effective_source_map_sha256": "e2d0a139879729c728ab89f85534987bbc28f95e47de9c05389f801a8028e239",
