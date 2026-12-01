@@ -7,6 +7,8 @@ import {createReceivingService} from '../../service';
 import {RequestWindow} from '../../request-window';
 import {ReceivingStore} from '../../receiving-store';
 import {decodeOperatorAuthorization,RECEIVING_VERSION,OPERATOR_AUTHORIZE} from '../../wire';
+import {INTENT_PATH} from '../../operator-consent/operator-intent';
+import {RESPONSE_SIGNATURE} from '../../operator-consent/core-readback';
 import {sha256Hex} from '../../../../src/crypto';
 import sourceSchema from '../../../host-app-wake/schema.sql?raw';
 import schema from '../../schema.sql?raw';
@@ -52,4 +54,46 @@ describe('actual private production caller: authentication and original pre-awai
  it('denies a mutated raw observation before any authority write',async()=>{const x=await operatorRequest(),request=x.request(),capture={request,capturedAt:x.at},service=createReceivingService({env:x.config,now:Date.now,fetcher:fetch,capacity:16,originalRequestCapture:capture});try{capture.capturedAt++;expect((await service.handle(request)).status).toBe(503);expect(await new ReceivingStore(env.DB,16).authorization('composition-authorization')).toBeNull();}finally{service.close();}});
  it('never opens another callback window from the same captured Request',async()=>{const x=await operatorRequest(),request=x.request(),service=createReceivingService({env:x.config,now:Date.now,fetcher:fetch,capacity:16,originalRequestCapture:Object.freeze({request,capturedAt:x.at})});try{expect((await service.handle(request)).status).toBe(200);expect((await service.handle(request)).status).toBe(503);expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_operator_authorizations').first('n')).toBe(1);}finally{service.close();}});
 
+});
+
+describe('fixed Core intent dispatch',()=>{
+ const url='https://api.djconnect.dev'+INTENT_PATH;
+ const headers={'content-type':'application/json',[RESPONSE_SIGNATURE]:'synthetic-transport-only'};
+ const send=(request:Request,config:typeof env)=>
+  worker.fetch(request as Parameters<typeof worker.fetch>[0],config as Parameters<typeof worker.fetch>[1],{} as ExecutionContext);
+
+ it('is closed without the explicitly configured private service',async()=>{
+  const response=await send(new Request(url,{method:'POST',headers,body:'{}'}),env);
+  expect(response.status).toBe(503);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+ });
+
+ it('does not forward alternate origins, query parameters, methods or client authentication',async()=>{
+  const receiveConsentIntent=vi.fn();
+  const config={...env,HOST_WAKE_CONSENT_OPERATOR:{receiveConsentIntent}};
+  const requests=[
+   new Request(url+'?other=true',{method:'POST',headers}),
+   new Request('https://elsewhere.invalid'+INTENT_PATH,{method:'POST',headers}),
+   new Request(url,{headers}),
+   new Request(url,{method:'POST'}),
+   new Request(url,{method:'POST',headers:{...headers,authorization:'Bearer synthetic'}}),
+   new Request(url,{method:'POST',headers:{...headers,cookie:'irrelevant=synthetic'}}),
+  ];
+  expect(await Promise.all(requests.map(async request=>(await send(request,config)).status)))
+   .toEqual([404,404,404,503,503,503]);
+  expect(receiveConsentIntent).not.toHaveBeenCalled();
+ });
+
+ it('passes the signed original unchanged and never creates an acknowledgement locally',async()=>{
+  const original=new Request(url,{method:'POST',headers,body:'{"synthetic":"bytes"}'});
+  const closed=new Response(null,{status:403,headers:{'cache-control':'no-store'}});
+  const receiveConsentIntent=vi.fn(async(request:Request)=>{
+   expect(request).toBe(original);
+   expect(await request.text()).toBe('{"synthetic":"bytes"}');
+   return closed;
+  });
+  const config={...env,HOST_WAKE_CONSENT_OPERATOR:{receiveConsentIntent}};
+  expect(await send(original,config)).toBe(closed);
+  expect(receiveConsentIntent).toHaveBeenCalledOnce();
+ });
 });

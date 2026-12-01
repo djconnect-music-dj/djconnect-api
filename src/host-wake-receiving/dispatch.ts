@@ -2,7 +2,34 @@
 import type {AppEnv} from '../types';
 import {createReceivingService,type ReceivingOptions} from '../../coordinator/host-app-wake-receiving/service';
 import {privateError} from '../../coordinator/host-app-wake-receiving/server-reply';
+import {INTENT_PATH} from '../../coordinator/host-app-wake-receiving/operator-consent/operator-intent';
+import {RESPONSE_SIGNATURE} from '../../coordinator/host-app-wake-receiving/operator-consent/core-readback';
 const PREFIX='/v1/push/host-app-wake';
+const INTENT_URL='https://api.djconnect.dev'+INTENT_PATH;
+const CLIENT_HEADERS=['authorization','cookie','origin','x-djconnect-device-id','x-djconnect-client-type'];
+
+interface HostWakeIntentBinding {
+ receiveConsentIntent(request:Request):Promise<Response>;
+}
+
+async function dispatchConsentIntent(request:Request, environment:unknown):Promise<Response>{
+ if(request.method!=='POST'||request.url!==INTENT_URL)return privateError('host_wake_receiving_route',404);
+ if(CLIENT_HEADERS.some(header=>request.headers.has(header))||!request.headers.has(RESPONSE_SIGNATURE)){
+  return privateError('host_wake_server_transport',403);
+ }
+ const env=environment as {HOST_WAKE_CONSENT_OPERATOR?:HostWakeIntentBinding};
+ try{
+  const operator=env.HOST_WAKE_CONSENT_OPERATOR;
+  // The main production Worker has no binding until the separately approved
+  // private release is active. Only that Worker authenticates the unchanged
+  // signed original and schedules its one-use operation.
+  if(operator)return await operator.receiveConsentIntent(request);
+ }catch{
+  return privateError('host_wake_receiving_unavailable',503);
+ }
+ return privateError('host_wake_receiving_unavailable',503);
+}
+
 // Source-selected mount. Every request still requires its existing private
 // principal/custodian and saved original/native policy gates.
 const PRIVATE_RECEIVING_HTTP_ENABLED=true as boolean;
@@ -22,6 +49,7 @@ export function receiveOriginalPrivateRequest(request:Request,env:AppEnv,ports:O
 export function dispatchPrivateReceivingRequest(request:Request,env:unknown,observeUTC:()=>number,fetcher:typeof fetch):Promise<Response>|undefined{
  const path=new URL(request.url).pathname;if(path!==PREFIX&&!path.startsWith(PREFIX+'/'))return undefined;
  if(!PRIVATE_RECEIVING_HTTP_ENABLED)return Promise.resolve(privateError('host_wake_receiving_unavailable',503));
+ if(path===INTENT_PATH)return dispatchConsentIntent(request,env);
  // Actual platform UTC only; no claim about Core/Apple clock qualification.
  try{const capturedAt=observeUTC();return receiveOriginalPrivateRequest(request,env as AppEnv,{capturedAt,observeUTC,fetcher,capacity:256});}
  catch{return Promise.resolve(privateError('host_wake_receiving_unavailable',503));}
