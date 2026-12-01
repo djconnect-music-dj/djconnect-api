@@ -33,19 +33,19 @@ class CloudflareReader:
         self.worker = f"/accounts/{account}/workers/workers/{WORKER}"
         self.open = request.build_opener(request.ProxyHandler({}), NoRedirect()).open
 
-    def fetch(self, path, body=None):
-        data = canonical(body) if body is not None else None
-        req = request.Request(API+path, data=data, headers={
+    def fetch(self, path, body=None, *, method=None, content_type="application/json"):
+        data = canonical(body) if body is not None and not isinstance(body, bytes) else body
+        req = request.Request(API+path, data=data, method=method, headers={
             "Authorization": "Bearer " + self.token,
-            "Content-Type": "application/json",
+            "Content-Type": content_type,
         })
         with self.open(req,timeout=12) as res:
             data = res.read(MAX_RESULT+1)
             require(0 < len(data) <= MAX_RESULT, "private_worker_provider_response_bounds")
             return res.headers.get("Content-Type",""), data
 
-    def result(self, path, body=None):
-        _, data = self.fetch(path, body)
+    def result(self, path, body=None, **transport):
+        _, data = self.fetch(path, body, **transport)
         # Provider metadata is never emitted. Parse the bounded response only.
         def unique(pairs):
             obj = dict(pairs)

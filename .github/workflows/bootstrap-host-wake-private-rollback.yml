@@ -7,6 +7,10 @@ on:
         description: Exact protected Core main commit approving the deny-only rollback
         required: true
         type: string
+      verify_only:
+        description: Check only the protected read credential and closed Worker inventory
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -36,6 +40,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
           python3 -m unittest discover -s deployment/host-wake -p 'test_*.py'
       - name: Bind and confirm only the first private rollback version
+        if: ${{ !inputs.verify_only }}
         env:
           CORE_SHA: ${{ inputs.core_approval_sha }}
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +50,18 @@ jobs:
           set -euo pipefail
           python3 deployment/host-wake/bootstrap_private_rollback.py "$CORE_SHA" \
             "$GITHUB_WORKFLOW_SHA" "$RUNNER_TEMP/host-wake-private-rollback.json"
+      - name: Verify the closed private Worker without deploying
+        if: ${{ inputs.verify_only }}
+        env:
+          CORE_SHA: ${{ inputs.core_approval_sha }}
+          GH_TOKEN: ${{ github.token }}
+          HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN: ${{ secrets.HOST_WAKE_PRIVATE_CLOUDFLARE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 deployment/host-wake/bootstrap_private_rollback.py "$CORE_SHA" \
+            "$GITHUB_WORKFLOW_SHA" "$RUNNER_TEMP/host-wake-private-rollback.json" --verify-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !inputs.verify_only }}
         with:
           name: host-wake-private-rollback-${{ github.workflow_sha }}
           path: ${{ runner.temp }}/host-wake-private-rollback.json
