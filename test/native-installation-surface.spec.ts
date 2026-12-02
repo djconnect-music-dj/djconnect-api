@@ -151,6 +151,22 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
+it("keeps TestFlight and development WidgetKit routes available on the same relay", async () => {
+ const testFlight = structuredClone(declaration);
+ testFlight.policy.apns_environment = "production";
+ const enrol = createInstallationSurfaceEnrol(config, () => true);
+ const send = async (target: Enrolment) => enrol(post(installationEnrolPath, await enrolBody(target), credential.token));
+
+ expect(config.APNS_ENVIRONMENT).toBe("sandbox");
+ expect((await send(testFlight)).status).toBe(403);
+ await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=? WHERE operation_id=?")
+  .bind(canonical({ profile: "host_wake_apple_assertion_properties_v2",
+   app_identifier: installationNativePolicy.apple.app_identifier, bundle_version: "40600",
+   launch_validation_category_b64: "AgAAAA==" }), receipt.operation_id).run();
+ expect((await send(declaration)).status).toBe(403);
+ expect((await send(testFlight)).status).toBe(200);
+});
+
 it("requires the saved Apple app identity to match the macOS WidgetKit role", async () => {
  const mac = structuredClone(declaration);
  mac.policy.platform = "macos";

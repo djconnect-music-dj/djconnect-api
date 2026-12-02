@@ -37,9 +37,9 @@ export function createInstallationSurfaceEnrol(env: AppEnv, current: () => boole
     "native_role_first_key_required", 403);
    const delegation = enrolment(input.delegation, Date.now(), []);
    const p = delegation.policy;
-   const target = widgetInstallationTarget(p.platform);
+   const target = widgetInstallationTarget(p.platform, p.apns_environment);
    need(target && p.token_role === "widget" && p.activity_profile === null && !p.external_content_allowed &&
-    p.apns_environment === env.APNS_ENVIRONMENT && p.target.app_bundle_id === target.bundle &&
+    p.target.app_bundle_id === target.bundle &&
     p.target.extension_bundle_id === target.extensionBundle && p.target.widget_kind === target.kind,
     "native_role_scope_mismatch", 403);
    const originalReceipt = canonical(receipt);
@@ -50,6 +50,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv, current: () => boole
     AND k.expires_at_ms>${nowSQL} AND p.request_expires_at_ms>${nowSQL}
     AND k.apple_key_id_b64 IS NOT NULL AND k.apple_public_key_spki_b64 IS NOT NULL AND k.apple_assertion_policy_json IS NOT NULL
     AND json_extract(k.apple_assertion_policy_json,'$.app_identifier')=?
+    AND json_extract(k.apple_assertion_policy_json,'$.launch_validation_category_b64')=?
     AND k.apple_evidence_expires_at_ms>${nowSQL} AND k.apple_status_expires_at_ms>${nowSQL}
     AND json_extract(k.original_request,'$.pairing_generation')=p.pairing_generation
     AND json_extract(k.original_request,'$.pair_binding')=p.pair_binding
@@ -61,7 +62,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv, current: () => boole
     AND NOT EXISTS(SELECT 1 FROM native_installation_consent_withdrawals w
      WHERE w.credential_id=k.credential_id AND w.pair_binding=p.pair_binding AND w.through_revision>=p.consent_revision))`;
    const guardValues = [credential.token_hash, credential.ha_install_id, credential.id,
-    receipt.operation_id, originalReceipt, policy.id, target.apple.app_identifier];
+    receipt.operation_id, originalReceipt, policy.id, target.apple.app_identifier, target.apple.launch_validation_category_b64];
    const row = await db.prepare(`SELECT k.receipt,k.key_spki,k.original_request,k.expires_at_ms,p.consent_revision,k.apple_evidence_expires_at_ms,k.apple_status_expires_at_ms
     FROM native_installation_first_key k JOIN native_installation_pair_publications p
     ON p.credential_id=k.credential_id AND p.operation_id=k.operation_id

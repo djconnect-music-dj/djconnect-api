@@ -2384,8 +2384,37 @@ def host_wake_intent_dispatch_delta():
     return delta
 
 
-def read_before_foundation_push_locale(name):
+NATIVE_WIDGET_TESTFLIGHT_PATH = 'docs/rendezvous/native-widget-testflight-source-delta-v1.json'
+NATIVE_WIDGET_TESTFLIGHT_PIN = '9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77'
+NATIVE_WIDGET_TESTFLIGHT_MAP = 'da27d626aa66386aa48df17b7a7b47c02153724715920293d7c66223764484ae'
+NATIVE_WIDGET_TESTFLIGHT_SOURCES = {'src/native-push/installation-policy.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/installation-surface-enrol.ts', 'src/native-push/installation-reauthorization.ts'}
+SOURCE_PROVENANCE.update(native_widget_testflight_delta_sha256=NATIVE_WIDGET_TESTFLIGHT_PIN,
+                         native_widget_testflight_source_map_sha256=NATIVE_WIDGET_TESTFLIGHT_MAP)
+
+
+def native_widget_testflight_delta():
+    delta = pinned_working_proof(NATIVE_WIDGET_TESTFLIGHT_PATH, NATIVE_WIDGET_TESTFLIGHT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_NATIVE_WIDGET_TESTFLIGHT_SOURCE_ONLY'
+            and delta['base_source'] == 'b9903ba35314d2dd8a14e2910f6bfc156ffdf0c7'
+            and delta['baseline_source_map_sha256'] == HOST_WAKE_INTENT_DISPATCH_MAP
+            and delta['effective_source_map_sha256'] == NATIVE_WIDGET_TESTFLIGHT_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == NATIVE_WIDGET_TESTFLIGHT_SOURCES)
+    return delta
+
+
+def read_before_native_widget_testflight(name):
     raw = safe_path(name).read_bytes()
+    if name not in NATIVE_WIDGET_TESTFLIGHT_SOURCES:
+        return raw
+    return restore_pinned_dependency_input(raw, native_widget_testflight_delta()['changes'][name])
+
+
+def read_before_foundation_push_locale(name):
+    raw = read_before_native_widget_testflight(name)
     if name == HOST_WAKE_INTENT_DISPATCH_SOURCE:
         raw = restore_pinned_dependency_input(raw, host_wake_intent_dispatch_delta()['changes'][name])
     layer = foundation_push_locale_delta()
@@ -2657,6 +2686,11 @@ def baseline():
     sources[name] = change['after']
     require(source_map_digest(sources) == HOST_WAKE_INTENT_DISPATCH_MAP)
     refs[HOST_WAKE_INTENT_DISPATCH_PATH] = HOST_WAKE_INTENT_DISPATCH_PIN
+    for name, change in native_widget_testflight_delta()['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_native_widget_testflight(name)))
+        sources[name] = change['after']
+    require(source_map_digest(sources) == NATIVE_WIDGET_TESTFLIGHT_MAP)
+    refs[NATIVE_WIDGET_TESTFLIGHT_PATH] = NATIVE_WIDGET_TESTFLIGHT_PIN
     return sources, refs
 
 

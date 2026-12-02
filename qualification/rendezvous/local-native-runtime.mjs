@@ -410,7 +410,26 @@ async function hostWakeIntentDispatchLayer(){
  return delta;
 }
 
+const widgetTestFlightPath='docs/rendezvous/native-widget-testflight-source-delta-v1.json';
+const widgetTestFlightPin='9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77';
+
+async function widgetTestFlightLayer(){
+ const raw=await readFile(join(repo,widgetTestFlightPath));
+ need(sha(raw)===widgetTestFlightPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_NATIVE_WIDGET_TESTFLIGHT_SOURCE_ONLY' &&
+      delta.base_source==='b9903ba35314d2dd8a14e2910f6bfc156ffdf0c7' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,watchWidgetInstallationSources));
+ return delta;
+}
+
+async function readBeforeWidgetTestFlight(name,raw){
+ if(!watchWidgetInstallationSources.includes(name)) return raw;
+ return wrangler4164Previous(name,raw,await widgetTestFlightLayer());
+}
+
 async function readBeforeHostWakeIntentDispatch(name,raw){
+ raw=await readBeforeWidgetTestFlight(name,raw);
  if(name!==hostWakeIntentDispatchSource) return raw;
  return wrangler4164Previous(name,raw,await hostWakeIntentDispatchLayer());
 }
@@ -519,6 +538,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const widgetTestFlight=await widgetTestFlightLayer();
+ need(plan.reference_hashes[widgetTestFlightPath]===widgetTestFlightPin &&
+      plan.source_provenance.native_widget_testflight_delta_sha256===widgetTestFlightPin &&
+      plan.source_provenance.native_widget_testflight_source_map_sha256===widgetTestFlight.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===widgetTestFlight.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(widgetTestFlight.changes)){
+  need(plan.source_hashes[name]===change.after);
+  await readBeforeWidgetTestFlight(name,await readFile(join(repo,name)));
+  plan.source_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[widgetTestFlightPath];
+ need(mapHash(plan.source_hashes)===widgetTestFlight.baseline_source_map_sha256);
  const intent=await hostWakeIntentDispatchLayer(), change=intent.changes[hostWakeIntentDispatchSource];
  need(plan.reference_hashes[hostWakeIntentDispatchPath]===hostWakeIntentDispatchPin &&
       plan.source_provenance.host_wake_intent_dispatch_delta_sha256===hostWakeIntentDispatchPin &&

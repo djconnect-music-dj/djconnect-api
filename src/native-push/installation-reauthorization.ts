@@ -27,11 +27,11 @@ export function reauthorizationSigningBytes(action:"challenge"|"register", nativ
 function signatureKey(spki:string) {
  return crypto.subtle.importKey("spki",Uint8Array.from(atob(spki),c=>c.charCodeAt(0)),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
 }
-function widget(delegation:Enrolment, env:AppEnv) {
+function widget(delegation:Enrolment) {
  const p=delegation.policy;
- const target=widgetInstallationTarget(p.platform);
+ const target=widgetInstallationTarget(p.platform, p.apns_environment);
  need(target&&p.token_role==="widget"&&p.activity_profile===null&&!p.external_content_allowed&&
-  p.apns_environment===env.APNS_ENVIRONMENT&&p.target.app_bundle_id===target.bundle&&
+  p.target.app_bundle_id===target.bundle&&
   p.target.extension_bundle_id===target.extensionBundle&&p.target.widget_kind===target.kind,"native_role_scope_mismatch",403);
  return target.apple;
 }
@@ -54,7 +54,7 @@ export function createInstallationReauthorization(env:AppEnv,current:()=>boolean
    const native=input.first_key_receipt as Record<string,unknown>, nativeJSON=canonical(native);
    need(native.install_credential_id===credential.id&&native.state==="registered"&&native.key_revision===1,"native_role_first_key_required",403);
    const delegation=enrolment(input.delegation,Date.now(),[]);
-   const expectedApple=widget(delegation,env);
+   const expectedApple=widget(delegation);
    need(delegation.install_id===native.api_installation_id&&delegation.approval_reference===native.registry_generation,"native_role_scope_mismatch",403);
    let challenge:Record<string,unknown>|undefined;
    if(action==="register") {

@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_NATIVE_WIDGET_TESTFLIGHT_SOURCE_ONLY",
+  "base_source": "b9903ba35314d2dd8a14e2910f6bfc156ffdf0c7",
+  "baseline_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
+  "effective_source_map_sha256": "da27d626aa66386aa48df17b7a7b47c02153724715920293d7c66223764484ae",
+  "changes": {
+    "src/native-push/installation-first-key.ts": {
+      "before": "7cb2acd516a54a8a14b2c537fd49667b5513ba6a43e63a02b92b89501ca26cb2",
+      "after": "453bf441212b0e0e8eda7f98c2a244db3852d4575e55254b6df5f4a3deabcf66",
+      "revert": [
+        {
+          "offset": 35,
+          "remove": 1,
+          "restore": "macW"
+        },
+        {
+          "offset": 46,
+          "remove": 11,
+          "restore": ""
+        },
+        {
+          "offset": 62,
+          "remove": 0,
+          "restore": "y, watchW"
+        },
+        {
+          "offset": 63,
+          "remove": 0,
+          "restore": "dg"
+        },
+        {
+          "offset": 64,
+          "remove": 1,
+          "restore": "tApplePolicy"
+        },
+        {
+          "offset": 4496,
+          "remove": 5,
+          "restore": "IOS"
+        },
+        {
+          "offset": 4504,
+          "remove": 35,
+          "restore": ""
+        },
+        {
+          "offset": 4572,
+          "remove": 0,
+          "restore": "(selected.apple);\n   const verifyMac = createWidgetFirstKeyAppleVerifier(macWidgetApplePolicy);\n   const verifyWatch = createWidgetFirstKeyAppleVerifier(watchWidgetApplePolicy"
+        },
+        {
+          "offset": 5276,
+          "remove": 2,
+          "restore": ""
+        },
+        {
+          "offset": 5279,
+          "remove": 4,
+          "restore": "etur"
+        },
+        {
+          "offset": 5284,
+          "remove": 50,
+          "restore": ""
+        },
+        {
+          "offset": 5347,
+          "remove": 0,
+          "restore": "IOS"
+        },
+        {
+          "offset": 5357,
+          "remove": 2,
+          "restore": ""
+        },
+        {
+          "offset": 5360,
+          "remove": 0,
+          "restore": "||"
+        },
+        {
+          "offset": 5361,
+          "remove": 0,
+          "restore": "await"
+        },
+        {
+          "offset": 5362,
+          "remove": 3,
+          "restore": "ver"
+        },
+        {
+          "offset": 5367,
+          "remove": 1,
+          "restore": "yMac"
+        },
+        {
+          "offset": 5369,
+          "remove": 8,
+          "restore": "...proof"
+        },
+        {
+          "offset": 5379,
+          "remove": 0,
+          "restore": "|| await ve"
+        },
+        {
+          "offset": 5380,
+          "remove": 1,
+          "restore": "ifyWa"
+        },
+        {
+          "offset": 5382,
+          "remove": 1,
+          "restore": "ch(...p"
+        },
+        {
+          "offset": 5384,
+          "remove": 31,
+          "restore": "oo"
+        },
+        {
+          "offset": 5416,
+          "remove": 4,
+          "restore": ")"
+        }
+      ]
+    },
+    "src/native-push/installation-policy.ts": {
+      "before": "4361138a044d7f5a2e7cfd5d7e8eeb3abb7ec5574b96c5a7024b3867f483d2ed",
+      "after": "3ed5295ed112053d00af0a33304dc1d9b3212a3a249457b2ad8a15a93604b5b9",
+      "revert": [
+        {
+          "offset": 1383,
+          "remove": 453,
+          "restore": ""
+        },
+        {
+          "offset": 1893,
+          "remove": 55,
+          "restore": ""
+        },
+        {
+          "offset": 1951,
+          "remove": 157,
+          "restore": ""
+        },
+        {
+          "offset": 2156,
+          "remove": 7,
+          "restore": ""
+        },
+        {
+          "offset": 2185,
+          "remove": 1,
+          "restore": ""
+        },
+        {
+          "offset": 2367,
+          "remove": 7,
+          "restore": ""
+        },
+        {
+          "offset": 2394,
+          "remove": 1,
+          "restore": ""
+        },
+        {
+          "offset": 2570,
+          "remove": 7,
+          "restore": ""
+        },
+        {
+          "offset": 2607,
+          "remove": 1,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/installation-reauthorization.ts": {
+      "before": "4f4b25e5f72b23fba98ee90d2f52f5bcdc4eac69a985828b43867835757d34c2",
+      "after": "a692ecc41065a317c1910b2f1eae8320d8a4cc693cc93d67ecc933132eeaa236",
+      "revert": [
+        {
+          "offset": 2280,
+          "remove": 0,
+          "restore": ", env:AppEnv"
+        },
+        {
+          "offset": 2361,
+          "remove": 20,
+          "restore": ""
+        },
+        {
+          "offset": 2482,
+          "remove": 0,
+          "restore": "p.apns_environment===env.APNS_ENVIRONMENT&&"
+        },
+        {
+          "offset": 4309,
+          "remove": 0,
+          "restore": ",env"
+        }
+      ]
+    },
+    "src/native-push/installation-surface-enrol.ts": {
+      "before": "bccfd46fee8d773424a6f5ab1830ae2f9c1ec110dec5bf36441e1e38a004a728",
+      "after": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
+      "revert": [
+        {
+          "offset": 2612,
+          "remove": 20,
+          "restore": ""
+        },
+        {
+          "offset": 2747,
+          "remove": 0,
+          "restore": " p.apns_environment === env.APNS_ENVIRONMENT &&"
+        },
+        {
+          "offset": 3646,
+          "remove": 89,
+          "restore": ""
+        },
+        {
+          "offset": 4746,
+          "remove": 45,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}
