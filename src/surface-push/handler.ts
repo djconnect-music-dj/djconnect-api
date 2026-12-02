@@ -3,7 +3,19 @@ import { sha256Hex } from "../crypto";
 import { seal, unseal } from "./crypto";
 import { SurfaceStore, type Principal, type TargetRow, type OperationRow } from "./store";
 import { payload, request as apnsRequest, type ActivityProfile } from "./apns";
-import { canonical, need, operationCreated, readInput, SurfaceError, type Coordinate, type RegisterInput, type EventInput, type OperationKind } from "./wire";
+import { canonical, need, operationCreated, readInput, SurfaceError, type Coordinate, type RegisterInput, type EventInput, type OperationKind, type Target } from "./wire";
+export interface ActivityAuthorityRequest {
+ operation: "register" | "send";
+ installId: string;
+ deviceBinding: string;
+ ownerBinding: string;
+ consentBinding: string;
+ sessionBinding: string;
+ activityId: string;
+ instanceId: string;
+ operationId: string;
+}
+
 export interface SurfaceOptions {
  db: D1Database;
  encryptionKey: string;
@@ -11,6 +23,8 @@ export interface SurfaceOptions {
  authorizeProvider?: () => Promise<string>;
  fetcher?: typeof fetch;
  activityProfiles?: readonly ActivityProfile[];
+ /** Trusted Core authority. Returns the expiry of a current, exactly scoped approval. */
+ activityAuthority?: (scope: Readonly<ActivityAuthorityRequest>, signal: AbortSignal) => Promise<number | null>;
  /** Server composition only: native-linked historical tokens can only read/revoke. */
  nativeHistoricalNegative?: true;
  now?: () => number;
@@ -38,6 +52,25 @@ async function invalidToken(response: Response): Promise<boolean> {
 export function createSurfacePushHandler(options: SurfaceOptions): (request: Request) => Promise<Response> {
  const store = new SurfaceStore(options.db); let highWater = 0;
  const now = () => { const value = (options.now ?? Date.now)(); need(Number.isSafeInteger(value) && value >= 0, "surface_clock_unqualified", 503); return highWater = Math.max(highWater, value); };
+ async function activityApproval(
+  principal: Principal, input: Coordinate, target: Target, operation: ActivityAuthorityRequest["operation"],
+  deadline: number, signal: AbortSignal,
+ ): Promise<number> {
+  const authorize = options.activityAuthority;
+  need(authorize, "surface_activity_authority_unavailable", 503);
+  need(target.activity_id && !signal.aborted && now() < deadline, "surface_activity_not_current", 409);
+  const scope = Object.freeze({
+   operation, installId: principal.install_id, deviceBinding: principal.device_binding,
+   ownerBinding: principal.owner_binding, consentBinding: principal.grant_binding,
+   sessionBinding: principal.source_binding, activityId: target.activity_id,
+   instanceId: target.instance_id, operationId: input.operation_id,
+  });
+  const approvalExpiresAt = await authorize(scope, signal);
+  need(approvalExpiresAt !== null && Number.isSafeInteger(approvalExpiresAt)
+    && now() < Math.min(deadline, approvalExpiresAt) && !signal.aborted,
+   "surface_activity_not_current", 409);
+  return Math.min(deadline, approvalExpiresAt);
+ }
  async function receipt(p: Principal, input: Coordinate, id: string, op: OperationRow | null, replayed: boolean, readOnly = false): Promise<Response> {
   const row = await store.target(id), clock = now();
   const liveCapability = await options.db.prepare("SELECT 1 AS live FROM surface_push_live_capabilities WHERE id=? AND revoked_at IS NULL AND expires_at>?").bind(p.id, clock).first();
@@ -74,6 +107,9 @@ export function createSurfacePushHandler(options: SurfaceOptions): (request: Req
     const registration = input as RegisterInput; validateRegistration(p, registration, clock);
     const sealed = await seal(registration.apns_token, options.encryptionKey, aad(p, { id, generation: input.generation, revision: input.revision, expires_at: registration.expires_at_ms, target_json: canonical(registration.target) }));
     validateRegistration(p, registration, executionClock());
+    if (p.role === "live_activity_update") {
+     await activityApproval(p, input, registration.target, "register", operationDeadline, request.signal);
+    }
     await store.register(p, registration, id, hash, claim, executionClock(), sealed);
    } else if (kind === "revoke") await store.revoke(p, input, id, hash, claim, executionClock(), historical);
    else {
@@ -93,10 +129,25 @@ export function createSurfacePushHandler(options: SurfaceOptions): (request: Req
       authorization = await options.authorizeProvider();
       need(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authorization), "surface_provider_not_admitted", 503);
      } catch { await store.finish(p, input, claim, "not_sent"); return receipt(p, input, id, await store.operation(p, input.operation_id), false); }
-     if (now() < body.expiresAt && await store.dispatch(p, input, id, claim, now())) {
+     let expiresAt = body.expiresAt;
+     if (p.role === "live_activity_update") {
+      try {
+       need(row.target_json, "surface_activity_not_current", 409);
+       const target = JSON.parse(row.target_json) as Target;
+       expiresAt = await activityApproval(p, input, target, "send", expiresAt, request.signal);
+      } catch {
+       await store.finish(p, input, claim, "not_sent");
+       return receipt(p, input, id, await store.operation(p, input.operation_id), false);
+      }
+     }
+     if (!request.signal.aborted && now() < expiresAt && await store.dispatch(p, input, id, claim, now())) {
+      if (request.signal.aborted || now() >= expiresAt) {
+       await store.finish(p, input, claim, "not_sent");
+       return receipt(p, input, id, await store.operation(p, input.operation_id), false);
+      }
       try {
        // Durable dispatch marker precedes the one outbound attempt. No automatic retry.
-       const built = apnsRequest(p, row, token, body, authorization, now());
+       const built = apnsRequest(p, row, token, { ...body, expiresAt }, authorization, now());
        const response = await (options.fetcher ?? fetch)(built.url, built.init);
        if (await invalidToken(response)) await store.invalidateSentGeneration(id, input.revision);
        await store.finish(p, input, claim, response.status === 200 ? "provider_accepted" : "provider_rejected", response.status);
