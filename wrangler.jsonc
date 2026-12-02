@@ -48,6 +48,11 @@
 			"binding": "MOMENT_CORE_AUTHORITY",
 			"service": "djconnect-moment-core-authority",
 			"entrypoint": "AppMomentCoreAuthority"
+		},
+		{
+			"binding": "HOST_WAKE_CONSENT_OPERATOR",
+			"service": "djc-host-wake-consent-operator",
+			"entrypoint": "HostWakeConsentOperator"
 		}
 	],
 	"d1_databases": [

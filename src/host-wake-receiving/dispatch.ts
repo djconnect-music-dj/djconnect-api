@@ -15,7 +15,7 @@ interface HostWakeIntentBinding {
 async function dispatchConsentIntent(request:Request, environment:unknown):Promise<Response>{
  if(request.method!=='POST'||request.url!==INTENT_URL)return privateError('host_wake_receiving_route',404);
  if(CLIENT_HEADERS.some(header=>request.headers.has(header))||!request.headers.has(CORE_SIGNATURE)){
-  return privateError('host_wake_server_transport',403);
+  return privateError('host_wake_header_body_scope',403);
  }
  const env=environment as {HOST_WAKE_CONSENT_OPERATOR?:HostWakeIntentBinding};
  try{

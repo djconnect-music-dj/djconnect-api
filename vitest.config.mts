@@ -19,6 +19,15 @@ export default defineConfig({
 							resolveMomentProducer() { return null; }
 						}
 					`,
+				}, {
+					name: "djc-host-wake-consent-operator",
+					modules: true,
+					script: `
+						import { WorkerEntrypoint } from "cloudflare:workers";
+						export class HostWakeConsentOperator extends WorkerEntrypoint {
+							receiveConsentIntent() { return new Response(null, {status: 404}); }
+						}
+					`,
 				}],
 			},
 		}),
