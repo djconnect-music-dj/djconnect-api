@@ -31,21 +31,33 @@ export const watchWidgetApplePolicy = Object.freeze({
  minimum_bundle_version: "40561",
 });
 
-export function widgetInstallationTarget(platform: string) {
+const developmentWidgetPolicies = [installationNativePolicy.apple, macWidgetApplePolicy, watchWidgetApplePolicy];
+
+function testFlightPolicy(development: typeof developmentWidgetPolicies[number]) {
+ return {...development, app_attest_environment: "production" as const, launch_validation_category_b64: "AgAAAA=="};
+}
+
+export const widgetAppleAttestationPolicies = [
+ ...developmentWidgetPolicies, ...developmentWidgetPolicies.map(testFlightPolicy),
+];
+
+export function widgetInstallationTarget(platform: string, apnsEnvironment: "sandbox" | "production" = "sandbox") {
+ const policy = (development: typeof developmentWidgetPolicies[number]) =>
+  apnsEnvironment === "production" ? testFlightPolicy(development) : development;
  if (platform === "watchos") return {
-  apple: watchWidgetApplePolicy,
+  apple: policy(watchWidgetApplePolicy),
   bundle: "dev.djconnect.ios.watch",
   extensionBundle: "dev.djconnect.ios.watch.complications",
   kind: "DJConnectComplication",
  };
  if (platform === "macos") return {
-  apple: macWidgetApplePolicy,
+  apple: policy(macWidgetApplePolicy),
   bundle: "dev.djconnect.mac",
   extensionBundle: "dev.djconnect.mac.track-insight-widget",
   kind: "DJConnectSessionWidget",
  };
  if (platform === "ios") return {
-  apple: installationNativePolicy.apple,
+  apple: policy(installationNativePolicy.apple),
   bundle: "dev.djconnect.ios",
   extensionBundle: "dev.djconnect.ios.track-insight-widget",
   kind: "DJConnectSessionWidget",
