@@ -16,7 +16,7 @@ function operation(time = NOW): string { return time.toString(16).padStart(12, "
 function coordinate() { return { contract_version: 1, registration_id: "surface-example", generation: "example-generation", revision: 1, operation_id: operation(), binding_id: "b".repeat(64), device_binding: "d".repeat(64), owner_binding: "e".repeat(64) }; }
 function registration() { return { ...coordinate(), expires_at_ms: EXPIRES, token_role: "widget", platform: "macos", apns_environment: "sandbox", target: { instance_id: "SessionWidget", app_bundle_id: "dev.djconnect.mac", extension_bundle_id: "dev.djconnect.mac.track-insight-widget", widget_kind: "DJConnectSessionWidget" }, apns_token: "01".repeat(32) }; }
 type Body = Record<string, unknown>;
-function options(overrides: Partial<SurfaceOptions> = {}): SurfaceOptions { return { db: env.DB, encryptionKey: KEY, now: () => NOW, authorizeProvider: async () => "example.provider.jwt", ...overrides }; }
+function options(overrides: Partial<SurfaceOptions> = {}): SurfaceOptions { return { db: env.DB, encryptionKey: KEY, now: () => NOW, authorizeProvider: async () => "example.provider.jwt", activityAuthority: async () => EXPIRES, ...overrides }; }
 function client(overrides: Partial<SurfaceOptions> = {}) {
  const handler = createSurfacePushHandler(options(overrides));
  return (kind: string, body: Body | string, headers: Record<string, string> = {}) => handler(new Request("https://local.test/v1/push/surface/" + kind, { method: "POST", headers: { authorization: "Bearer " + CAP, "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
@@ -207,6 +207,46 @@ describe("source-only typed surface relay with actual D1", () => {
   for (const event of ["activity_update", "activity_end"]) expect((await call("event", { ...terminal(registration()), event, profile_id: profile.id, payload: { state: "playing", observed_at_ms: NOW, expires_at_ms: NOW + 60000 } })).status).toBe(200);
   expect(transport).toHaveBeenCalledTimes(2); for (const [, init] of transport.mock.calls) expect(init?.headers).toMatchObject({ "apns-topic": "dev.djconnect.ios.push-type.liveactivity", "apns-push-type": "liveactivity", "apns-expiration": String((NOW + 60000) / 1000) });
   const ended = JSON.parse(String(transport.mock.calls[1]![1]?.body)); expect(ended.aps).toMatchObject({ event: "end", timestamp: NOW / 1000, "content-state": { state: "playing" }, "dismissal-date": NOW / 1000 - 1 });
+ });
+ it("requires current authority before storing a paired activity token or spending an event", async () => {
+  await env.DB.prepare("DELETE FROM surface_push_capabilities").run();
+  await capability("live_activity_update", "ios", 1);
+  const input = {
+   ...registration(), token_role: "live_activity_update", platform: "ios",
+   target: { instance_id: "instance", app_bundle_id: "dev.djconnect.ios", activity_id: "activity", attributes_type: "ExampleAttributes" },
+  };
+  const transport = vi.fn<typeof fetch>();
+  const noAuthority = client({ activityAuthority: undefined, fetcher: transport });
+  expect((await noAuthority("register", input)).status).toBe(503);
+  expect(await row()).toBeNull();
+
+  let consent = true;
+  let activeSession = true;
+  const activityAuthority = vi.fn<NonNullable<SurfaceOptions["activityAuthority"]>>(async scope => {
+   expect(scope).toMatchObject({
+    installId: "example-install", deviceBinding: "d".repeat(64), ownerBinding: "e".repeat(64),
+    consentBinding: "1".repeat(64), sessionBinding: "2".repeat(64), activityId: "activity", instanceId: "instance",
+   });
+   return consent && activeSession ? EXPIRES : null;
+  });
+  const call = client({
+   activityProfiles: [profile], activityAuthority, fetcher: transport,
+   authorizeProvider: async () => { activeSession = false; return "example.provider.jwt"; },
+  });
+  consent = false;
+  expect((await call("register", input)).status).toBe(409);
+  expect(await row()).toBeNull();
+  consent = true;
+  expect((await call("register", input)).status).toBe(200);
+  const event = {
+   ...terminal(input), event: "activity_update", profile_id: profile.id,
+   payload: { state: "playing", observed_at_ms: NOW, expires_at_ms: NOW + 1000 },
+  };
+  expect(await (await call("event", event)).json()).toMatchObject({ success: false, operation_state: "not_sent" });
+  expect(activityAuthority.mock.calls.at(-1)?.[0]).toMatchObject({ operation: "send", operationId: event.operation_id });
+  activeSession = true;
+  expect(await (await call("event", event)).json()).toMatchObject({ success: false, replayed: true, operation_state: "not_sent" });
+  expect(transport).not.toHaveBeenCalled();
  });
  it("expired activity content during provider authorization is durably not sent or retried", async () => {
   await env.DB.prepare("DELETE FROM surface_push_capabilities").run(); await capability("live_activity_update", "ios", 1);

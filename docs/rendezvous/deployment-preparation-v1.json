@@ -194,7 +194,8 @@
     "docs/rendezvous/host-wake-consent-effect-source-delta-v1.json": "e2d53b5f78ff2c7a327d9142027e9f4a10a2513214f70280efd203c4bc6be476",
     "docs/rendezvous/private-moment-api-binding-source-delta-v1.json": "4b76a387e21da81b9c6ab28928f9ff1049e580cbb5515ebfb534ee4b2d678cfd",
     "docs/rendezvous/foundation-push-locale-source-delta-v1.json": "b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d",
-    "docs/rendezvous/native-widget-testflight-source-delta-v1.json": "9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77"
+    "docs/rendezvous/native-widget-testflight-source-delta-v1.json": "9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77",
+    "docs/rendezvous/live-activity-relay-authority-source-delta-v1.json": "0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5"
   },
   "schema_version": 1,
   "secret_names": [
@@ -317,7 +318,7 @@
     "src/surface-push/dispatch.ts": "1bfbb6f8003970a4cdfd4e0bd21a739d6dccbf6e10ee1411df13dada13ef3ce7",
     "src/surface-push/enrollment-wire.ts": "14667c49a45fe71dc0e0c2f92befa7819b1c20a2b36bdaa2dc7094b5e0ecc255",
     "src/surface-push/enrollment.ts": "ed19d08cdb685214cdddb4cdc76e5699383e83f04192a7b053d8756ca62eaf0e",
-    "src/surface-push/handler.ts": "1642c2aedb06c3856381a7ded2d02edb6dc9ba537114a512c2f5d2183d7fd73b",
+    "src/surface-push/handler.ts": "100a9bb75dcb6e0cf42f54ef7a3a878eaf4f9e766128db77e7cbd78e7eb318ea",
     "src/surface-push/issuer-wire.ts": "c46e0a42e03a49321c8934bc49eb88b6589a7d0506784f771b722d0f6a56a2d8",
     "src/surface-push/issuer.ts": "0ea6654a7fff5db40f14f7ec439b064191611510a5b2db162a3e796e746e887d",
     "src/surface-push/provider.ts": "e7f7abe7bbc5cc2b1875db877a830be16024b8bc1ffd2c4c212a88a9bec23392",
@@ -473,7 +474,9 @@
     "foundation_push_locale_delta_sha256": "b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d",
     "foundation_push_locale_source_map_sha256": "9cf5f1844ec3f35606c8c5099dbbe117058a8d9ce1408859c3521f7600c0a2e1",
     "native_widget_testflight_delta_sha256": "9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77",
-    "native_widget_testflight_source_map_sha256": "da27d626aa66386aa48df17b7a7b47c02153724715920293d7c66223764484ae"
+    "native_widget_testflight_source_map_sha256": "da27d626aa66386aa48df17b7a7b47c02153724715920293d7c66223764484ae",
+    "live_activity_relay_delta_sha256": "0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5",
+    "live_activity_relay_source_map_sha256": "e924c8632d85db7d9dfc80a215e6066c8e3a1365dbf80959ac3e5edeb38431b9"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

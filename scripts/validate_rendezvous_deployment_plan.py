@@ -2406,8 +2406,37 @@ def native_widget_testflight_delta():
     return delta
 
 
-def read_before_native_widget_testflight(name):
+LIVE_ACTIVITY_RELAY_PATH = 'docs/rendezvous/live-activity-relay-authority-source-delta-v1.json'
+LIVE_ACTIVITY_RELAY_PIN = '0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5'
+LIVE_ACTIVITY_RELAY_MAP = 'e924c8632d85db7d9dfc80a215e6066c8e3a1365dbf80959ac3e5edeb38431b9'
+LIVE_ACTIVITY_RELAY_SOURCE = 'src/surface-push/handler.ts'
+SOURCE_PROVENANCE.update(live_activity_relay_delta_sha256=LIVE_ACTIVITY_RELAY_PIN,
+                         live_activity_relay_source_map_sha256=LIVE_ACTIVITY_RELAY_MAP)
+
+
+def live_activity_relay_delta():
+    delta = pinned_working_proof(LIVE_ACTIVITY_RELAY_PATH, LIVE_ACTIVITY_RELAY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_LIVE_ACTIVITY_RELAY_AUTHORITY_SOURCE_ONLY'
+            and delta['base_source'] == 'e1572d3d822db10bf84ca5dc730cf2fc1f595bfd'
+            and delta['baseline_source_map_sha256'] == NATIVE_WIDGET_TESTFLIGHT_MAP
+            and delta['effective_source_map_sha256'] == LIVE_ACTIVITY_RELAY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {LIVE_ACTIVITY_RELAY_SOURCE})
+    return delta
+
+
+def read_before_live_activity_relay(name):
     raw = safe_path(name).read_bytes()
+    if name != LIVE_ACTIVITY_RELAY_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, live_activity_relay_delta()['changes'][name])
+
+
+def read_before_native_widget_testflight(name):
+    raw = read_before_live_activity_relay(name)
     if name not in NATIVE_WIDGET_TESTFLIGHT_SOURCES:
         return raw
     return restore_pinned_dependency_input(raw, native_widget_testflight_delta()['changes'][name])
@@ -2691,6 +2720,12 @@ def baseline():
         sources[name] = change['after']
     require(source_map_digest(sources) == NATIVE_WIDGET_TESTFLIGHT_MAP)
     refs[NATIVE_WIDGET_TESTFLIGHT_PATH] = NATIVE_WIDGET_TESTFLIGHT_PIN
+    name = LIVE_ACTIVITY_RELAY_SOURCE
+    change = live_activity_relay_delta()['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_live_activity_relay(name)))
+    sources[name] = change['after']
+    require(source_map_digest(sources) == LIVE_ACTIVITY_RELAY_MAP)
+    refs[LIVE_ACTIVITY_RELAY_PATH] = LIVE_ACTIVITY_RELAY_PIN
     return sources, refs
 
 
