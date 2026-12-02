@@ -275,6 +275,8 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in dispatch['changes'].items()})
             native_widget_testflight = v.native_widget_testflight_delta()
             pinned.update({name: change['after'] for name, change in native_widget_testflight['changes'].items()})
+            live_activity_relay = v.live_activity_relay_delta()
+            pinned.update({name: change['after'] for name, change in live_activity_relay['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]

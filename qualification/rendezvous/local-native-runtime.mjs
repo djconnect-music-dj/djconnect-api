@@ -423,7 +423,27 @@ async function widgetTestFlightLayer(){
  return delta;
 }
 
+const liveActivityRelayPath='docs/rendezvous/live-activity-relay-authority-source-delta-v1.json';
+const liveActivityRelayPin='0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5';
+const liveActivityRelaySource='src/surface-push/handler.ts';
+
+async function liveActivityRelayLayer(){
+ const raw=await readFile(join(repo,liveActivityRelayPath));
+ need(sha(raw)===liveActivityRelayPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_LIVE_ACTIVITY_RELAY_AUTHORITY_SOURCE_ONLY' &&
+      delta.base_source==='e1572d3d822db10bf84ca5dc730cf2fc1f595bfd' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[liveActivityRelaySource]));
+ return delta;
+}
+
+async function readBeforeLiveActivityRelay(name,raw){
+ if(name!==liveActivityRelaySource) return raw;
+ return wrangler4164Previous(name,raw,await liveActivityRelayLayer());
+}
+
 async function readBeforeWidgetTestFlight(name,raw){
+ raw=await readBeforeLiveActivityRelay(name,raw);
  if(!watchWidgetInstallationSources.includes(name)) return raw;
  return wrangler4164Previous(name,raw,await widgetTestFlightLayer());
 }
@@ -538,6 +558,17 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const liveActivityRelay=await liveActivityRelayLayer();
+ need(plan.reference_hashes[liveActivityRelayPath]===liveActivityRelayPin &&
+      plan.source_provenance.live_activity_relay_delta_sha256===liveActivityRelayPin &&
+      plan.source_provenance.live_activity_relay_source_map_sha256===liveActivityRelay.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===liveActivityRelay.effective_source_map_sha256);
+ const activityChange=liveActivityRelay.changes[liveActivityRelaySource];
+ need(plan.source_hashes[liveActivityRelaySource]===activityChange.after);
+ await readBeforeLiveActivityRelay(liveActivityRelaySource,await readFile(join(repo,liveActivityRelaySource)));
+ plan.source_hashes[liveActivityRelaySource]=activityChange.before;
+ delete plan.reference_hashes[liveActivityRelayPath];
+ need(mapHash(plan.source_hashes)===liveActivityRelay.baseline_source_map_sha256);
  const widgetTestFlight=await widgetTestFlightLayer();
  need(plan.reference_hashes[widgetTestFlightPath]===widgetTestFlightPin &&
       plan.source_provenance.native_widget_testflight_delta_sha256===widgetTestFlightPin &&
