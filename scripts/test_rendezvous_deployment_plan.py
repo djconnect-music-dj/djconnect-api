@@ -197,6 +197,7 @@ class PreparationTests(unittest.TestCase):
                          *v.PRIVATE_MOMENT_API_BINDING_REFERENCES,
                          v.FOUNDATION_PUSH_LOCALE_PATH, v.FOUNDATION_PUSH_LOCALE_SOURCE,
                          v.HOST_WAKE_INTENT_DISPATCH_PATH, v.HOST_WAKE_INTENT_DISPATCH_SOURCE,
+                         v.NATIVE_WIDGET_TESTFLIGHT_PATH, *v.NATIVE_WIDGET_TESTFLIGHT_SOURCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -270,6 +271,10 @@ class PreparationTests(unittest.TestCase):
             locale = v.foundation_push_locale_delta()
             for changes in (locale['changes'], locale['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
+            dispatch = v.host_wake_intent_dispatch_delta()
+            pinned.update({name: change['after'] for name, change in dispatch['changes'].items()})
+            native_widget_testflight = v.native_widget_testflight_delta()
+            pinned.update({name: change['after'] for name, change in native_widget_testflight['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
