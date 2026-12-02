@@ -76,6 +76,16 @@ independently through its existing scoped authorization resolver. The
 publish operation requires both fresh signed reads and correlates the final
 original to the accepted intent before writing policy.
 
+For the first key on an independently approved internal iPad installation,
+schema version 2 commits to the entire authorized role before iPadOS generates
+its App Attest key. Its role digest is SHA-256 of canonical JSON for the
+ordered array `["DJC-HOST-WAKE-IPAD-FIRST-KEY-ROLE-V1", authorized_role]`,
+where `authorized_role` contains every role field except the generated native
+key identifier. This selector is scoped to iPadOS with sandbox APNs. The full
+original role and native key remain signed by Core, immutable through queue
+processing, and matched to the installed device and App Attest proof. The
+existing exact role authorization and same-request signed reads stay required.
+
 The closed Worker has no public or preview URLs. The checked-in private
 service binding selects the named `HostWakeConsentPolicyPreparer`. The
 production manifest must also independently bind the existing API D1

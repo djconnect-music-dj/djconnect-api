@@ -15,7 +15,7 @@ import {
 } from '../operator-consent/core-readback';
 import closedWorker, { callbackOriginBinding, prepareAuthorizedNativePolicy, publishPreparedNativePolicy } from '../operator-consent/operator-worker';
 import {
- INTENT_ACK_DOMAIN, INTENT_DOMAIN, INTENT_PATH, receiveOperatorConsentIntent, type AcceptedIntentJob,
+ INTENT_ACK_DOMAIN, INTENT_DOMAIN, INTENT_PATH, protectedRoleScopeSha256, receiveOperatorConsentIntent, type AcceptedIntentJob,
 } from '../operator-consent/operator-intent';
 
 const encode = new TextEncoder();
@@ -42,7 +42,7 @@ async function setup({ withdrawnOnReply = false, platform = 'ios' }:
   device_binding: digest('3'), source_binding: digest('4'), selected_ha_origin_sha256: digest('5'),
   identity_policy_sha256: digest('6'), deployment_policy_sha256: digest('7'),
   target: {host_bundle_id: 'dev.djconnect.ios', installation_id: 'fixture-native-installation'},
-  platform, apns_environment: 'sandbox', max_original_purpose_ms: 60_000,
+  platform, apns_environment: 'sandbox' as const, max_original_purpose_ms: 60_000,
   max_operations: 8, max_reserved_sends: 4, original_authorization_issued_at_ms: at - 1000,
   original_authorization_expires_at_ms: at + 10_000,
  };
@@ -176,8 +176,12 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
   expect(valid.mockFetcher).not.toHaveBeenCalled();
  });
 
- it.each([['ios', 'iphone', 'ipad_mini'], ['ipados', 'ipad_mini', 'iphone']] as const)(
-  'admits exact %s signed intent and rejects the other protected host family', async (platform, profile, other) => {
+ it.each([
+  ['ios', 'iphone', 'ipad_mini', false],
+  ['ipados', 'ipad_mini', 'iphone', false],
+  ['ipados', 'ipad_mini', 'iphone', true],
+ ] as const)(
+  'admits the signed %s intent under the protected release assignment (%s, %s, %s)', async (platform, profile, other, firstIPadKey) => {
   const valid = await setup({platform});
   const intentOrigin = 'https://api.fixture.test';
   const notice = {
@@ -192,7 +196,8 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
    role_scope: valid.publicRoleScope, nonce: base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
   };
   const pact = { ingressOrigin: intentOrigin, installationId: valid.authorization.ha_install_id,
-   authorizationId: valid.authorization.authorization_id, roleScopeSha256: valid.input.lookup.roleScopeSha256,
+   authorizationId: valid.authorization.authorization_id, firstIPadKey,
+   roleScopeSha256: await protectedRoleScopeSha256(valid.publicRoleScope, firstIPadKey),
    signedArtifactSha256: digest('c'), signedEnvironmentReceiptSha256: digest('d'),
    expiresAtMs: valid.at + 9000, coreVerifyKey: valid.core.publicKey,
    apiSigningKey: valid.operator.privateKey, apiVerifyKey: valid.operator.publicKey, isCurrent: () => true };
@@ -211,6 +216,19 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
   };
   expect((await receiver(notice, valid.operator.privateKey)).status).toBe(403);
   expect((await receiver({...notice, signed_environment_receipt_sha256: digest('0')})).status).toBe(403);
+  if (firstIPadKey) {
+   const {native_key_id_b64: _, ...knownRole} = valid.publicRoleScope;
+   expect(pact.roleScopeSha256).toBe(await sha256Hex(canonical(['DJC-HOST-WAKE-IPAD-FIRST-KEY-ROLE-V1', knownRole])));
+   expect((await receiver({...notice, scope_sha256: pact.roleScopeSha256})).status).toBe(403);
+   for (const role_scope of [
+    {...notice.role_scope, device_binding: digest('0')},
+    {...notice.role_scope, owner_binding: digest('0')},
+    {...notice.role_scope, platform: 'ios'},
+   ]) {
+    expect((await receiver({...notice, role_scope,
+     scope_sha256: await sha256Hex(canonical(role_scope))})).status).toBe(403);
+   }
+  }
   expect(acceptAndSchedule).not.toHaveBeenCalled();
 
   const accepted = await receiver(notice);
@@ -237,8 +255,8 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
   }}, valid.now, valid.fetcher)).rejects.toThrow('host_wake_consent_intent_changed');
   expect(await env.DB.prepare('SELECT count(*) n FROM host_wake_native_pending_policies').first('n')).toBe(0);
   const productionShape = {...configured,
-   HOST_WAKE_CONSENT_INTENT_ASSIGNMENT: canonical({schema_version: 1, ingress_origin: intentOrigin,
-    role_scope_sha256: notice.scope_sha256}),
+   HOST_WAKE_CONSENT_INTENT_ASSIGNMENT: canonical({schema_version: firstIPadKey ? 2 : 1, ingress_origin: intentOrigin,
+    role_scope_sha256: pact.roleScopeSha256}),
    HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical({
     schema_version: 1, kind: `verified_internal_${profile}_host_release`, run_id: '10',
     relay_source_sha: 'a'.repeat(40), candidate_sha: 'b'.repeat(40),
@@ -258,7 +276,7 @@ describe('configured API operator entry and actual D1 policy persistence', () =>
    kind: `verified_internal_${other}_host_release`};
   await expect(prepareAuthorizedNativePolicy({...productionShape,
    HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT: canonical(differentHost)}, job, valid.now, valid.fetcher))
-   .rejects.toThrow('host_wake_native_authority');
+   .rejects.toThrow(firstIPadKey ? 'host_wake_consent_release_unavailable' : 'host_wake_native_authority');
   expect(valid.mockFetcher).not.toHaveBeenCalled();
   const prepared = await prepareAuthorizedNativePolicy(productionShape, job, valid.now, valid.fetcher);
   expect(valid.mockFetcher).toHaveBeenCalledTimes(2);
