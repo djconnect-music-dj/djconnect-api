@@ -11,7 +11,7 @@ import { ReceivingStore } from '../receiving-store';
 import { RequestWindow } from '../request-window';
 import { decodeOperatorAuthorization, RECEIVING_VERSION } from '../wire';
 import { createCoreConsentReader, type OriginalConsentLookup } from './core-readback';
-import { receiveOperatorConsentIntent, type AcceptedIntentJob, type ProtectedIntentScheduler } from './operator-intent';
+import { receiveOperatorConsentIntent, protectedRoleScopeSha256, type AcceptedIntentJob, type ProtectedIntentScheduler } from './operator-intent';
 
 export interface HostWakeConsentOperatorEnv extends Pick<AppEnv, 'DB' | 'DJCONNECT_RELAY_SECRET'> {
  /** Protected source assignment. An unset binding cannot publish anything. */
@@ -190,6 +190,16 @@ export async function publishPreparedNativePolicy(
  } finally { window.close(); }
 }
 
+function parseIntentAssignment(raw: string) {
+ const value = parseStrictJson(raw);
+ exact(value, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
+ const {schema_version, ingress_origin, role_scope_sha256} = value;
+ need((schema_version === 1 || schema_version === 2) &&
+  typeof ingress_origin === 'string' && typeof role_scope_sha256 === 'string' &&
+  /^[a-f0-9]{64}$/.test(role_scope_sha256), 'host_wake_consent_assignment_invalid', 503);
+ return {origin: ingress_origin, roleSha256: role_scope_sha256, firstIPadKey: schema_version === 2};
+}
+
 export class HostWakeConsentOperator extends WorkerEntrypoint<HostWakeConsentOperatorEnv> {
  async receiveConsentIntent(request: Request) {
   const env = this.env;
@@ -203,12 +213,10 @@ export class HostWakeConsentOperator extends WorkerEntrypoint<HostWakeConsentOpe
     'host_wake_consent_assignment_required', 503);
    const assignment = parseStrictJson(raw);
    exact(assignment, assignmentFields);
-   const ingress = parseStrictJson(selected);
-   exact(ingress, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
-   need(assignment.schema_version === 1 && ingress.schema_version === 1 &&
+   const ingress = parseIntentAssignment(selected);
+   need(assignment.schema_version === 1 &&
     typeof assignment.installation_id === 'string' && typeof assignment.authorization_id === 'string' &&
-    typeof assignment.signed_artifact_sha256 === 'string' && typeof ingress.ingress_origin === 'string' &&
-    typeof ingress.role_scope_sha256 === 'string' &&
+    typeof assignment.signed_artifact_sha256 === 'string' &&
     typeof assignment.signed_environment_receipt_sha256 === 'string',
     'host_wake_consent_assignment_invalid', 503);
    integer(assignment.original_policy_expires_at_ms, 1);
@@ -221,8 +229,9 @@ export class HostWakeConsentOperator extends WorkerEntrypoint<HostWakeConsentOpe
    ]);
    const scheduler = queue.get(queue.idFromName(assignment.installation_id));
    return await receiveOperatorConsentIntent(request, {
-    ingressOrigin: ingress.ingress_origin, installationId: assignment.installation_id,
-    authorizationId: assignment.authorization_id, roleScopeSha256: ingress.role_scope_sha256,
+    ingressOrigin: ingress.origin, installationId: assignment.installation_id,
+    authorizationId: assignment.authorization_id, roleScopeSha256: ingress.roleSha256,
+    firstIPadKey: ingress.firstIPadKey,
     signedArtifactSha256: assignment.signed_artifact_sha256,
     signedEnvironmentReceiptSha256: assignment.signed_environment_receipt_sha256,
     expiresAtMs: assignment.original_policy_expires_at_ms,
@@ -270,16 +279,16 @@ export class HostWakeConsentJobQueue extends DurableObject<HostWakeConsentOperat
    HOST_WAKE_CONSENT_QUEUE: queue} = this.env;
   const digest = await this.assignmentGeneration();
   const assignment = parseStrictJson(raw!);
-  const ingress = parseStrictJson(scope!);
+  const ingress = parseIntentAssignment(scope!);
   exact(assignment, assignmentFields);
-  exact(ingress, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
   integer(assignment.original_policy_expires_at_ms, 1);
   const at = Date.now();
   const selected = queue && typeof assignment.installation_id === 'string' &&
    this.ctx.id.equals(queue.idFromName(assignment.installation_id)) &&
    job.intent.installation_id === assignment.installation_id &&
    job.authorization_id === assignment.authorization_id &&
-   job.intent.scope_sha256 === ingress.role_scope_sha256 &&
+   job.intent.scope_sha256 === await sha256Hex(canonical(job.intent.role_scope)) &&
+   await protectedRoleScopeSha256(job.intent.role_scope, ingress.firstIPadKey) === ingress.roleSha256 &&
    job.intent.signed_artifact_sha256 === assignment.signed_artifact_sha256 &&
    job.intent.signed_environment_receipt_sha256 === assignment.signed_environment_receipt_sha256 &&
    Number.isSafeInteger(job.not_after_ms) && at < job.not_after_ms &&
@@ -361,15 +370,14 @@ export async function prepareAuthorizedNativePolicy(
    typeof protectedRelease === 'string' && protectedRelease.length <= 4096,
    'host_wake_consent_assignment_required', 503);
   const assignment = parseStrictJson(selected);
-  const intake = parseStrictJson(ingress);
+  const intake = parseIntentAssignment(ingress);
   const release = parseStrictJson(protectedRelease);
   exact(assignment, assignmentFields);
-  exact(intake, ['schema_version', 'ingress_origin', 'role_scope_sha256']);
   exact(release, verifiedReleaseFields);
   const intent = job.intent;
   const releasePlatform = release.kind === 'verified_internal_iphone_host_release' ? 'ios' :
    release.kind === 'verified_internal_ipad_mini_host_release' ? 'ipados' : null;
-  need(assignment.schema_version === 1 && intake.schema_version === 1 &&
+  need(assignment.schema_version === 1 &&
    release.schema_version === 1 && releasePlatform !== null &&
    decimal(release.run_id) && decimal(release.signed_receipt_artifact_id) &&
    decimal(release.physical_deployment_artifact_id) &&
@@ -385,7 +393,7 @@ export async function prepareAuthorizedNativePolicy(
    intent.signed_artifact_sha256 === release.signed_artifact_sha256 &&
    intent.signed_environment_receipt_sha256 === release.signed_environment_receipt_sha256 &&
    intent.installation_id === assignment.installation_id && job.authorization_id === assignment.authorization_id &&
-   intent.scope_sha256 === intake.role_scope_sha256,
+   (!intake.firstIPadKey || releasePlatform === 'ipados'),
    'host_wake_consent_release_unavailable', 503);
   const assignedExpiry = assignment.original_policy_expires_at_ms;
   integer(assignedExpiry, window.capturedAt + 1);
@@ -395,7 +403,8 @@ export async function prepareAuthorizedNativePolicy(
    env.HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT === protectedRelease &&
    env.DJCONNECT_RELAY_SECRET === secret && env.DB === db;
   need(assignment.origin_binding_sha256 === await window.run(() => callbackOriginBinding(assignment)) &&
-   intent.scope_sha256 === await window.run(() => sha256Hex(canonical(intent.role_scope))),
+   intent.scope_sha256 === await window.run(() => sha256Hex(canonical(intent.role_scope))) &&
+   intake.roleSha256 === await window.run(() => protectedRoleScopeSha256(intent.role_scope, intake.firstIPadKey)),
    'host_wake_consent_origin', 503);
 
   const store = new ReceivingStore(db, 256);

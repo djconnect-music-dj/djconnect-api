@@ -48,6 +48,7 @@ export interface ProtectedIntentAssignment {
  readonly installationId: string;
  readonly authorizationId: string;
  readonly roleScopeSha256: string;
+ readonly firstIPadKey?: boolean;
  readonly signedArtifactSha256: string;
  readonly signedEnvironmentReceiptSha256: string;
  readonly expiresAtMs: number;
@@ -86,6 +87,16 @@ function decodeIntent(value: unknown): ConsentIntent {
  return Object.freeze({...value, role_scope}) as ConsentIntent;
 }
 
+export function protectedRoleScopeSha256(scope: Readonly<RoleScope>, firstIPadKey: boolean): Promise<string> {
+ if (!firstIPadKey) return sha256Hex(canonical(scope));
+ need(scope.platform === 'ipados' && scope.apns_environment === 'sandbox',
+  'host_wake_consent_intent_unavailable', 403);
+ // Protected custody can approve the fixed owner scope before App Attest
+ // generates its first key. The signed original never omits the key.
+ const {native_key_id_b64: _originalKey, ...authorizedRole} = scope;
+ return sha256Hex(canonical(['DJC-HOST-WAKE-IPAD-FIRST-KEY-ROLE-V1', authorizedRole]));
+}
+
 export async function receiveOperatorConsentIntent(
  request: Request,
  binding: ProtectedIntentAssignment,
@@ -115,15 +126,17 @@ export async function receiveOperatorConsentIntent(
   need(body === canonical(intent), 'host_wake_consent_intent_invalid', 403);
   need(await window.run(() => crypto.subtle.verify(ecdsa, assignment.coreVerifyKey, proof,
    encode.encode(INTENT_DOMAIN + body))), 'host_wake_consent_signature', 403);
-  const [scopeHash, requestHash] = await window.run(() => Promise.all([
-   sha256Hex(canonical(intent.role_scope)), sha256Hex(body),
+  const [scopeHash, protectedScopeHash, requestHash] = await window.run(() => Promise.all([
+   sha256Hex(canonical(intent.role_scope)),
+   protectedRoleScopeSha256(intent.role_scope, assignment.firstIPadKey === true),
+   sha256Hex(body),
   ]));
   const deadline = Math.min(intent.handoff_expires_at_ms, assignment.expiresAtMs, window.expiresAt);
   const at = window.check();
   need(at >= intent.observed_at_ms && at < deadline &&
    intent.handoff_expires_at_ms - intent.observed_at_ms <= 30_000 &&
    intent.installation_id === assignment.installationId &&
-   scopeHash === intent.scope_sha256 && scopeHash === assignment.roleScopeSha256 &&
+   scopeHash === intent.scope_sha256 && protectedScopeHash === assignment.roleScopeSha256 &&
    intent.signed_artifact_sha256 === assignment.signedArtifactSha256 &&
    intent.signed_environment_receipt_sha256 === assignment.signedEnvironmentReceiptSha256 &&
    assignment.isCurrent(), 'host_wake_consent_intent_unavailable', 403);
