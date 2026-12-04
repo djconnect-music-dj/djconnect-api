@@ -2689,6 +2689,40 @@ def read_before_ordinary_alert_rotation(name):
     return restore_pinned_dependency_input(raw, ordinary_alert_rotation_delta()['changes'][name])
 
 
+ORDINARY_HOST_WAKE_ORIGIN_PATH = 'docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json'
+ORDINARY_HOST_WAKE_ORIGIN_PIN = '2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b'
+ORDINARY_HOST_WAKE_ORIGIN_MAP = '088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a'
+ORDINARY_HOST_WAKE_ORIGIN_CHANGES = {'src/host-wake-receiving/ordinary-wake.ts', 'src/host-wake-receiving/ordinary-runtime.ts', 'src/host-wake-receiving/ordinary-target.ts'}
+ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS = {'src/host-wake-receiving/ordinary-origin-wire.ts', 'src/host-wake-receiving/ordinary-origin.ts'}
+ORDINARY_HOST_WAKE_ORIGIN_REFERENCES = {'migrations/0034_ordinary_host_wake_origin.sql'}
+SOURCE_PROVENANCE.update(ordinary_host_wake_origin_delta_sha256=ORDINARY_HOST_WAKE_ORIGIN_PIN,
+                         ordinary_host_wake_origin_source_map_sha256=ORDINARY_HOST_WAKE_ORIGIN_MAP)
+
+
+def ordinary_host_wake_origin_delta():
+    delta = pinned_working_proof(ORDINARY_HOST_WAKE_ORIGIN_PATH, ORDINARY_HOST_WAKE_ORIGIN_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_HOST_WAKE_ORIGIN_SOURCE_ONLY'
+            and delta['base_source'] == '371f4b60fe1f9f293d1af74f080cd64800180be7'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ALERT_ROTATION_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_HOST_WAKE_ORIGIN_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_HOST_WAKE_ORIGIN_CHANGES
+            and set(delta['source_additions']) == ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS
+            and set(delta['reference_additions']) == ORDINARY_HOST_WAKE_ORIGIN_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_host_wake_origin(name):
+    raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_HOST_WAKE_ORIGIN_CHANGES:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_host_wake_origin_delta()['changes'][name])
+
+
 def read_before_neutral_paired_runtime(name):
     raw = read_before_ordinary_activitykit_runtime(name)
     if name != NEUTRAL_PAIRED_RUNTIME_SOURCE:
@@ -3051,7 +3085,7 @@ def baseline():
     sources[name] = change['after']
     for mapping, additions in ((sources, host_wake['source_additions']), (refs, host_wake['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_host_wake_origin(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_HOST_WAKE_RUNTIME_MAP)
     refs[ORDINARY_HOST_WAKE_RUNTIME_PATH] = ORDINARY_HOST_WAKE_RUNTIME_PIN
@@ -3087,6 +3121,16 @@ def baseline():
         refs[name] = pin
     require(source_map_digest(sources) == ORDINARY_ALERT_ROTATION_MAP)
     refs[ORDINARY_ALERT_ROTATION_PATH] = ORDINARY_ALERT_ROTATION_PIN
+    origin = ordinary_host_wake_origin_delta()
+    for name, change in origin['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_ordinary_host_wake_origin(name)))
+        sources[name] = change['after']
+    for mapping, additions in ((sources, origin['source_additions']), (refs, origin['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_HOST_WAKE_ORIGIN_MAP)
+    refs[ORDINARY_HOST_WAKE_ORIGIN_PATH] = ORDINARY_HOST_WAKE_ORIGIN_PIN
     return sources, refs
 
 

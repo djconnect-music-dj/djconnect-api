@@ -580,6 +580,25 @@ const ordinaryAlertRotationPin='b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736
 const ordinaryAlertRotationSource='src/ordinary-alerts/consent.ts';
 const ordinaryAlertRotationReferences=['migrations/0033_ordinary_alert_recipient_rotations.sql'];
 
+const ordinaryOriginPath='docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json';
+const ordinaryOriginPin='2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b';
+const ordinaryOriginChanges=["src/host-wake-receiving/ordinary-runtime.ts", "src/host-wake-receiving/ordinary-target.ts", "src/host-wake-receiving/ordinary-wake.ts"];
+const ordinaryOriginAdditions=["src/host-wake-receiving/ordinary-origin.ts", "src/host-wake-receiving/ordinary-origin-wire.ts"];
+const ordinaryOriginReferences=["migrations/0034_ordinary_host_wake_origin.sql"];
+
+async function ordinaryHostWakeOriginLayer(){
+ const raw=await readFile(join(repo,ordinaryOriginPath));
+ need(sha(raw)===ordinaryOriginPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
+      'changes','source_additions','reference_additions','production_effect_authorized']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_HOST_WAKE_ORIGIN_SOURCE_ONLY' &&
+      delta.base_source==='371f4b60fe1f9f293d1af74f080cd64800180be7' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryOriginChanges) && sameKeys(delta.source_additions,ordinaryOriginAdditions) &&
+      sameKeys(delta.reference_additions,ordinaryOriginReferences));
+ return delta;
+}
+
 async function ordinaryAlertRotationLayer(){
  const raw=await readFile(join(repo,ordinaryAlertRotationPath));
  need(sha(raw)===ordinaryAlertRotationPin);
@@ -735,6 +754,25 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryOrigin=await ordinaryHostWakeOriginLayer();
+ need(plan.reference_hashes[ordinaryOriginPath]===ordinaryOriginPin &&
+      plan.source_provenance.ordinary_host_wake_origin_delta_sha256===ordinaryOriginPin &&
+      plan.source_provenance.ordinary_host_wake_origin_source_map_sha256===ordinaryOrigin.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryOrigin.effective_source_map_sha256);
+ const earlierOriginSources=new Map();
+ for(const [name,change] of Object.entries(ordinaryOrigin.changes)){
+  need(plan.source_hashes[name]===change.after);
+  earlierOriginSources.set(name,wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryOrigin));
+  plan.source_hashes[name]=change.before;
+ }
+ for(const [target,additions] of [[plan.source_hashes,ordinaryOrigin.source_additions],[plan.reference_hashes,ordinaryOrigin.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryOriginPath];
+ need(mapHash(plan.source_hashes)===ordinaryOrigin.baseline_source_map_sha256);
  const ordinaryRotation=await ordinaryAlertRotationLayer();
  need(plan.reference_hashes[ordinaryAlertRotationPath]===ordinaryAlertRotationPin &&
       plan.source_provenance.ordinary_alert_rotation_delta_sha256===ordinaryAlertRotationPin &&
@@ -796,7 +834,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(earlierOriginSources.get(name)??await readFile(join(repo,name)))===pin);
    delete target[name];
   }
  }
