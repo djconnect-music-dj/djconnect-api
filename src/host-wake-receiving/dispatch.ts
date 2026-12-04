@@ -1,5 +1,6 @@
 /** Private production-prefix composition. UTC observation is not admission. */
 import type {AppEnv} from '../types';
+import {dispatchOrdinaryHostWakeRequest} from './ordinary-runtime';
 import {createReceivingService,type ReceivingOptions} from '../../coordinator/host-app-wake-receiving/service';
 import {privateError} from '../../coordinator/host-app-wake-receiving/server-reply';
 const PREFIX='/v1/push/host-app-wake';
@@ -48,6 +49,8 @@ export function receiveOriginalPrivateRequest(request:Request,env:AppEnv,ports:O
  * Other namespaces are untouched; no caller/env boolean selects this mount. */
 export function dispatchPrivateReceivingRequest(request:Request,env:unknown,observeUTC:()=>number,fetcher:typeof fetch):Promise<Response>|undefined{
  const path=new URL(request.url).pathname;if(path!==PREFIX&&!path.startsWith(PREFIX+'/'))return undefined;
+ const ordinary=dispatchOrdinaryHostWakeRequest(request,env,observeUTC,fetcher);
+ if(ordinary)return ordinary;
  if(!PRIVATE_RECEIVING_HTTP_ENABLED)return Promise.resolve(privateError('host_wake_receiving_unavailable',503));
  if(path===INTENT_PATH)return dispatchConsentIntent(request,env);
  // Actual platform UTC only; no claim about Core/Apple clock qualification.
