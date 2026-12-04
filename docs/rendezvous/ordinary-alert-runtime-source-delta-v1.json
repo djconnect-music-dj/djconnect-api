@@ -1,0 +1,34 @@
+{
+  "base_source": "e6b7cb11b01584b0d6db955e26cab70d33ff0dfb",
+  "baseline_source_map_sha256": "067108e6aea6007cd5dcc8dc4874ee63ba7d009f28f265759260d66cce641a53",
+  "changes": {
+    "src/index.ts": {
+      "after": "efc571bc13370f065265354bcdaa028ceeed66b34f0f3867e76c7227379f25b4",
+      "before": "0b0313c562e550b47827ed3fe90737b0fea20708549eb81650cabb1c3fc930ad",
+      "revert": [
+        {
+          "offset": 957,
+          "remove": 81,
+          "restore": ""
+        },
+        {
+          "offset": 3405,
+          "remove": 127,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "65e5f9b66e1e18415ec2038ce8f25d212b94c4387bd61e76223effdc1acfb8c9",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0031_ordinary_alert_consent.sql": "c969de536d899ddcd28dab671c992e04867dbf522282f2cec4cf08b04d0ac87a",
+    "migrations/0032_ordinary_alert_profile_bindings.sql": "5eb13449864e4c07d0f4b527cf7d9710ceb7982acb0d9dd2ccc99555175b9ba8"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ALERT_RUNTIME_SOURCE_ONLY",
+  "source_additions": {
+    "src/ordinary-alerts/consent.ts": "6143941cf6217baf0d8577eef5c1e30d92c2b9e7e9ce03be6a0d1feeaa826c69",
+    "src/ordinary-alerts/runtime.ts": "1dc1fda5f6c04783de0a9cedc19c21dcb82009ec0eaf9052240d299069472f91"
+  }
+}

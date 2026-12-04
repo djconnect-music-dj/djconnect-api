@@ -12,6 +12,7 @@ import distributionSchema from "../migrations/0026_ordinary_host_wake_distributi
 import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import challengeSchema from "../migrations/0030_portable_moment_outbound_challenges.sql?raw";
 import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?raw";
+import alertProfileSchema from "../migrations/0032_ordinary_alert_profile_bindings.sql?raw";
 import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import worker from "../src/index";
 import { pairedTransportSigningBytes } from "../src/native-push/paired-transport";
@@ -49,7 +50,7 @@ vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs", asyn
 });
 
 async function post(path: string, value: unknown, token = credential.token, db = env.DB,
- flags = {NATIVE_PAIRED_TRANSPORT_ENABLED: "1", ORDINARY_MOMENTS_ENABLED: "1"}) {
+ flags: Record<string,string> = {NATIVE_PAIRED_TRANSPORT_ENABLED: "1", ORDINARY_MOMENTS_ENABLED: "1"}) {
  const ctx = createExecutionContext();
  const response = await worker.fetch(new Request("https://api.djconnect.dev/v1/push/"+path, {method: "POST",
   headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value)}),
@@ -66,11 +67,12 @@ async function registerConsent(withConsent: boolean) {
  expect(response.status).toBe(200);
 }
 
-async function pair(realm: ApnsEnvironment = "sandbox", withConsent = true) {
+async function pair(realm: ApnsEnvironment = "sandbox", withConsent = true,
+ binding = {operation:op,generation,profile:owner,pair:"b".repeat(64)}) {
  apnsEnvironment = realm;
  const spki = await crypto.subtle.exportKey("spki", core.publicKey);
- const original = {version: 1, operation_id: op, pairing_generation: generation, pair_binding: "b".repeat(64),
-  owner_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1",installation,owner])),
+ const original = {version: 1, operation_id: binding.operation, pairing_generation: binding.generation, pair_binding: binding.pair,
+  owner_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1",installation,binding.profile])),
   device_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",installation,"ios",device])),
   core_key_thumbprint: new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).toHex(),
   client_type: "ios", apns_environment: realm};
@@ -82,7 +84,7 @@ async function pair(realm: ApnsEnvironment = "sandbox", withConsent = true) {
   signed_team_id: "ZEML4LPXH4", signed_bundle_build: signed.build, candidate_sha: "c".repeat(40),
   signed_artifact_sha256: "d".repeat(64), distribution, aps_environment_entitlement: entitlement,
   app_attest_environment_entitlement: entitlement, device_families: [1, 2]});
- await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+ await env.DB.prepare("INSERT OR IGNORE INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
   .bind("201", "1", "c".repeat(40), appTopic, signed.build, "ZEML4LPXH4", distribution, realm, "d".repeat(64),
    await sha256Hex(receipt), receipt, 1, 1).run();
  const issued = await post("native/installation/transport/challenge", original);
@@ -95,9 +97,9 @@ async function pair(realm: ApnsEnvironment = "sandbox", withConsent = true) {
   expires_at_ms: now+60_000, locale: "nl"};
  return async () => {
   const signature = await crypto.subtle.sign(signatureAlgorithm, core.privateKey, pairedTransportSigningBytes(challengeBody, original));
-  const response = await post("native/installation/transport/register", {version: 1, operation_id: op,
+  const response = await post("native/installation/transport/register", {version: 1, operation_id: binding.operation,
    core_public_key_spki_b64: base64Encode(spki), core_signature_b64url: base64Url(signature),
-   apple_proof: {key_id_b64: base64Encode(new Uint8Array(32).fill(3)), proof_b64: "AA=="}});
+   apple_proof: {key_id_b64: base64Encode(new Uint8Array(32).fill(binding.operation===op ? 3 : 4)), proof_b64: "AA=="}});
   expect(response.status).toBe(200);
  };
 }
@@ -130,8 +132,13 @@ function beforeFinalRead(effect: () => Promise<unknown>) {
 }
 
 type AlertOriginal = Parameters<typeof ordinaryAlertConsentSigningBytes>[1];
+type AlertChallenge = Parameters<typeof ordinaryAlertConsentSigningBytes>[0];
 type AlertReceipt = Awaited<ReturnType<ReturnType<typeof createOrdinaryAlertConsentRegistry>["apply"]>>;
 const alertToken = "e".repeat(64);
+const alertPath = "native/installation/alerts/consent";
+const alertRuntime = {NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_ALERT_CONSENT_ENABLED:"1"};
+const postAlert = (suffix:string,value:unknown,bearer=credential.token,db=env.DB) =>
+ post(alertPath+suffix,value,bearer,db,alertRuntime);
 const signal = () => new AbortController().signal;
 const receiptRef = ({registration_id,consent_generation}:AlertReceipt) => ({registration_id,consent_generation});
 async function alertOriginal(channel:AlertOriginal["channel"], action:AlertOriginal["action"]="register",
@@ -143,7 +150,10 @@ async function alertOriginal(channel:AlertOriginal["channel"], action:AlertOrigi
 }
 
 async function alertProof(registry:ReturnType<typeof createOrdinaryAlertConsentRegistry>, original:AlertOriginal) {
- const challenge=await registry.issue(credential.token,original,signal());
+ return signAlert(original,await registry.issue(credential.token,original,signal()));
+}
+
+async function signAlert(original:AlertOriginal,challenge:AlertChallenge) {
  const coreWire=Uint8Array.from(new TextEncoder().encode(canonical([
   "DJC-ORDINARY-ALERT-CONSENT-V1","POST","/v1/push/native/installation/alerts/consent",challenge,original,
  ])));
@@ -152,10 +162,16 @@ async function alertProof(registry:ReturnType<typeof createOrdinaryAlertConsentR
  return {version:1,original,challenge,core_signature_b64url:base64Url(raw)};
 }
 
+async function issueAlertHttp(original:AlertOriginal) {
+ const response=await postAlert("/challenge",original);
+ expect(response.status).toBe(200);
+ return signAlert(original,await response.json<AlertChallenge>());
+}
+
 describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
-   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema]) {
+   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema, alertProfileSchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
@@ -166,7 +182,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  beforeEach(async () => {
   await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "ordinary_host_wake_distributions",
    "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens",
-   "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts"]
+   "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts","ordinary_alert_profile_bindings"]
    .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
   fetcher.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
@@ -312,7 +328,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   await expect(registry.readback(credential.token,proof,signal())).rejects.toMatchObject({status:403});
   expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:2});
   const closed=await post("native/installation/alerts/consent",withdrawal);
-  expect(closed.status).toBe(404);
+  expect(closed.status).toBe(503);
  });
 
  it("requires the signed Profile and APNs realm of the exact registration and rejects other owners", async () => {
@@ -354,5 +370,79 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   await expect(createOrdinaryAlertConsentRegistry(db).apply(credential.token,proof,alertToken,signal()))
    .rejects.toMatchObject({status:409});
   expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:0});
+ });
+
+ it("binds an Ask DJ-only iOS registration through HTTP and withdraws by opaque receipt", async () => {
+  await (await pair("production",false))();
+  const original=await alertOriginal("ask_dj");
+  expect((await post(alertPath+"/challenge",original)).status).toBe(503);
+  expect((await post(alertPath+"/challenge",original,credential.token,env.DB,
+   {ORDINARY_ALERT_CONSENT_ENABLED:"1"})).status).toBe(503);
+  const proof=await issueAlertHttp(original);
+  expect((await postAlert("",{proof,apns_token:"different-token"})).status).toBe(403);
+  const attempts=await Promise.all([1,2].map(()=>postAlert("",{proof,apns_token:alertToken})));
+  expect(attempts.map(({status})=>status).sort()).toEqual([200,409]);
+  const inserted=await attempts.find(({status})=>status===200)!.json<AlertReceipt>();
+  const ref=receiptRef(inserted);
+  expect(await (await postAlert("/status",proof)).json()).toEqual(inserted);
+  expect(await env.DB.prepare("SELECT registration_id,profile_binding,apns_environment FROM ordinary_alert_profile_bindings").first())
+   .toEqual({registration_id:ref.registration_id,profile_binding:owner,apns_environment:"production"});
+  const withdrawal=await issueAlertHttp(await alertOriginal("ask_dj","withdraw",ref));
+  expect((await postAlert("",{proof:withdrawal,apns_token:alertToken})).status).toBe(403);
+  const removed=await postAlert("",{proof:withdrawal});
+  expect(removed.status).toBe(200);
+  expect(await removed.json()).toMatchObject({...ref,state:"withdrawn",channel:"ask_dj"});
+  expect((await postAlert("/status",proof)).status).toBe(403);
+  expect(await env.DB.prepare("SELECT categories_json,moment_owner_hash,apns_token FROM registrations").first())
+   .toEqual({categories_json:'["ask_dj"]',moment_owner_hash:null,apns_token:null});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("requires the exact paired Profile, iOS identity, realm and encrypted recipient incarnation", async () => {
+  await (await pair("production",false))();
+  const original=await alertOriginal("ask_dj");
+  const sibling=await issueInstallToken(env.DB,{ha_install_id:installation});
+  for (const change of [{profile_binding:"8".repeat(64)},{device_id:"djconnect-ios-MNOPQRSTUVWX"},
+   {apns_environment:"sandbox"},{ha_install_id:"different-install"}]) {
+   expect((await postAlert("/challenge",{...original,...change})).status).toBe(403);
+  }
+  expect((await postAlert("/challenge",original,sibling.token)).status).toBe(403);
+  const old=await issueAlertHttp(original);
+  await registerConsent(false);
+  expect((await postAlert("",{proof:old,apns_token:alertToken})).status).toBe(409);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_profile_bindings").first()).toEqual({n:0});
+
+  const proof=await issueAlertHttp(await alertOriginal("ask_dj"));
+  const replaced=new Proxy(env.DB,{get(target,key) {
+   if (key==="batch") return async (batch:D1PreparedStatement[])=>{
+    await target.prepare("UPDATE native_paired_transport_originals SET retired=1").run();
+    return target.batch(batch);
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  expect((await postAlert("",{proof,apns_token:alertToken},credential.token,replaced)).status).toBe(409);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_profile_bindings").first()).toEqual({n:0});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:0});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("rejects competing registered pairings and a different replacement Profile for an already bound recipient", async () => {
+  await (await pair("production",false))();
+  const proof=await issueAlertHttp(await alertOriginal("ask_dj"));
+  const committed=await postAlert("",{proof,apns_token:alertToken});
+  expect(committed.status).toBe(200);
+  core=await crypto.subtle.generateKey(keys,true,["sign","verify"]);
+  const newPair={operation:"replacement-operation",generation:"replacement-generation",profile:"5".repeat(64),pair:"3".repeat(64)};
+  await (await pair("production",false,newPair))();
+  expect((await postAlert("/challenge",await alertOriginal("ask_dj"))).status).toBe(409);
+  expect((await post("native/installation/transport/retire",{version:1,operation_id:op,pair_binding:"b".repeat(64)})).status).toBe(200);
+  const attempting={...await alertOriginal("ask_dj"),transport_operation_id:newPair.operation,
+   pairing_generation:newPair.generation,profile_binding:newPair.profile};
+  expect((await postAlert("/challenge",attempting)).status).toBe(403);
+  expect((await postAlert("/status",proof)).status).toBe(403);
+  expect(await env.DB.prepare("SELECT profile_binding FROM ordinary_alert_profile_bindings").first())
+   .toEqual({profile_binding:owner});
+  expect(fetcher).not.toHaveBeenCalled();
  });
 });

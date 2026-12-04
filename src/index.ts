@@ -10,6 +10,7 @@ import { dispatchRendezvousRequest } from "./rendezvous/dispatch";
 import { dispatchSurfaceRequest } from "./surface-push/dispatch";
 import { dispatchInstallationSurfaceRequest } from "./native-push/installation-surface-dispatch";
 import { dispatchNativeInstallationRequest } from "./native-push/installation-dispatch";
+import { dispatchOrdinaryAlertConsentRequest } from "./ordinary-alerts/runtime";
 import { dispatchOrdinaryActivityKitRequest } from "./live-activity/ordinary-runtime";
 import { dispatchPrivateReceivingRequest } from "./host-wake-receiving/dispatch";
 import { dispatchAppMoment } from "./watch-moment/dispatch";
@@ -84,6 +85,8 @@ export default {
 	async fetch(request, env, ctx): Promise<Response> {
 		const nativeSurface = dispatchInstallationSurfaceRequest(request, env);
 		if (nativeSurface) return await nativeSurface;
+		const ordinaryAlerts = dispatchOrdinaryAlertConsentRequest(request, env);
+		if (ordinaryAlerts) return await ordinaryAlerts;
 		const nativeInstallation = dispatchNativeInstallationRequest(request, env);
 		if (nativeInstallation) return await nativeInstallation;
 		const ordinaryActivity = dispatchOrdinaryActivityKitRequest(request, env);
