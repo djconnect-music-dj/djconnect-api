@@ -78,7 +78,7 @@ const requestScopeFields = [
 
 const signatureAlgorithm = { name: 'ECDSA', hash: 'SHA-256' };
 
-function checkedOrigin(value: string): string {
+export function checkedOrigin(value: string): string {
  const url = new URL(value);
  need(url.origin === value && url.protocol === 'https:' &&
   /^[a-z0-9][a-z0-9-]*(\.[a-z0-9][a-z0-9-]*)+$/.test(url.hostname) &&
@@ -86,7 +86,7 @@ function checkedOrigin(value: string): string {
  return url.origin;
 }
 
-function checkKey(key: CryptoKey, type: 'private' | 'public', use: 'sign' | 'verify') {
+export function checkKey(key: CryptoKey, type: 'private' | 'public', use: 'sign' | 'verify') {
  need(key?.type === type && key.algorithm.name === 'ECDSA' &&
     (key.algorithm as typeof key.algorithm & { namedCurve?: string }).namedCurve === 'P-256' &&
     key.usages.length === 1 && key.usages[0] === use &&
@@ -102,7 +102,7 @@ export function decodeConsentSignature(value: string | null): Uint8Array<ArrayBu
  return bytes;
 }
 
-async function replyText(response: Response, window: RequestWindow, bound: AbortSignal): Promise<string> {
+export async function replyText(response: Response, window: RequestWindow, bound: AbortSignal): Promise<string> {
  need(response.status === 200 && !response.redirected &&
   response.headers.get('content-type')?.trim().toLowerCase() === 'application/json' &&
   !response.headers.has('content-encoding') && !response.headers.has('set-cookie') &&

@@ -11,9 +11,10 @@ import { ReceivingStore } from '../receiving-store';
 import { RequestWindow } from '../request-window';
 import { decodeOperatorAuthorization, RECEIVING_VERSION } from '../wire';
 import { createCoreConsentReader, type OriginalConsentLookup } from './core-readback';
+import { readWakeDispatchConsent, type WakeDispatchConsentEnv, type WakeDispatchLookup } from './dispatch-readback';
 import { receiveOperatorConsentIntent, protectedRoleScopeSha256, type AcceptedIntentJob, type ProtectedIntentScheduler } from './operator-intent';
 
-export interface HostWakeConsentOperatorEnv extends Pick<AppEnv, 'DB' | 'DJCONNECT_RELAY_SECRET'> {
+export interface HostWakeConsentOperatorEnv extends Pick<AppEnv, 'DJCONNECT_RELAY_SECRET'>, WakeDispatchConsentEnv {
  /** Protected source assignment. An unset binding cannot publish anything. */
  readonly HOST_WAKE_CONSENT_ASSIGNMENT?: string;
  readonly HOST_WAKE_CONSENT_INTENT_ASSIGNMENT?: string;
@@ -201,6 +202,10 @@ function parseIntentAssignment(raw: string) {
 }
 
 export class HostWakeConsentOperator extends WorkerEntrypoint<HostWakeConsentOperatorEnv> {
+ async authorizeWakeDispatch(input: WakeDispatchLookup) {
+  try { return await readWakeDispatchConsent(this.env, input, Date.now, fetch); }
+  catch { return null; }
+ }
  async receiveConsentIntent(request: Request) {
   const env = this.env;
   const raw = env.HOST_WAKE_CONSENT_ASSIGNMENT;

@@ -21,12 +21,13 @@ OPERATOR = Path("coordinator/host-app-wake-receiving/operator-consent")
 SCHEMA = Path("migrations/0023_host_app_wake_receiving.sql")
 SECRETS = (
     "DJCONNECT_RELAY_SECRET", "HOST_WAKE_CONSENT_ASSIGNMENT", "HOST_WAKE_CONSENT_INTENT_ASSIGNMENT",
-    "HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT",
+    "HOST_WAKE_CONSENT_POLICY_RELEASE_ASSIGNMENT", "HOST_WAKE_DISPATCH_CONSENT_ASSIGNMENT",
 )
 CUSTODY_DIGESTS = (
     "provider_account_binding_sha256", "database_resource_binding_sha256", "database_schema_sha256",
     "managed_installation_binding_sha256", "operator_grant_readback_sha256", "role_scope_sha256",
     "core_installed_release_binding_sha256", "core_assignment_sha256", "api_assignment_sha256",
+    "dispatch_consent_assignment_sha256",
     "callback_ingress_binding_sha256",
     "intent_ingress_binding_sha256", "core_verify_spki_sha256", "api_verify_spki_sha256",
     "rollback_binding_sha256", "signed_environment_receipt_sha256",

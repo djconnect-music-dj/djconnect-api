@@ -10,13 +10,13 @@ import {decodeNativeOriginal,decodeOperatorAuthorization,nativeTokenSha256} from
 import {RequestWindow} from './request-window';
 import {loadNativeState} from './native-state';
 const fields=['DB','APNS_TEAM_ID','APNS_KEY_ID','APNS_PRIVATE_KEY','APNS_TOKEN_ENCRYPTION_KEY','APNS_ENVIRONMENT','APNS_TOPIC_IOS'] as const;
-export async function bindSource181(env:AppEnv,issuer:IssuerRow,principal:string,window:RequestWindow,fetcher:typeof fetch,capacity:number){
+export async function bindSource181(env:AppEnv,issuer:IssuerRow,principal:string,window:RequestWindow,fetcher:typeof fetch,capacity:number,confirmWake?:()=>Promise<number>){
  const db=env.DB,store=new ReceivingStore(db,capacity),o=decodeNativeOriginal(JSON.parse(issuer.original_json));
  const a=await window.run(()=>store.authorization(issuer.authorization_id));need(a&&a.core_install_token_record_id===principal,'host_wake_principal_scope',403);
  const savedIssuer=await window.run(()=>store.issuer(issuer.authorization_id,issuer.core_purpose_id));need(savedIssuer&&canonical(savedIssuer)===canonical(issuer),'host_wake_issuer_original',403);
  const auth=decodeOperatorAuthorization(JSON.parse(a.authorization_json));
  const scope=original({version:VERSION,purpose_id:issuer.private_purpose_id,token_role:'host_app_wake',owner_binding:o.owner_binding,device_binding:o.device_binding,source_binding:o.source_binding,target:o.target,apns_environment:o.apns_environment,platform:o.platform,issued_at_ms:o.original_wake_issued_at_ms,expires_at_ms:o.original_wake_expires_at_ms,display_expires_at_ms:o.original_display_expires_at_ms,max_operations:auth.max_operations,max_wakes:auth.max_reserved_sends});
- const snapshot=Object.fromEntries(fields.map(f=>[f,env[f]]));let firstSourceClock=true,closed=false,provider:SurfaceProvider|undefined;
+ const snapshot=Object.fromEntries(fields.map(f=>[f,env[f]]));let firstSourceClock=true,closed=false,provider:SurfaceProvider|undefined,wakeCurrentUntil:number|undefined;
  const current=()=>{need(!closed&&fields.every(f=>env[f]===snapshot[f]),'host_wake_receiving_retired',503);window.check();};
  const live=async()=>{current();need(await window.run(()=>store.isLive(issuer.authorization_id,principal,window.check())),'host_wake_native_authority',403);current();};
  /** The stored signed-environment/enrollment receipts remain mandatory. This is
@@ -46,8 +46,18 @@ export async function bindSource181(env:AppEnv,issuer:IssuerRow,principal:string
     .bind(issuer.authorization_id,issuer.core_purpose_id,o.operation_id,o.generation,o.revision,issuer.original_json,auth.native_key_ref).first());need(row,'host_wake_actual_native_verification_required',403);current();
   // One binding per delegated HTTP callback: inherit its first pre-await capture.
   },now:()=>{current();const at=window.check();if(firstSourceClock){firstSourceClock=false;return window.capturedAt;}return at;},encryptionKey:()=>{current();return env.APNS_TOKEN_ENCRYPTION_KEY;},
-  authorizeProvider:async()=>{current();provider??=createSurfaceProvider(env,()=>window.check());const token=await window.run(()=>provider!.authorizeProvider());current();return token;},
-  fetcher:async(input,init)=>{current();const response=await window.run(()=>fetcher(input,init));current();return response;}
+  authorizeProvider:async()=>{
+   current();need(confirmWake,'host_wake_dispatch_consent_unavailable',503);
+   provider??=createSurfaceProvider(env,()=>window.check());
+   const token=await window.run(()=>provider!.authorizeProvider());
+   wakeCurrentUntil=await window.run(confirmWake);current();
+   need(Number.isSafeInteger(wakeCurrentUntil)&&window.check()<wakeCurrentUntil,'host_wake_dispatch_consent_not_current',403);
+   return token;
+  },
+  fetcher:async(input,init)=>{
+   current();need(wakeCurrentUntil!==undefined&&window.check()<wakeCurrentUntil,'host_wake_dispatch_consent_not_current',403);
+   const response=await window.run(()=>fetcher(input,init));current();return response;
+  }
  });
  return Object.freeze({scope,service,proofKind:selectedNative.kind,
   close(){closed=true;service.close();provider?.close();},
