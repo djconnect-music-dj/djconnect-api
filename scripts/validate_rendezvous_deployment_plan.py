@@ -2541,10 +2541,51 @@ def ordinary_activitykit_runtime_delta():
 
 
 def read_before_ordinary_activitykit_runtime(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_host_wake_runtime(name)
     if name != ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_activitykit_runtime_delta()['changes'][name])
+
+
+ORDINARY_HOST_WAKE_RUNTIME_PATH = 'docs/rendezvous/ordinary-host-wake-runtime-source-delta-v1.json'
+ORDINARY_HOST_WAKE_RUNTIME_PIN = '54d5ad81ce56ce7d8c203fc543acf3e4751f858192a08eadffec9b37da3f1779'
+ORDINARY_HOST_WAKE_RUNTIME_MAP = '2d853fc76c2d003959b51df1440a75312507c18c3d16acc5381cfc575b853940'
+ORDINARY_HOST_WAKE_RUNTIME_SOURCE = 'src/host-wake-receiving/dispatch.ts'
+ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS = {
+    'src/host-wake-receiving/ordinary-issuer.ts',
+    'src/host-wake-receiving/ordinary-native-role.ts',
+    'src/host-wake-receiving/ordinary-paired-witness.ts',
+    'src/host-wake-receiving/ordinary-runtime.ts',
+    'src/host-wake-receiving/ordinary-target.ts',
+    'src/host-wake-receiving/ordinary-wake.ts',
+}
+ORDINARY_HOST_WAKE_RUNTIME_REFERENCES = {'migrations/0029_ordinary_host_wake.sql'}
+SOURCE_PROVENANCE.update(ordinary_host_wake_runtime_delta_sha256=ORDINARY_HOST_WAKE_RUNTIME_PIN,
+                         ordinary_host_wake_runtime_source_map_sha256=ORDINARY_HOST_WAKE_RUNTIME_MAP)
+
+
+def ordinary_host_wake_runtime_delta():
+    delta = pinned_working_proof(ORDINARY_HOST_WAKE_RUNTIME_PATH, ORDINARY_HOST_WAKE_RUNTIME_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_HOST_WAKE_RUNTIME_SOURCE_ONLY'
+            and delta['base_source'] == 'a53191ab237fe38081f25df307d9f9638f15a477'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ACTIVITYKIT_RUNTIME_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_HOST_WAKE_RUNTIME_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {ORDINARY_HOST_WAKE_RUNTIME_SOURCE}
+            and set(delta['source_additions']) == ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
+            and set(delta['reference_additions']) == ORDINARY_HOST_WAKE_RUNTIME_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_host_wake_runtime(name):
+    raw = safe_path(name).read_bytes()
+    if name != ORDINARY_HOST_WAKE_RUNTIME_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_host_wake_runtime_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -2902,6 +2943,17 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_ACTIVITYKIT_RUNTIME_MAP)
     refs[ORDINARY_ACTIVITYKIT_RUNTIME_PATH] = ORDINARY_ACTIVITYKIT_RUNTIME_PIN
+    host_wake = ordinary_host_wake_runtime_delta()
+    name = ORDINARY_HOST_WAKE_RUNTIME_SOURCE
+    change = host_wake['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_ordinary_host_wake_runtime(name)))
+    sources[name] = change['after']
+    for mapping, additions in ((sources, host_wake['source_additions']), (refs, host_wake['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_HOST_WAKE_RUNTIME_MAP)
+    refs[ORDINARY_HOST_WAKE_RUNTIME_PATH] = ORDINARY_HOST_WAKE_RUNTIME_PIN
     return sources, refs
 
 
