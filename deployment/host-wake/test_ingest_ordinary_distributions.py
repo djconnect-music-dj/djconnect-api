@@ -25,7 +25,7 @@ class CatchUpTests(unittest.TestCase):
                 return canonical({"workflow_runs": [listing] if match == "testflight-beta.yml" else []})
             return documents[path]
 
-        schema = Path(__file__).resolve().parents[2] / "src/host-wake-receiving/ordinary-distribution.sql"
+        schema = Path(__file__).resolve().parents[2] / "migrations/0026_ordinary_host_wake_distributions.sql"
         with sqlite3.connect(":memory:") as db:
             db.row_factory = sqlite3.Row
             db.executescript(schema.read_text())

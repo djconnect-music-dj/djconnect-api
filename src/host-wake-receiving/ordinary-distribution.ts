@@ -2,12 +2,15 @@ import { sha256Hex } from "../crypto";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
 import { createSurfaceProvider, type ProviderConfiguration } from "../surface-push/provider";
 import type { ApnsEnvironment } from "../types";
-import type { resolveOrdinaryHostWakeWitness } from "./ordinary-paired-witness";
 
 const unavailable = "host_wake_ordinary_distribution_unavailable";
 const team = "ZEML4LPXH4";
 const bundle = "dev.djconnect.ios";
-type CurrentWitness = Awaited<ReturnType<typeof resolveOrdinaryHostWakeWitness>>;
+interface CurrentDistributionSubject {
+ readonly original: {readonly platform: "ios" | "ipados"; readonly apns_environment: ApnsEnvironment};
+ readonly assertedBundleVersion: string;
+ readonly expiresAt: number;
+}
 interface Distribution {
  candidate_sha: string;
  artifact_sha256: string;
@@ -17,7 +20,7 @@ interface Distribution {
 
 /** Read already verified project-level evidence. Runtime never calls GitHub
  * and a caller-supplied digest cannot fill a missing protected catalog row. */
-export async function selectOrdinarySignedDistribution(db: D1Database, witness: CurrentWitness, now = Date.now) {
+export async function selectOrdinarySignedDistribution(db: D1Database, witness: CurrentDistributionSubject, now = Date.now) {
  const {platform, apns_environment: environment} = witness.original;
  const {assertedBundleVersion: build, expiresAt} = witness;
  const distribution = environment === "sandbox" ? "development" : "testflight";

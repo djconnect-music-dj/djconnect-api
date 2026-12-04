@@ -1,6 +1,6 @@
 import {env} from "cloudflare:test";
 import {beforeAll,beforeEach,describe,expect,it} from "vitest";
-import schema from "../src/host-wake-receiving/ordinary-distribution.sql?raw";
+import schema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import {base64Encode,sha256Hex} from "../src/crypto";
 import {canonical} from "../src/surface-push/wire";
 import {selectOrdinaryProviderFamily,selectOrdinarySignedDistribution} from "../src/host-wake-receiving/ordinary-distribution";

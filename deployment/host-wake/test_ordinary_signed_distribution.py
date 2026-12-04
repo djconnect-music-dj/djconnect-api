@@ -48,7 +48,7 @@ def distribution_fixture(*, testflight=False, overrides=None, mini=False):
 
 class OrdinarySignedDistributionTests(unittest.TestCase):
     def test_persists_mobile_distribution_proof_without_a_physical_target_or_artifact_reread(self):
-        schema = Path(__file__).resolve().parents[2] / "src/host-wake-receiving/ordinary-distribution.sql"
+        schema = Path(__file__).resolve().parents[2] / "migrations/0026_ordinary_host_wake_distributions.sql"
         for options, environment in (({}, "sandbox"), ({"mini": True}, "sandbox"), ({"testflight": True}, "production")):
             with self.subTest(options=options), sqlite3.connect(":memory:") as db:
                 db.executescript(schema.read_text())

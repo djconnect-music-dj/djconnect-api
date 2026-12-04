@@ -1,4 +1,4 @@
--- Qualification schema. Only the protected Apple evidence intake can write.
+-- Project-level Apple evidence. Only the protected distribution intake selects catalog writes.
 CREATE TABLE ordinary_host_wake_distributions (
  run_id TEXT NOT NULL,
  run_attempt TEXT NOT NULL,
