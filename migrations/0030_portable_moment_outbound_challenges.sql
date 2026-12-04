@@ -1,4 +1,4 @@
--- Qualification schema. Deploy only with the selected paired transport and route.
+-- One-use outbound challenges are scoped to a verified ordinary mobile pairing.
 CREATE TABLE app_moment_outbound_challenges (
  nonce_sha256 TEXT PRIMARY KEY,
  installation TEXT NOT NULL,
@@ -13,3 +13,6 @@ CREATE TABLE app_moment_outbound_challenges (
 );
 CREATE INDEX app_moment_outbound_challenges_expires
  ON app_moment_outbound_challenges (event_expires_at_ms);
+
+CREATE INDEX ordinary_host_wake_distribution_receipt
+ ON ordinary_host_wake_distributions (signed_receipt_sha256, retired);

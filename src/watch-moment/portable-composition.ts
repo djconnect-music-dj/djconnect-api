@@ -13,32 +13,46 @@ const origin = "https://api.djconnect.dev";
 const prefix = "/v1/push/moments/outbound/";
 const limits = Object.freeze({capacity: 4096, installationCapacity: 512, recipientBurst: 10});
 const headers = {"cache-control": "no-store", "x-content-type-options": "nosniff"};
+type PortableMomentEnvironment = AppEnv & {
+ readonly NATIVE_PAIRED_TRANSPORT_ENABLED?: string;
+ readonly ORDINARY_MOMENTS_ENABLED?: string;
+};
 
-/** Outbound Moments use the independently enrolled neutral pair.
- * Shipping composition must also select the approved schema and real emitters. */
-export function createPortablePairedMomentsHttp(env: AppEnv, now = Date.now, fetcher: Fetcher = fetch) {
+/** Use the independently enrolled mobile pair and current recipient opt-in. */
+export function dispatchPortablePairedMomentsRequest(request: Request, environment: unknown, now = Date.now,
+ fetcher: Fetcher = fetch): Promise<Response> | undefined {
+ const path = new URL(request.url).pathname;
+ if (!path.startsWith(prefix)) return undefined;
+ const env = environment as PortableMomentEnvironment;
  const db = env.DB;
- const sender = existingRelaySender(env, now, fetcher);
- return async (request: Request): Promise<Response | undefined> => {
-  const path = new URL(request.url).pathname;
-  if (!path.startsWith(prefix)) return undefined;
+ const current = () => env.DB === db && env.NATIVE_PAIRED_TRANSPORT_ENABLED === "1" && env.ORDINARY_MOMENTS_ENABLED === "1";
+ return (async () => {
   try {
-   const [, clientType, action] = /^([a-z]+)\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];
-   need(request.method === "POST" && (clientType === "ios" || clientType === "macos") && request.url === origin + path &&
+   need(current(), "moment_unavailable", 503);
+   // The existing verifiable neutral issuer currently admits only the mobile app.
+   const clientType = "ios";
+   const [, action] = /^ios\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];
+   need(request.method === "POST" && action && request.url === origin + path &&
     !request.headers.has("origin") && !request.headers.has("cookie"), "moment_route", 404);
    const bearer = /^Bearer (djci_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
-   need(bearer && env.DB === db, "moment_install_auth", 401);
+   need(bearer, "moment_install_auth", 401);
    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
    const input = await boundedWork(readFirstKeyBody(request, 4096, true), signal);
-   const outbound = createMomentOutboundProofStore(db, clientType, now);
-   if (action === "challenge") return Response.json(await outbound.issue(bearer, input, signal), {headers});
+   need(current(), "moment_unavailable", 503);
+   const outbound = createMomentOutboundProofStore(db, now);
+   if (action === "challenge") {
+    const challenge = await outbound.issue(bearer, input, signal);
+    need(current(), "moment_unavailable", 503);
+    return Response.json(challenge, {headers});
+   }
    const proof = await outbound.verify(bearer, input, signal);
    const {event} = proof;
+   const sender = existingRelaySender(env, now, fetcher);
    const topic = momentAlertTopics[clientType];
    const recipient = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, clientType]));
    const service = createMomentTransport({
     db, limits, now,
-    assertCurrent() { proof.assertCurrent(); need(env.DB === db, "moment_authority_changed", 403); },
+    assertCurrent() { proof.assertCurrent(); need(current(), "moment_authority_changed", 403); },
     async admit(original, mode, readSignal) {
      need(mode === "send" && canonical(original) === canonical(event), "moment_producer", 403);
      await proof.requireCurrent();
@@ -65,7 +79,7 @@ export function createPortablePairedMomentsHttp(env: AppEnv, now = Date.now, fet
       need(attempt, "moment_conflict", 409);
       // Neither a producer proof alone nor stale recipient admission can send.
       // Check both together with the existing reserved operation before APNs.
-      const current = await db.prepare(`SELECT 1 FROM watch_moment_operations op JOIN registrations r ON r.id=?
+      const admitted = await db.prepare(`SELECT 1 FROM watch_moment_operations op JOIN registrations r ON r.id=?
        WHERE op.operation_key=? AND op.lease_id=? AND op.state='dispatching' AND op.request_hash=?
        AND r.ha_install_id=? AND r.moment_owner_hash=? AND r.ha_user_hash IS ? AND r.device_id=? AND r.client_type=?
        AND r.app_bundle_id=? AND r.topic=? AND r.apns_environment=? AND r.apns_token_hash=?
@@ -77,7 +91,7 @@ export function createPortablePairedMomentsHttp(env: AppEnv, now = Date.now, fet
         row.apns_token_nonce, row.apns_token_key_version, row.categories_json, row.moment_opt_in_id,
         row.moment_opt_in_at_ms, ...proof.dispatchFence.values).first();
       proof.assertCurrent();
-      need(current && env.DB === db && !context.signal.aborted, "moment_authority_changed", 403);
+      need(admitted && current() && !context.signal.aborted, "moment_authority_changed", 403);
       return now();
      }});
     },
@@ -89,5 +103,5 @@ export function createPortablePairedMomentsHttp(env: AppEnv, now = Date.now, fet
    return Response.json({version: VERSION, error: known ? error.code : "moment_unavailable"},
     {status: known ? error.status : 503, headers});
   }
- };
+ })();
 }

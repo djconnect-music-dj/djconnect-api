@@ -9,11 +9,15 @@ const MAX_INSTALL_ROWS = 64;
 const AUDIENCE = "djconnect-moment-outbound-paired-transport";
 const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const nowSQL = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
+const signedMobileCatalog = `EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
+ WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'
+ AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;
 const active = `EXISTS(SELECT 1 FROM native_paired_transport_originals p JOIN install_tokens t
  ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0
  WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=?
  AND p.pairing_generation=? AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?
- AND p.retired=0 AND p.evidence_expires_at_ms=? AND p.evidence_expires_at_ms>${nowSQL})`;
+ AND p.retired=0 AND p.evidence_expires_at_ms=? AND p.evidence_expires_at_ms>${nowSQL}
+ AND p.distribution_receipt_sha256=? AND ${signedMobileCatalog})`;
 
 interface Producer {
  pairing_generation: string;
@@ -21,6 +25,7 @@ interface Producer {
  original_json: string;
  receipt_json: string;
  evidence_expires_at_ms: number;
+ distribution_receipt_sha256: string;
 }
 
 function bytes(value: unknown, length: number, url = true): Uint8Array<ArrayBuffer> {
@@ -43,7 +48,7 @@ function closed(input: unknown, keys: readonly string[]): asserts input is Recor
 
 /** An exact neutral native pairing can prove only that same owner and device.
  * Actual channel preference remains independently required at dispatch. */
-export function createMomentOutboundProofStore(db: D1Database, clientType: "ios" | "macos", now = Date.now) {
+export function createMomentOutboundProofStore(db: D1Database, now = Date.now) {
  let last = 0;
  function time(signal: AbortSignal) {
   const at = now();
@@ -55,29 +60,32 @@ export function createMomentOutboundProofStore(db: D1Database, clientType: "ios"
   need(/^djci_[A-Za-z0-9_-]{43}$/.test(bearer), "moment_install_auth", 401);
   need(id(operation), "moment_outbound_proof", 403);
   const event = decodeEvent(value);
-  need(new RegExp(`^djconnect-${clientType}-[A-Za-z0-9]{12}$`).test(event.device_id), "moment_recipient", 403);
+  need(/^djconnect-ios-[A-Za-z0-9]{12}$/.test(event.device_id), "moment_recipient", 403);
   const credential = await findInstallTokenByBearer(db, bearer);
   need(credential && credential.ha_install_id === event.ha_install_id, "moment_install_auth", 401);
   const principal = [credential.ha_install_id, credential.id, credential.token_hash, operation];
-  const producer = await db.prepare(`SELECT p.pairing_generation,p.core_public_spki,p.original_json,p.receipt_json,p.evidence_expires_at_ms
+  const producer = await db.prepare(`SELECT p.pairing_generation,p.core_public_spki,p.original_json,p.receipt_json,
+   p.evidence_expires_at_ms,p.distribution_receipt_sha256
    FROM native_paired_transport_originals p JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id
    AND t.token_hash=p.credential_hash AND t.disabled=0 WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=?
-   AND p.operation_id=? AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${nowSQL}`)
+   AND p.operation_id=? AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${nowSQL}
+   AND ${signedMobileCatalog}`)
    .bind(...principal).first<Producer>();
   need(producer && id(producer.pairing_generation), "moment_producer", 403);
   const original = JSON.parse(producer.original_json);
   const receipt = JSON.parse(producer.receipt_json);
   const environment = original.apns_environment;
-  need(original.client_type === clientType && (environment === "sandbox" || environment === "production") &&
-   receipt.version === 1 && receipt.state === "registered" && receipt.operation_id === operation &&
+  need(original.client_type === "ios" && (environment === "sandbox" || environment === "production") &&
+   receipt.version === 1 && receipt.state === "registered" && receipt.audience === "djconnect-installation-paired-transport" &&
+   receipt.operation_id === operation &&
    receipt.ha_install_id === credential.ha_install_id && receipt.install_credential_id === credential.id &&
    receipt.pairing_generation === producer.pairing_generation && receipt.core_key_thumbprint === original.core_key_thumbprint &&
-   receipt.client_type === clientType && receipt.apns_environment === environment &&
+   receipt.client_type === "ios" && receipt.apns_environment === environment &&
    receipt.evidence_expires_at_ms === producer.evidence_expires_at_ms, "moment_producer", 403);
   const [eventHash, owner, device] = await Promise.all([
    sha256Hex(canonical(event)),
    sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1", event.ha_install_id, event.ha_user_hash])),
-   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1", event.ha_install_id, clientType, event.device_id])),
+   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1", event.ha_install_id, "ios", event.device_id])),
   ]);
   need(original.owner_binding === owner && original.device_binding === device, "moment_recipient", 403);
   const spki = bytes(producer.core_public_spki, 91, false);
@@ -87,7 +95,7 @@ export function createMomentOutboundProofStore(db: D1Database, clientType: "ios"
   need(event.created_at_ms <= at + MAX_WITNESS_MS && at < event.expires_at_ms && at < producer.evidence_expires_at_ms,
    "moment_expired", 409);
   const authority = [...principal, producer.pairing_generation, producer.core_public_spki, producer.original_json,
-   producer.receipt_json, producer.evidence_expires_at_ms];
+   producer.receipt_json, producer.evidence_expires_at_ms, producer.distribution_receipt_sha256];
   return {credential, producer, event, eventHash, spki, authority, operation, environment};
  }
  return Object.freeze({

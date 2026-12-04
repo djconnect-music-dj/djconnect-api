@@ -13,6 +13,7 @@ import { dispatchNativeInstallationRequest } from "./native-push/installation-di
 import { dispatchOrdinaryActivityKitRequest } from "./live-activity/ordinary-runtime";
 import { dispatchPrivateReceivingRequest } from "./host-wake-receiving/dispatch";
 import { dispatchAppMoment } from "./watch-moment/dispatch";
+import { dispatchPortablePairedMomentsRequest } from "./watch-moment/portable-composition";
 export { AppMomentCoreAuthority } from "./watch-moment/core-authority";
 export { AppMomentCallbackSigner } from "./watch-moment/callback-signer";
 
@@ -89,6 +90,8 @@ export default {
 		if (ordinaryActivity) return await ordinaryActivity;
 		const privateReceiving = dispatchPrivateReceivingRequest(request, env, Date.now, fetch);
 		if (privateReceiving) return await privateReceiving;
+		const portableMoments = dispatchPortablePairedMomentsRequest(request, env);
+		if (portableMoments) return await portableMoments;
 		const moment = dispatchAppMoment(request, env);
 		if (moment) return await moment;
 		const issuerUnavailable = await dispatchSurfaceRequest(request, env);

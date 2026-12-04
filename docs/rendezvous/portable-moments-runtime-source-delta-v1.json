@@ -1,0 +1,33 @@
+{
+  "base_source": "7421332de4e6d0321376ffc2f470a4ac1dbc706d",
+  "baseline_source_map_sha256": "2d853fc76c2d003959b51df1440a75312507c18c3d16acc5381cfc575b853940",
+  "changes": {
+    "src/index.ts": {
+      "after": "0b0313c562e550b47827ed3fe90737b0fea20708549eb81650cabb1c3fc930ad",
+      "before": "55e4d36067b9f1cb8af24b9eb6e1e6243377372462fdb8b81e634945282d2d0f",
+      "revert": [
+        {
+          "offset": 1184,
+          "remove": 92,
+          "restore": ""
+        },
+        {
+          "offset": 3737,
+          "remove": 131,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "067108e6aea6007cd5dcc8dc4874ee63ba7d009f28f265759260d66cce641a53",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0030_portable_moment_outbound_challenges.sql": "32c82b7665871e5681f166c85136e9f01861b0dc238b90ebd6c555df0f2f7d91"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_PORTABLE_MOMENTS_RUNTIME_SOURCE_ONLY",
+  "source_additions": {
+    "src/watch-moment/outbound-proof.ts": "8a0dedae16cdc1653993ee728d7813c71883a5c451f447ca9d6a82454a9d1541",
+    "src/watch-moment/portable-composition.ts": "c409554a9e2ee15f2fc94e50d6a34d0aa0f9caa9d9974d37809f2a9e206f1798"
+  }
+}

@@ -525,8 +525,31 @@ async function ordinaryHostWakeRuntimeLayer(){
 }
 
 async function readBeforeOrdinaryHostWakeRuntime(name,raw){
+ raw=await readBeforePortableMomentsRuntime(name,raw);
  if(name!==ordinaryHostWakeRuntimeSource) return raw;
  return wrangler4164Previous(name,raw,await ordinaryHostWakeRuntimeLayer());
+}
+
+const portableMomentsRuntimePath='docs/rendezvous/portable-moments-runtime-source-delta-v1.json';
+const portableMomentsRuntimePin='a2ef093b7f592b549f25eba225056b0a754038d2b8b05a348c100008cdb99fec';
+const portableMomentsRuntimeSource='src/index.ts';
+const portableMomentsRuntimeAdditions=['src/watch-moment/outbound-proof.ts','src/watch-moment/portable-composition.ts'];
+const portableMomentsRuntimeReferences=['migrations/0030_portable_moment_outbound_challenges.sql'];
+
+async function portableMomentsRuntimeLayer(){
+ const raw=await readFile(join(repo,portableMomentsRuntimePath));
+ need(sha(raw)===portableMomentsRuntimePin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_PORTABLE_MOMENTS_RUNTIME_SOURCE_ONLY' &&
+      delta.base_source==='7421332de4e6d0321376ffc2f470a4ac1dbc706d' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[portableMomentsRuntimeSource]) && sameKeys(delta.source_additions,portableMomentsRuntimeAdditions) &&
+      sameKeys(delta.reference_additions,portableMomentsRuntimeReferences));
+ return delta;
+}
+
+async function readBeforePortableMomentsRuntime(name,raw){
+ if(name!==portableMomentsRuntimeSource) return raw;
+ return wrangler4164Previous(name,raw,await portableMomentsRuntimeLayer());
 }
 
 async function readBeforeNeutralPairedRuntime(name,raw){
@@ -669,6 +692,23 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const portableMoments=await portableMomentsRuntimeLayer();
+ need(plan.reference_hashes[portableMomentsRuntimePath]===portableMomentsRuntimePin &&
+      plan.source_provenance.portable_moments_runtime_delta_sha256===portableMomentsRuntimePin &&
+      plan.source_provenance.portable_moments_runtime_source_map_sha256===portableMoments.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===portableMoments.effective_source_map_sha256);
+ const portableMomentsEntry=portableMoments.changes[portableMomentsRuntimeSource];
+ need(plan.source_hashes[portableMomentsRuntimeSource]===portableMomentsEntry.after);
+ await readBeforePortableMomentsRuntime(portableMomentsRuntimeSource,await readFile(join(repo,portableMomentsRuntimeSource)));
+ plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
+ for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[portableMomentsRuntimePath];
+ need(mapHash(plan.source_hashes)===portableMoments.baseline_source_map_sha256);
  const hostWake=await ordinaryHostWakeRuntimeLayer();
  need(plan.reference_hashes[ordinaryHostWakeRuntimePath]===ordinaryHostWakeRuntimePin &&
       plan.source_provenance.ordinary_host_wake_runtime_delta_sha256===ordinaryHostWakeRuntimePin &&
