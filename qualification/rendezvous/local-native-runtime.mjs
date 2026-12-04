@@ -502,8 +502,31 @@ async function ordinaryActivityKitRuntimeLayer(){
 }
 
 async function readBeforeOrdinaryActivityKitRuntime(name,raw){
+ raw=await readBeforeOrdinaryHostWakeRuntime(name,raw);
  if(name!==ordinaryActivityKitRuntimeSource) return raw;
  return wrangler4164Previous(name,raw,await ordinaryActivityKitRuntimeLayer());
+}
+
+const ordinaryHostWakeRuntimePath='docs/rendezvous/ordinary-host-wake-runtime-source-delta-v1.json';
+const ordinaryHostWakeRuntimePin='54d5ad81ce56ce7d8c203fc543acf3e4751f858192a08eadffec9b37da3f1779';
+const ordinaryHostWakeRuntimeSource='src/host-wake-receiving/dispatch.ts';
+const ordinaryHostWakeRuntimeAdditions=['src/host-wake-receiving/ordinary-issuer.ts', 'src/host-wake-receiving/ordinary-native-role.ts', 'src/host-wake-receiving/ordinary-paired-witness.ts', 'src/host-wake-receiving/ordinary-runtime.ts', 'src/host-wake-receiving/ordinary-target.ts', 'src/host-wake-receiving/ordinary-wake.ts'];
+const ordinaryHostWakeRuntimeReferences=['migrations/0029_ordinary_host_wake.sql'];
+
+async function ordinaryHostWakeRuntimeLayer(){
+ const raw=await readFile(join(repo,ordinaryHostWakeRuntimePath));
+ need(sha(raw)===ordinaryHostWakeRuntimePin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_HOST_WAKE_RUNTIME_SOURCE_ONLY' &&
+      delta.base_source==='a53191ab237fe38081f25df307d9f9638f15a477' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[ordinaryHostWakeRuntimeSource]) && sameKeys(delta.source_additions,ordinaryHostWakeRuntimeAdditions) &&
+      sameKeys(delta.reference_additions,ordinaryHostWakeRuntimeReferences));
+ return delta;
+}
+
+async function readBeforeOrdinaryHostWakeRuntime(name,raw){
+ if(name!==ordinaryHostWakeRuntimeSource) return raw;
+ return wrangler4164Previous(name,raw,await ordinaryHostWakeRuntimeLayer());
 }
 
 async function readBeforeNeutralPairedRuntime(name,raw){
@@ -646,6 +669,23 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const hostWake=await ordinaryHostWakeRuntimeLayer();
+ need(plan.reference_hashes[ordinaryHostWakeRuntimePath]===ordinaryHostWakeRuntimePin &&
+      plan.source_provenance.ordinary_host_wake_runtime_delta_sha256===ordinaryHostWakeRuntimePin &&
+      plan.source_provenance.ordinary_host_wake_runtime_source_map_sha256===hostWake.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===hostWake.effective_source_map_sha256);
+ const hostWakeEntry=hostWake.changes[ordinaryHostWakeRuntimeSource];
+ need(plan.source_hashes[ordinaryHostWakeRuntimeSource]===hostWakeEntry.after);
+ await readBeforeOrdinaryHostWakeRuntime(ordinaryHostWakeRuntimeSource,await readFile(join(repo,ordinaryHostWakeRuntimeSource)));
+ plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
+ for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryHostWakeRuntimePath];
+ need(mapHash(plan.source_hashes)===hostWake.baseline_source_map_sha256);
  const activity=await ordinaryActivityKitRuntimeLayer();
  need(plan.reference_hashes[ordinaryActivityKitRuntimePath]===ordinaryActivityKitRuntimePin &&
       plan.source_provenance.ordinary_activitykit_runtime_delta_sha256===ordinaryActivityKitRuntimePin &&

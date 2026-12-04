@@ -1,0 +1,37 @@
+{
+  "base_source": "a53191ab237fe38081f25df307d9f9638f15a477",
+  "baseline_source_map_sha256": "5e1834aadfeb74000bb5e6c4a333e9febb8a556766a63bd3ac7d7c357df4709c",
+  "changes": {
+    "src/host-wake-receiving/dispatch.ts": {
+      "after": "2fc1664d10a4e43df081199d9c7f38a202f06dbfdb7fd6a586a0879a77461700",
+      "before": "702e500715ad16f34fe6676c0b177061f8efc3f9d3d09cadd14deca82e3f0553",
+      "revert": [
+        {
+          "offset": 118,
+          "remove": 68,
+          "restore": ""
+        },
+        {
+          "offset": 3460,
+          "remove": 111,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "2d853fc76c2d003959b51df1440a75312507c18c3d16acc5381cfc575b853940",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0029_ordinary_host_wake.sql": "3af65e082ee582fcfeea383967ff268f4a3f8c8819aa0482c31eafcd3b4a1e60"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_HOST_WAKE_RUNTIME_SOURCE_ONLY",
+  "source_additions": {
+    "src/host-wake-receiving/ordinary-issuer.ts": "a6d8fb67f4f66e36d18cfd417d68ec8e8ffc7056e94fa52d4929b50bff1049f7",
+    "src/host-wake-receiving/ordinary-native-role.ts": "5f1eac80767ca762e02fb96ad145fec56954dc529b77a7839f8fdbfb777879df",
+    "src/host-wake-receiving/ordinary-paired-witness.ts": "1d3593b5495db4f38ee2cb4cba4dd10aac2de3750bbcb0305a097fb0a5b80a29",
+    "src/host-wake-receiving/ordinary-runtime.ts": "4990846a86cdec87f948549e9a42f4e40bd1a6d7377fb7ecfb256acbb166baba",
+    "src/host-wake-receiving/ordinary-target.ts": "d8114678ff56bf9937696ab4fd96528d5960e0f6430256cb1462cfd8204a43a7",
+    "src/host-wake-receiving/ordinary-wake.ts": "0db263138a95605e9811b10e1bcd6c309d2f88bc673bd9887119e08782ce2c54"
+  }
+}
