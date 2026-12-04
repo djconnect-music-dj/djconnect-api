@@ -1,0 +1,157 @@
+{
+  "base_source": "8ec75311b7c5feafa525bbdf248ff81c2e9ec4b0",
+  "baseline_source_map_sha256": "9be67c170fd32e6397cac388caf9eb45e9337a471ea7410ac49a17bc119d7fef",
+  "changes": {
+    "src/index.ts": {
+      "after": "e006899410d3175b93bf40557ef1163411afb9cf6561b109703aeedf408eb32e",
+      "before": "efc571bc13370f065265354bcdaa028ceeed66b34f0f3867e76c7227379f25b4",
+      "revert": [
+        {
+          "offset": 957,
+          "remove": 82,
+          "restore": ""
+        },
+        {
+          "offset": 3614,
+          "remove": 117,
+          "restore": ""
+        }
+      ]
+    },
+    "src/ordinary-alerts/consent.ts": {
+      "after": "9c3e03e28738eaedd80ccbdb08c5c7874e0ca84a11b9d3baf2a3217a06c354c2",
+      "before": "1bb5fcfb30868fc33868e177a7d2dec929d0ad008baf287ca5bc1df64c850cb1",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 48,
+          "restore": "import {base64Encode, base64Url, sha256Hex} from \"../crypto\";\nimport {findInstallTokenByBearer} from \"../repositories/installTokens\";\n"
+        },
+        {
+          "offset": 170,
+          "remove": 136,
+          "restore": ""
+        },
+        {
+          "offset": 554,
+          "remove": 0,
+          "restore": "const nowSQL = \"CAST(unixepoch('subsec')*1000 AS INTEGER)\";\n"
+        },
+        {
+          "offset": 1402,
+          "remove": 58,
+          "restore": "interface Principal {\n"
+        },
+        {
+          "offset": 1496,
+          "remove": 0,
+          "restore": " transport_operation_id: string;\n apns_environment: \"sandbox\" | \"production\";\n"
+        },
+        {
+          "offset": 1531,
+          "remove": 0,
+          "restore": " ha_install_id: string;\n install_credential_id: string;\n pairing_generation: string;\n device_id: string;\n client_type: \"ios\";\n profile_binding: string;\n"
+        },
+        {
+          "offset": 2109,
+          "remove": 0,
+          "restore": "}\ninterface Paired {\n core_public_spki: string;\n original_json: string;\n receipt_json: string;\n evidence_expires_at_ms: number;\n distribution_receipt_sha256: string;\n"
+        },
+        {
+          "offset": 5022,
+          "remove": 0,
+          "restore": "const signedMobileCatalog = 'EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d\\n'\n + \"WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'\\n\"\n + \"AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))\";\nconst pairedWhere = 'p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=?\\n'\n + 'AND p.pairing_generation=? AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL\\n'\n + 'AND p.evidence_expires_at_ms>'+nowSQL+' AND '+signedMobileCatalog;\nconst pairedSelect = 'FROM native_paired_transport_originals p JOIN install_tokens t\\n'\n + 'ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0\\n'\n + 'WHERE '+pairedWhere;\nconst activePair = 'EXISTS(SELECT 1 '+pairedSelect+' AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?\\n'\n + 'AND p.evidence_expires_at_ms=? AND p.distribution_receipt_sha256=?)';\n"
+        },
+        {
+          "offset": 6110,
+          "remove": 0,
+          "restore": "const noCompetingPair=\"NOT EXISTS(SELECT 1 FROM native_paired_transport_originals other JOIN install_tokens t2\"\n +\" ON t2.id=other.credential_id AND t2.ha_install_id=other.ha_install_id AND t2.token_hash=other.credential_hash AND t2.disabled=0\"\n +\" WHERE other.ha_install_id=? AND other.retired=0 AND other.receipt_json IS NOT NULL AND other.evidence_expires_at_ms>\"+nowSQL\n +\" AND json_extract(other.original_json,'$.device_binding')=? AND (other.credential_id<>? OR other.operation_id<>?))\";\n"
+        },
+        {
+          "offset": 8313,
+          "remove": 169,
+          "restore": "  need(/^djci_[A-Za-z0-9_-]{43}$/.test(bearer),error,401);\n  const credential=await findInstallTokenByBearer(db,bearer);\n  need(credential && credential.id===original.install_credential_id && credential.ha_install_id===original.ha_install_id,error,403);\n  const principal=[original.ha_install_id,credential.id,credential.token_hash,original.transport_operation_id,original.pairing_generation];\n  const pair=await db.prepare(\"SELECT p.core_public_spki,p.original_json,p.receipt_json,p.evidence_expires_at_ms,p.distribution_receipt_sha256 \"+pairedSelect)\n   .bind(...principal).first<Paired>();\n  need(pair && time(signal)<pair.evidence_expires_at_ms,error,403);\n  const saved=JSON.parse(pair.original_json), receipt=JSON.parse(pair.receipt_json);\n  const spki=Uint8Array.from(atob(pair.core_public_spki),char=>char.charCodeAt(0));\n  need(spki.byteLength===91 && base64Encode(spki)===pair.core_public_spki,error,403);\n  const thumbprint=toHex(new Uint8Array(await crypto.subtle.digest(\"SHA-256\",spki)));\n  need(saved.version===1 && saved.client_type===\"ios\" && saved.operation_id===original.transport_operation_id\n   && saved.pairing_generation===original.pairing_generation && saved.apns_environment===original.apns_environment\n   && saved.owner_binding===await sha256Hex(canonical([\"DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1\",original.ha_install_id,original.profile_binding]))\n   && saved.device_binding===await sha256Hex(canonical([\"DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1\",original.ha_install_id,\"ios\",original.device_id]))\n   && saved.core_key_thumbprint===thumbprint && receipt.core_key_thumbprint===thumbprint,error,403);\n  need(receipt.version===1 && receipt.state===\"registered\" && receipt.audience===\"djconnect-installation-paired-transport\"\n   && receipt.operation_id===original.transport_operation_id && receipt.pairing_generation===original.pairing_generation\n   && receipt.ha_install_id===credential.ha_install_id && receipt.install_credential_id===credential.id\n   && receipt.client_type===\"ios\" && receipt.apns_environment===original.apns_environment\n   && receipt.evidence_expires_at_ms===pair.evidence_expires_at_ms,error,403);\n"
+        },
+        {
+          "offset": 8769,
+          "remove": 73,
+          "restore": "  const gates=[activePair];\n  const values=[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,pair.evidence_expires_at_ms,\n   pair.distribution_receipt_sha256];\n"
+        },
+        {
+          "offset": 8914,
+          "remove": 96,
+          "restore": "   hex(saved.pair_binding);\n   gates.push(noCompetingPair);\n   values.push(original.ha_install_id,saved.device_binding,credential.id,original.transport_operation_id);\n"
+        },
+        {
+          "offset": 9144,
+          "remove": 113,
+          "restore": "     && savedBinding.pair_binding===saved.pair_binding && savedBinding.pairing_generation===original.pairing_generation\n"
+        },
+        {
+          "offset": 12093,
+          "remove": 113,
+          "restore": "    credential_id:credential.id,pair_binding:saved.pair_binding,pairing_generation:original.pairing_generation,\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/delivery.ts": {
+      "after": "c5349394c2b3f202e39f4035f91075b9ade75a92de1a7faa7382990f6df1a775",
+      "before": "22d9d110e5f8ab8d8dca4bb4089a2dac996bca45b6f743088648630ff7f5a400",
+      "revert": [
+        {
+          "offset": 6032,
+          "remove": 989,
+          "restore": "/** Source-only compatibility gate for the unsigned legacy Ask DJ sender. An\n * ordinary positive or negative decision reserves this device for signed delivery. */\n"
+        },
+        {
+          "offset": 7190,
+          "remove": 97,
+          "restore": " const row=await db.prepare(\"SELECT 1 FROM ordinary_alert_consent_receipts WHERE ha_install_id=? AND device_id=? AND channel='ask_dj' LIMIT 1\")\n  .bind(r.ha_install_id,r.device_id).first();\n"
+        }
+      ]
+    },
+    "src/services/pushDelivery.ts": {
+      "after": "8f75bf80aab5da5edf64db16161cc35df214bac7c6123d084eb756eb047e3330",
+      "before": "bfaf8d807417048b18d6cb437e1e71847d9406579003b44ee614695d5e039c42",
+      "revert": [
+        {
+          "offset": 76,
+          "remove": 130,
+          "restore": ""
+        },
+        {
+          "offset": 898,
+          "remove": 342,
+          "restore": "export async function isAlertRecipientCurrent(db: D1Database, registration: Registration, credentialId: string): Promise<boolean> {\n"
+        },
+        {
+          "offset": 1419,
+          "remove": 359,
+          "restore": "\t\tAND EXISTS (SELECT 1 FROM install_tokens WHERE id = ? AND ha_install_id = registrations.ha_install_id AND disabled = 0)`)\n\t\t.bind(registration.id, registration.ha_install_id, registration.apns_token_nonce, registration.categories_json, credentialId).first();\n"
+        },
+        {
+          "offset": 1803,
+          "remove": 170,
+          "restore": "export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {\n"
+        },
+        {
+          "offset": 2769,
+          "remove": 269,
+          "restore": "\t\t\tif (!await isAlertRecipientCurrent(env.DB, registration, credentialId)) throw registrationChanged;\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "95a843907f731ff2c7b586fff9c52681e1300c586f21bfde114a2acb6d2ed73e",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0035_ordinary_ask_dj_deliveries.sql": "9382b844f43e9fd48e94ac4f0d78b51ec30f9618cdf1bf0ca2d564e1a2df3edd"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ASK_DJ_OUTBOUND_SOURCE_ONLY",
+  "source_additions": {
+    "src/ordinary-alerts/ask-dj-outbound.ts": "a54656dc008d3e8f952c0b2811d379f030eaf8e95b55765b37be3a062a6bf0c1",
+    "src/ordinary-alerts/ask-dj-wire.ts": "3dea9481302e6ff3a5da5d07a9a37a921a9eedb760ed80b7d2990eb732850976",
+    "src/ordinary-alerts/paired-authority.ts": "b4439cd5ed50f357d149026329fcea20ed4ac935dae1c53e5fcf8f072f778b55"
+  }
+}

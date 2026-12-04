@@ -2651,7 +2651,7 @@ def ordinary_alert_runtime_delta():
 
 
 def read_before_ordinary_alert_runtime(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_ask_dj_outbound(name)
     if name != ORDINARY_ALERT_RUNTIME_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_runtime_delta()['changes'][name])
@@ -2778,7 +2778,7 @@ def ordinary_alert_reacquisition_delta():
 
 
 def read_before_ordinary_alert_reacquisition(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_ask_dj_outbound(name)
     if name != ORDINARY_ALERT_REACQUISITION_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_reacquisition_delta()['changes'][name])
@@ -2815,6 +2815,42 @@ def read_before_ordinary_host_wake_target_policy(name):
     if name not in ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_host_wake_target_policy_delta()['changes'][name])
+
+
+ORDINARY_ASK_DJ_OUTBOUND_PATH = 'docs/rendezvous/ordinary-ask-dj-outbound-source-delta-v1.json'
+ORDINARY_ASK_DJ_OUTBOUND_PIN = '2c123bd71a7a74b4f1391533093161dc15a9f548654400cef656f590c39f7019'
+ORDINARY_ASK_DJ_OUTBOUND_MAP = '95a843907f731ff2c7b586fff9c52681e1300c586f21bfde114a2acb6d2ed73e'
+ORDINARY_ASK_DJ_OUTBOUND_CHANGES = {'src/index.ts', 'src/ordinary-alerts/consent.ts',
+                                   'src/ordinary-alerts/delivery.ts', 'src/services/pushDelivery.ts'}
+ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS = {'src/ordinary-alerts/ask-dj-outbound.ts', 'src/ordinary-alerts/ask-dj-wire.ts',
+                                    'src/ordinary-alerts/paired-authority.ts'}
+ORDINARY_ASK_DJ_OUTBOUND_REFERENCES = {'migrations/0035_ordinary_ask_dj_deliveries.sql'}
+SOURCE_PROVENANCE.update(ordinary_ask_dj_outbound_delta_sha256=ORDINARY_ASK_DJ_OUTBOUND_PIN,
+                         ordinary_ask_dj_outbound_source_map_sha256=ORDINARY_ASK_DJ_OUTBOUND_MAP)
+
+
+def ordinary_ask_dj_outbound_delta():
+    delta = pinned_working_proof(ORDINARY_ASK_DJ_OUTBOUND_PATH, ORDINARY_ASK_DJ_OUTBOUND_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ASK_DJ_OUTBOUND_SOURCE_ONLY'
+            and delta['base_source'] == '8ec75311b7c5feafa525bbdf248ff81c2e9ec4b0'
+            and delta['baseline_source_map_sha256'] == ORDINARY_HOST_WAKE_TARGET_POLICY_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ASK_DJ_OUTBOUND_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_ASK_DJ_OUTBOUND_CHANGES
+            and set(delta['source_additions']) == ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
+            and set(delta['reference_additions']) == ORDINARY_ASK_DJ_OUTBOUND_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_ask_dj_outbound(name):
+    raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_ASK_DJ_OUTBOUND_CHANGES:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_ask_dj_outbound_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -3230,7 +3266,7 @@ def baseline():
         require(sources[name] == change['before'] == digest(read_before_ordinary_alert_delivery(name)))
         sources[name] = change['after']
     for name, pin in delivery['source_additions'].items():
-        require(name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        require(name not in sources and digest(read_before_ordinary_ask_dj_outbound(name)) == pin)
         sources[name] = pin
     require(source_map_digest(sources) == ORDINARY_ALERT_DELIVERY_MAP)
     refs[ORDINARY_ALERT_DELIVERY_PATH] = ORDINARY_ALERT_DELIVERY_PIN
@@ -3247,6 +3283,16 @@ def baseline():
         sources[name] = change['after']
     require(source_map_digest(sources) == ORDINARY_HOST_WAKE_TARGET_POLICY_MAP)
     refs[ORDINARY_HOST_WAKE_TARGET_POLICY_PATH] = ORDINARY_HOST_WAKE_TARGET_POLICY_PIN
+    ask_dj_outbound = ordinary_ask_dj_outbound_delta()
+    for name, change in ask_dj_outbound['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_ordinary_ask_dj_outbound(name)))
+        sources[name] = change['after']
+    for mapping, additions in ((sources, ask_dj_outbound['source_additions']), (refs, ask_dj_outbound['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_ASK_DJ_OUTBOUND_MAP)
+    refs[ORDINARY_ASK_DJ_OUTBOUND_PATH] = ORDINARY_ASK_DJ_OUTBOUND_PIN
     return sources, refs
 
 
