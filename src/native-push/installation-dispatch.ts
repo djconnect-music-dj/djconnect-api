@@ -1,4 +1,5 @@
 import { createInstallationSurfaceEnrol, installationEnrolPath } from "./installation-surface-enrol";
+import { createPairedTransportEnrollment, pairedTransportPrefix } from "./paired-transport";
 import type { AppEnv } from "../types";
 import { createInstallationPublisher, installationPrefix } from "./installation-publisher";
 import { createInstallationFirstKey } from "./installation-first-key";
@@ -17,6 +18,9 @@ export function dispatchNativeInstallationRequest(request: Request, env: unknown
  const selected = env as AppEnv;
  const db = selected.DB;
  const current = () => selected.DB === db;
+ if (path === pairedTransportPrefix.slice(0, -1) || path.startsWith(pairedTransportPrefix)) {
+  return createPairedTransportEnrollment(db, () => current() && selected.NATIVE_PAIRED_TRANSPORT_ENABLED === "1")(request);
+ }
  if (path === installationEnrolPath) return createInstallationSurfaceEnrol(selected, current)(request);
  if (path === reauthorizationPrefix+"challenge" || path === reauthorizationPrefix+"register")
   return createInstallationReauthorization(selected, current)(request);

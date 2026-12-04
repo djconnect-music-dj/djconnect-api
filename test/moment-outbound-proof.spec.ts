@@ -5,7 +5,7 @@ import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import optInSchema from "../migrations/0019_app_moment_opt_in.sql?raw";
 import operationSchema from "../migrations/0020_watch_moment_operations.sql?raw";
 import ownerSchema from "../migrations/0021_app_moment_owner.sql?raw";
-import pairedSchema from "../src/native-push/paired-transport.sql?raw";
+import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import challengeSchema from "../src/watch-moment/outbound-proof.sql?raw";
 import { base64Encode, base64Url, encryptSecret, sha256Hex } from "../src/crypto";
 import { issueInstallToken } from "../src/repositories/installTokens";
@@ -43,8 +43,12 @@ async function pair(clientType: "ios" | "macos" = "ios", withConsent = true) {
   device_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",installation,clientType,device])),
   core_key_thumbprint: new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).toHex(),
   client_type: clientType, apns_environment: apnsEnvironment};
- const challenged = await post("native/installation/transport/challenge", original);
- expect(challenged.status).toBe(200);
+ // Synthetic provisional row for this recipient-only fixture. The dedicated
+ // Worker entrypoint tests own distribution-gated first-key enrollment.
+ await env.DB.prepare(`INSERT INTO native_paired_transport_originals
+  (credential_id,credential_hash,ha_install_id,operation_id,pairing_generation,pair_binding,original_json,challenge_json,challenge_expires_at_ms)
+  VALUES (?,?,?,?,?,?,?,?,?)`).bind(credential.id,credential.tokenHash,installation,op,generation,original.pair_binding,
+   canonical(original),"{}",Date.now()+60_000).run();
  const {ciphertext, nonce, keyVersion} = await encryptSecret("e".repeat(64), encryption);
  await env.DB.prepare(`INSERT INTO registrations (id,ha_install_id,ha_user_hash,moment_owner_hash,device_id,client_type,topic,
   app_bundle_id,categories_json,apns_environment,apns_token_hash,apns_token_ciphertext,apns_token_nonce,apns_token_key_version)

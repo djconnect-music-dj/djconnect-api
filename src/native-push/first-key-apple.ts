@@ -10,6 +10,7 @@ interface OriginalAppleKey {
  readonly key_id_b64: string;
  readonly public_key_spki_b64: string;
  readonly policy_json: string;
+ readonly bundle_version: string;
  readonly evidence_expires_at_ms: number;
  readonly status_expires_at_ms: number;
  readonly counter: 0;
@@ -49,7 +50,7 @@ export function createWidgetFirstKeyAppleVerifier(
                 Date.now() >= Math.min(expiresAt, evidence.expires, evidence.statusExpiresAt) || deadline.aborted) return false;
             const result = Object.freeze({kind: "native_first_key_apple_crypto_only" as const});
             originals.set(result, {transcript: Uint8Array.from(transcript), deadline: expiresAt,
-                key: Object.freeze({key_id_b64: keyId, public_key_spki_b64: evidence.public_key_spki_b64,
+                key: Object.freeze({key_id_b64: keyId, public_key_spki_b64: evidence.public_key_spki_b64, bundle_version: evidence.bundle_version,
                     policy_json: canonical({profile: "host_wake_apple_assertion_properties_v2",
                         app_identifier: selected.app_identifier, bundle_version: evidence.bundle_version,
                         launch_validation_category_b64: evidence.launch_validation_category_b64}),

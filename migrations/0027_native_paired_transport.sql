@@ -1,5 +1,4 @@
--- Qualification schema for a neutral, device-bound first-key original.
--- A protected composition must select this alongside both paired participants.
+-- Neutral device-bound first trust; no push consent or recipient grant.
 CREATE TABLE native_paired_transport_originals (
  credential_id TEXT NOT NULL,
  credential_hash TEXT NOT NULL,
@@ -11,6 +10,7 @@ CREATE TABLE native_paired_transport_originals (
  challenge_json TEXT NOT NULL,
  challenge_expires_at_ms INTEGER NOT NULL,
  apple_policy_sha256 TEXT,
+ distribution_receipt_sha256 TEXT,
  core_public_spki TEXT,
  evidence_expires_at_ms INTEGER,
  apple_key_sha256 TEXT UNIQUE,
