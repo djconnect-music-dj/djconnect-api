@@ -641,6 +641,59 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect(fetcher).not.toHaveBeenCalled();
  });
 
+ it("reacquires an unregistered same-token recipient and keeps both decisions OFF until explicit re-opt-in", async () => {
+  await (await pair("production"))();
+  const ask=await commitAlertChoice("ask_dj");
+  const moment=await commitAlertChoice(CATEGORY);
+  const offAsk=await commitAlertChoice("ask_dj","withdraw",receiptRef(ask));
+  const offMoment=await commitAlertChoice(CATEGORY,"withdraw",receiptRef(moment));
+  const remove = async (registration_id:string) => {
+   const response=await post("unregister",{ha_install_id:installation,device_id:device,client_type:"ios",registration_id});
+   expect(response.status).toBe(200);
+   expect(await response.json()).toMatchObject({disabled:1});
+  };
+  expect((await postAlert("/challenge",await rotationOriginal(ask.registration_id,alertToken))).status).toBe(403);
+  await remove(ask.registration_id);
+  await registerConsent(true);
+  const previousCandidate=(await env.DB.prepare("SELECT id FROM registrations").first<{id:string}>())!;
+  expect(previousCandidate.id).not.toBe(ask.registration_id);
+  const stale=await issueAlertHttp(await rotationOriginal(ask.registration_id,alertToken));
+  await remove(previousCandidate.id);
+  await registerConsent(true);
+  expect((await postAlert("",{proof:stale,apns_token:alertToken})).status).toBe(409);
+  expect((await postAlert("/challenge",await alertOriginal("ask_dj","register",receiptRef(offAsk)))).status).toBe(403);
+
+  const renewed=await issueAlertHttp(await rotationOriginal(ask.registration_id,alertToken));
+  const response=await postAlert("",{proof:renewed,apns_token:alertToken});
+  expect(response.status).toBe(200);
+  const target=await response.json<{registration_id:string,recipient_generation:number}>();
+  const exactRow=await env.DB.prepare("SELECT id,apns_token_hash,apns_token FROM registrations").first();
+  expect(target).toMatchObject({state:"rotated",registration_id:exactRow?.id,recipient_generation:2});
+  expect(exactRow).toMatchObject({apns_token_hash:await sha256Hex(alertToken),apns_token:null});
+  expect(await (await postAlert("/status",renewed)).json()).toEqual(target);
+  const currentChoices=() => env.DB.prepare("SELECT channel,state,consent_generation FROM ordinary_alert_consent_receipts"
+   +" WHERE sequence IN (SELECT max(sequence) FROM ordinary_alert_consent_receipts GROUP BY channel) ORDER BY channel").all();
+  expect((await currentChoices()).results).toEqual([
+   {channel:"ask_dj",state:"withdrawn",consent_generation:offAsk.consent_generation},
+   {channel:CATEGORY,state:"withdrawn",consent_generation:offMoment.consent_generation},
+  ]);
+  const registration=(await env.DB.prepare("SELECT * FROM registrations").first<Registration>())!;
+  const producer={credentialId:credential.id,transportOperationId:op,pairingGeneration:generation,profileBinding:owner};
+  const askDelivery={channel:"ask_dj",privateReply:true} as const;
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,askDelivery,registration)).toBeNull();
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,{channel:CATEGORY},registration)).toBeNull();
+  const reopt=await commitAlertChoice("ask_dj","register",receiptRef(offAsk));
+  expect(reopt).toMatchObject({registration_id:target.registration_id,state:"registered",channel:"ask_dj"});
+  expect(reopt.consent_generation).not.toBe(offAsk.consent_generation);
+  expect((await currentChoices()).results).toEqual([
+   {channel:"ask_dj",state:"registered",consent_generation:reopt.consent_generation},
+   {channel:CATEGORY,state:"withdrawn",consent_generation:offMoment.consent_generation},
+  ]);
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,askDelivery,registration)).not.toBeNull();
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,{channel:CATEGORY},registration)).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
  it("rechecks pairing revocation inside the rotation transaction", async () => {
   await (await pair("production",false))();
   const ask=await commitAlertChoice("ask_dj");

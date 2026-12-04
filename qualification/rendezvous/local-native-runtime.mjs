@@ -634,6 +634,20 @@ function readBeforeOrdinaryAlertDelivery(name,raw,delta){
  return wrangler4164Previous(name,raw,delta);
 }
 
+const ordinaryAlertReacquisitionPath='docs/rendezvous/ordinary-alert-recipient-reacquisition-source-delta-v1.json';
+const ordinaryAlertReacquisitionPin='6a20ad2888f1094577fd27bdd4cc2d12acdce00d1f25d72e1ba7961928765523';
+const ordinaryAlertReacquisitionSource=ordinaryAlertRotationSource;
+
+async function ordinaryAlertReacquisitionLayer(){
+ const raw=await readFile(join(repo,ordinaryAlertReacquisitionPath));
+ need(sha(raw)===ordinaryAlertReacquisitionPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_ALERT_RECIPIENT_REACQUISITION_SOURCE_ONLY' &&
+      delta.base_source==='7927ef959f27cec633c33b5452b18c9dad608b89' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[ordinaryAlertReacquisitionSource]));
+ return delta;
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -774,6 +788,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryReacquisition=await ordinaryAlertReacquisitionLayer();
+ need(plan.reference_hashes[ordinaryAlertReacquisitionPath]===ordinaryAlertReacquisitionPin &&
+      plan.source_provenance.ordinary_alert_reacquisition_delta_sha256===ordinaryAlertReacquisitionPin &&
+      plan.source_provenance.ordinary_alert_reacquisition_source_map_sha256===ordinaryReacquisition.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryReacquisition.effective_source_map_sha256);
+ const reacquisitionEntry=ordinaryReacquisition.changes[ordinaryAlertReacquisitionSource];
+ need(plan.source_hashes[ordinaryAlertReacquisitionSource]===reacquisitionEntry.after);
+ const priorConsent=wrangler4164Previous(ordinaryAlertReacquisitionSource,
+  await readFile(join(repo,ordinaryAlertReacquisitionSource)),ordinaryReacquisition);
+ plan.source_hashes[ordinaryAlertReacquisitionSource]=reacquisitionEntry.before;
+ delete plan.reference_hashes[ordinaryAlertReacquisitionPath];
+ need(mapHash(plan.source_hashes)===ordinaryReacquisition.baseline_source_map_sha256);
  const ordinaryDelivery=await ordinaryAlertDeliveryLayer();
  need(plan.reference_hashes[ordinaryAlertDeliveryPath]===ordinaryAlertDeliveryPin &&
       plan.source_provenance.ordinary_alert_delivery_delta_sha256===ordinaryAlertDeliveryPin &&
@@ -816,7 +842,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryRotation.effective_source_map_sha256);
  const rotationEntry=ordinaryRotation.changes[ordinaryAlertRotationSource];
  need(plan.source_hashes[ordinaryAlertRotationSource]===rotationEntry.after);
- readBeforeOrdinaryAlertRotation(ordinaryAlertRotationSource,await readFile(join(repo,ordinaryAlertRotationSource)),ordinaryRotation);
+ readBeforeOrdinaryAlertRotation(ordinaryAlertRotationSource,priorConsent,ordinaryRotation);
  plan.source_hashes[ordinaryAlertRotationSource]=rotationEntry.before;
  for(const [name,pin] of Object.entries(ordinaryRotation.reference_additions)){
   need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
@@ -835,7 +861,8 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const raw=readBeforeOrdinaryAlertRotation(name,await readFile(join(repo,name)),ordinaryRotation);
+   const current=name===ordinaryAlertReacquisitionSource?priorConsent:await readFile(join(repo,name));
+   const raw=readBeforeOrdinaryAlertRotation(name,current,ordinaryRotation);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
