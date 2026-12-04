@@ -72,7 +72,7 @@ export function dispatchOrdinaryHostWakeRequest(request:Request,environment:unkn
    if (issuer) return await createOrdinaryHostWakeIssuer(db,providers,current,now)(request) ?? unavailable();
    if (path.startsWith(ordinaryNativeRolePrefix)) return await createOrdinaryNativeRoleHttp(db,current,now,fetcher)(request) ?? unavailable();
    if (path.startsWith(ordinaryOriginPrefix)) return await createOrdinaryOriginHttp(db,current,now)(request) ?? unavailable();
-   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,now)(request) ?? unavailable();
+   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,providers,now)(request) ?? unavailable();
    if (path.startsWith(ordinaryWakePrefix)) return await createOrdinaryOutboundWakeHttp(db,providers,encryptionKey,current,fetcher,now)(request) ?? unavailable();
    return await createOrdinaryHostWakeWitnessHttp(db,current,now)(request) ?? unavailable();
   } catch {return unavailable();}
