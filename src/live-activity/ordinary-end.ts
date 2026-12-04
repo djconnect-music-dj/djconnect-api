@@ -25,14 +25,14 @@ const retained = `FROM ordinary_activity_targets a
  JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
  WHERE a.credential_id=? AND a.transport_operation_id=? AND a.activity_id=? AND a.registration_operation_id=?
  AND a.consent_generation=? AND a.session_binding_sha256=? AND a.expires_at_ms>${sqlNow} AND p.credential_hash=? AND p.ha_install_id=?
- AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0
+ AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0
  AND r.apple_key_sha256=p.apple_key_sha256 AND d.retired=0
  AND NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals w WHERE w.credential_id=a.credential_id
   AND w.transport_operation_id=a.transport_operation_id AND w.consent_generation=a.consent_generation)`;
 const once = `NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
-const topic = "dev.djconnect.ios.push-type.liveactivity";
+export const ACTIVITY_APNS_TOPIC = "dev.djconnect.ios.push-type.liveactivity";
 type Realm = "sandbox"|"production";
-interface ActivityProvider extends ProviderConfiguration {readonly environment:Realm;readonly topic:typeof topic}
+export interface ActivityProvider extends ProviderConfiguration {readonly environment:Realm;readonly topic:typeof ACTIVITY_APNS_TOPIC}
 interface Target {
  original_json:string; attributes_utf8_b64u:string; distribution_receipt_sha256:string; expires_at_ms:number;
  token_ciphertext:string; token_nonce:string; role_core_public_key_spki_b64:string; role_core_key_thumbprint:string;
@@ -174,7 +174,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:retainedTarget.build,expiresAt:pending.deadline_ms},now));
    need(release.signedEnvironmentReceiptSha256===retainedTarget.distribution_receipt_sha256);
    const selected=providers[release.environment];
-   need(selected?.environment===release.environment && selected.topic===topic && selected.APNS_TEAM_ID===release.team);
+   need(selected?.environment===release.environment && selected.topic===ACTIVITY_APNS_TOPIC && selected.APNS_TEAM_ID===release.team);
    const config=Object.freeze({...selected});
    const guard=()=>{
     const at=w.check();
@@ -203,7 +203,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    const at=guard();
    const url=(release.environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+token;
    const outcome=await fetcher(url,{method:"POST",redirect:"error",signal:AbortSignal.any([w.signal,AbortSignal.timeout(pending.deadline_ms-at)]),
-    headers:{authorization:"bearer "+authorization,"apns-push-type":"liveactivity","apns-topic":topic,"apns-priority":"5",
+    headers:{authorization:"bearer "+authorization,"apns-push-type":"liveactivity","apns-topic":ACTIVITY_APNS_TOPIC,"apns-priority":"5",
      "apns-expiration":String(Math.floor(pending.deadline_ms/1000)),"content-type":"application/json"},body});
    const status=outcome.status; need(Number.isInteger(status)&&status>=100&&status<=599);
    const state=status===200?"provider_accepted":"provider_rejected";

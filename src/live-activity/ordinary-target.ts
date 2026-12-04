@@ -16,7 +16,7 @@ const origin = "https://api.djconnect.dev";
 const headers = {"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"};
 const sqlNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
 const pairedScope = "p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?";
-const livePair = `p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0`;
+const livePair = `p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0 AND p.distribution_receipt_sha256 IS NOT NULL`;
 const pairJoin = `FROM native_paired_transport_originals p JOIN install_tokens t
  ON t.id=p.credential_id AND t.token_hash=p.credential_hash AND t.ha_install_id=p.ha_install_id`;
 const samePair = `EXISTS(SELECT 1 ${pairJoin} WHERE ${pairedScope} AND ${livePair}
@@ -76,7 +76,8 @@ function decodeAttributes(value:unknown,expectedPresentation:string):Uint8Array<
 
 /** Binds one real per-ActivityKit token to the exact active ordinary pair and
  * its separately signed Activity/Session/consent. No APNs send occurs here. */
-export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=>string,current:()=>boolean,now=Date.now) {
+export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=>string,current:()=>boolean,
+ admitRealm:(platform:"ios"|"ipados",environment:"sandbox"|"production",window:RequestWindow)=>Promise<void>,now=Date.now) {
  return async (request:Request):Promise<Response|undefined> => {
   const path = new URL(request.url).pathname;
   if (!path.startsWith(ACTIVITY_TARGET_PREFIX)) return undefined;
@@ -116,6 +117,8 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
     FROM ordinary_activity_roles WHERE ${roleScope}`).bind(...identity).first<RoleRow>());
    need(!role || (role.role_core_key_thumbprint===original.role_core_key_thumbprint && role.apple_key_sha256===pair.apple_key_sha256));
    const originalHash = await w.run(()=>sha256Hex(originalJSON));
+   await admitRealm(original.platform,original.apns_environment,w);
+   need(live());
 
    if (action==="challenge") {
     const challenge:ActivityTargetChallenge = {version:1,challenge_id:crypto.randomUUID(),

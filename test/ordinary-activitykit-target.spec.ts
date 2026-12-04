@@ -1,19 +1,23 @@
 import cbor from "cbor";
 import * as pki from "pkijs";
-import {env} from "cloudflare:test";
-import {beforeAll,expect,it} from "vitest";
+import {createExecutionContext,env} from "cloudflare:test";
+import {afterEach,beforeAll,expect,it,vi} from "vitest";
+import worker from "../src/index";
+import {ACTIVITY_READINESS_PATH} from "../src/live-activity/ordinary-runtime";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
-import targetSchema from "../src/live-activity/ordinary-target.sql?raw";
+import targetSchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {unseal} from "../src/surface-push/crypto";
 import {canonical} from "../src/surface-push/wire";
-import {ACTIVITY_END_PATH,activityEndSigningBytes,activityWithdrawalSigningBytes,createOrdinaryActivityEndHttp} from "../src/live-activity/ordinary-end";
-import {activityTargetTokenAAD,createOrdinaryActivityTargetHttp} from "../src/live-activity/ordinary-target";
+import {ACTIVITY_END_PATH,activityEndSigningBytes,activityWithdrawalSigningBytes} from "../src/live-activity/ordinary-end";
+import {activityTargetTokenAAD} from "../src/live-activity/ordinary-target";
 import {ACTIVITY_TARGET_PREFIX,ACTIVITY_ROLE,activityTargetSigningBytes,type ActivityTargetChallenge,
  type ActivityTargetOriginal} from "../src/live-activity/ordinary-target-wire";
+
+afterEach(()=>vi.restoreAllMocks());
 
 const signing = {name:"ECDSA",hash:"SHA-256"};
 const keyType = {name:"ECDSA",namedCurve:"P-256"};
@@ -68,6 +72,8 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
   await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind((environment==="sandbox"?"1":"2")+build,"1",evidence.candidate_sha,evidence.signed_bundle_id,build,evidence.signed_team_id,evidence.distribution,
     environment,evidence.signed_artifact_sha256,await sha256Hex(body),body,1,1).run();
+  if (build==="91001") await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
+   .bind(await sha256Hex(body),credential.id).run();
  }
  const attributes=new TextEncoder().encode('{"presentationID":"actual-local-presentation"}');
  const now=Date.now();
@@ -80,9 +86,29 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
   native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),expected_registration_operation_id:null,
   issued_at_ms:now,expires_at_ms:now+10_000,original_activity_expires_at_ms:now+50_000};
  const encryption=base64Encode(new Uint8Array(32).fill(23));
- const endpoint=createOrdinaryActivityTargetHttp(env.DB,()=>encryption,()=>true);
- const send=(route:string,input:unknown)=>endpoint(new Request("https://api.djconnect.dev"+ACTIVITY_TARGET_PREFIX+route,
-  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}));
+ const provider=await issueKey();
+ const encodedProvider=base64Encode(await crypto.subtle.exportKey("pkcs8",provider.privateKey));
+ const selectedRealm=environment==="sandbox"?"SANDBOX":"PRODUCTION";
+ const credentials={
+  [`ORDINARY_ACTIVITYKIT_${selectedRealm}_APNS_KEY_ID`]:"ABCDEFGHIJ",
+  [`ORDINARY_ACTIVITYKIT_${selectedRealm}_APNS_PRIVATE_KEY`]:`-----BEGIN PRIVATE KEY-----\n${encodedProvider}\n-----END PRIVATE KEY-----`,
+ };
+ const api={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_ACTIVITYKIT_ENABLED:"1",
+  ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY:encryption,...credentials};
+ const send=(route:string,input:unknown,bindings:Env=api)=>worker.fetch(new Request("https://api.djconnect.dev"+ACTIVITY_TARGET_PREFIX+route,
+  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}),
+  bindings,createExecutionContext());
+ const readiness=(bindings:Env=api,operation=transport,realm=environment)=>worker.fetch(new Request("https://api.djconnect.dev"+
+  ACTIVITY_READINESS_PATH+`?platform=ipados&apns_environment=${realm}&transport_operation_id=${operation}`,
+  {headers:{authorization:"Bearer "+credential.token}}),bindings,createExecutionContext());
+ expect((await readiness(env)).status).toBe(503);
+ expect((await readiness(api,"other-operation")).status).toBe(503);
+ expect((await readiness(api,transport,environment==="sandbox"?"production":"sandbox")).status).toBe(503);
+ const ready=await readiness();
+ expect(ready.status).toBe(200);
+ expect(ready.headers.get("cache-control")).toBe("no-store");
+ expect(await ready.json()).toEqual({version:1,ready:true,installation_id:"selected-ha",platform:"ipados",apns_environment:environment,
+  token_role:ACTIVITY_ROLE,terminal_end_only:true});
  async function makeProof(source:ActivityTargetOriginal,counter:number,build:string,token:string,first:boolean,nativeAttributes=attributes) {
   const res=(await send("challenge",source))!;
   expect(res.status).toBe(200);
@@ -96,6 +122,10 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
     neutral_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,core.privateKey,
      activityTargetSigningBytes(challenge,source,"first_role_transport_possession")))}:{})};
  }
+ const withoutProvider={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_ACTIVITYKIT_ENABLED:"1",
+  ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY:encryption};
+ expect((await readiness(withoutProvider)).status).toBe(503);
+ expect((await send("challenge",original,withoutProvider)).status).toBe(503);
  expect((await send("challenge",{...original,token_role:"host_app_wake"}))?.status).toBe(503);
  expect((await send("challenge",{...original,owner_binding_sha256:"9".repeat(64)}))?.status).toBe(503);
  const first=await makeProof(original,1,"91001","11".repeat(32),true);
@@ -119,17 +149,13 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
  expect(row.token_ciphertext).not.toContain("22".repeat(32));
  expect(await unseal(row.token_ciphertext,row.token_nonce,encryption,activityTargetTokenAAD(credential.id,row.original_json))).toBe("22".repeat(32));
  expect(await env.DB.prepare("SELECT apple_counter FROM ordinary_activity_roles WHERE credential_id=?").bind(credential.id).first()).toEqual({apple_counter:2});
- const providerKey=await issueKey();
- const encodedProvider=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
- const config={environment,topic:"dev.djconnect.ios.push-type.liveactivity" as const,APNS_TEAM_ID:"ZEML4LPXH4",
-  APNS_KEY_ID:"ABCDEFGHIJ",APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${encodedProvider}\n-----END PRIVATE KEY-----`};
  const deliveries:{url:string;init:RequestInit}[]=[];
- const end=createOrdinaryActivityEndHttp(env.DB,{[environment]:config},()=>encryption,()=>true,async (url,init)=>{
+ vi.spyOn(globalThis,"fetch").mockImplementation(async (url,init)=>{
   deliveries.push({url:String(url),init:init!});
   return new Response(null,{status:200});
  });
- const dispatch=(route:string,input:unknown)=>end(new Request("https://api.djconnect.dev"+ACTIVITY_END_PATH+route,
-  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}));
+ const dispatch=(route:string,input:unknown)=>worker.fetch(new Request("https://api.djconnect.dev"+ACTIVITY_END_PATH+route,
+  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}),api,createExecutionContext());
  const issued=Date.now();
  const command={version:1,event:"end",transport_operation_id:transport,activity_id:original.activity_id,
   registration_operation_id:rotated.operation_id,operation_id:crypto.randomUUID(),session_binding_sha256:original.session_binding_sha256,
