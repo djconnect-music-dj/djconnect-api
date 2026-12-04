@@ -10,6 +10,7 @@ import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {unseal} from "../src/surface-push/crypto";
 import {canonical} from "../src/surface-push/wire";
+import {ACTIVITY_END_PATH,activityEndSigningBytes,activityWithdrawalSigningBytes,createOrdinaryActivityEndHttp} from "../src/live-activity/ordinary-end";
 import {activityTargetTokenAAD,createOrdinaryActivityTargetHttp} from "../src/live-activity/ordinary-target";
 import {ACTIVITY_TARGET_PREFIX,ACTIVITY_ROLE,activityTargetSigningBytes,type ActivityTargetChallenge,
  type ActivityTargetOriginal} from "../src/live-activity/ordinary-target-wire";
@@ -82,7 +83,7 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
  const endpoint=createOrdinaryActivityTargetHttp(env.DB,()=>encryption,()=>true);
  const send=(route:string,input:unknown)=>endpoint(new Request("https://api.djconnect.dev"+ACTIVITY_TARGET_PREFIX+route,
   {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}));
- async function makeProof(source:ActivityTargetOriginal,counter:number,build:string,token:string,first:boolean) {
+ async function makeProof(source:ActivityTargetOriginal,counter:number,build:string,token:string,first:boolean,nativeAttributes=attributes) {
   const res=(await send("challenge",source))!;
   expect(res.status).toBe(200);
   const challenge=await res.json<ActivityTargetChallenge>();
@@ -91,7 +92,7 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
   return {version:1,challenge_id:challenge.challenge_id,original:source,role_core_public_key_spki_b64:await spki(role.publicKey),
    role_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,role.privateKey,data)),
    apple_proof:{key_id_b64:appleID,public_key_spki_b64:await spki(apple.publicKey),assertion_b64:await assertion(apple.privateKey,data,counter,build,environment==="sandbox"?3:2),
-    bundle_version:build},attributes_utf8_b64u:base64Url(attributes.buffer),apns_token:token,...(first?{
+    bundle_version:build},attributes_utf8_b64u:base64Url(nativeAttributes.buffer),apns_token:token,...(first?{
     neutral_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,core.privateKey,
      activityTargetSigningBytes(challenge,source,"first_role_transport_possession")))}:{})};
  }
@@ -118,4 +119,68 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
  expect(row.token_ciphertext).not.toContain("22".repeat(32));
  expect(await unseal(row.token_ciphertext,row.token_nonce,encryption,activityTargetTokenAAD(credential.id,row.original_json))).toBe("22".repeat(32));
  expect(await env.DB.prepare("SELECT apple_counter FROM ordinary_activity_roles WHERE credential_id=?").bind(credential.id).first()).toEqual({apple_counter:2});
+ const providerKey=await issueKey();
+ const encodedProvider=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
+ const config={environment,topic:"dev.djconnect.ios.push-type.liveactivity" as const,APNS_TEAM_ID:"ZEML4LPXH4",
+  APNS_KEY_ID:"ABCDEFGHIJ",APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${encodedProvider}\n-----END PRIVATE KEY-----`};
+ const deliveries:{url:string;init:RequestInit}[]=[];
+ const end=createOrdinaryActivityEndHttp(env.DB,{[environment]:config},()=>encryption,()=>true,async (url,init)=>{
+  deliveries.push({url:String(url),init:init!});
+  return new Response(null,{status:200});
+ });
+ const dispatch=(route:string,input:unknown)=>end(new Request("https://api.djconnect.dev"+ACTIVITY_END_PATH+route,
+  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}));
+ const issued=Date.now();
+ const command={version:1,event:"end",transport_operation_id:transport,activity_id:original.activity_id,
+  registration_operation_id:rotated.operation_id,operation_id:crypto.randomUUID(),session_binding_sha256:original.session_binding_sha256,
+  consent_generation:original.consent_generation,original_authorize_request_sha256:original.original_authorize_request_sha256,
+  issued_at_ms:issued,expires_at_ms:issued+12_000};
+ expect((await dispatch("/challenge",{...command,event:"update"}))?.status).toBe(503);
+ expect((await dispatch("/challenge",{...command,registration_operation_id:original.operation_id}))?.status).toBe(503);
+ const nonce=(await dispatch("/challenge",command))!;
+ expect(nonce.status).toBe(200);
+ const challenge=await nonce.json<{challenge_id:string}>();
+ const transcript=activityEndSigningBytes(challenge,command);
+ const request={version:1,request:command,challenge_id:challenge.challenge_id,role_core_signature_b64url:base64Url(
+  await crypto.subtle.sign(signing,role.privateKey,transcript))};
+ expect((await dispatch("",{...request,role_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,core.privateKey,transcript))}))?.status).toBe(503);
+
+ let permitted = request;
+ if (environment==="production") {
+  const close={version:1,transport_operation_id:transport,operation_id:crypto.randomUUID(),consent_generation:original.consent_generation,
+   issued_at_ms:issued,expires_at_ms:issued+12_000};
+  const withdrawn=(await dispatch("/withdraw",{version:1,request:close,role_core_signature_b64url:base64Url(
+   await crypto.subtle.sign(signing,role.privateKey,activityWithdrawalSigningBytes(close)))}))!;
+  expect(withdrawn.status).toBe(200);
+  expect((await dispatch("",request))?.status).toBe(503);
+  expect((await send("challenge",{...original,operation_id:crypto.randomUUID()}))?.status).toBe(503);
+  expect(deliveries).toHaveLength(0);
+  const recreatedAttributes=new TextEncoder().encode('{"presentationID":"new-local-presentation"}');
+  const recreated={...original,operation_id:crypto.randomUUID(),consent_generation:crypto.randomUUID(),activity_id:"new-ActivityKit.id",
+   presentation_id:"new-local-presentation",presentation_generation:"new-presentation-gen",native_token_sha256:rotated.native_token_sha256,
+   attributes_utf8_sha256:(await digest(recreatedAttributes)).toHex()};
+  const newRegistration=await makeProof(recreated,3,"91002","22".repeat(32),false,recreatedAttributes);
+  expect((await send("confirm",newRegistration))?.status).toBe(200);
+  const newEnd={...command,activity_id:recreated.activity_id,registration_operation_id:recreated.operation_id,
+   consent_generation:recreated.consent_generation,operation_id:crypto.randomUUID()};
+  const newNonce=(await dispatch("/challenge",newEnd))!;
+  expect(newNonce.status).toBe(200);
+  const newChallenge=await newNonce.json<{challenge_id:string}>();
+  permitted={version:1,request:newEnd,challenge_id:newChallenge.challenge_id,role_core_signature_b64url:base64Url(
+   await crypto.subtle.sign(signing,role.privateKey,activityEndSigningBytes(newChallenge,newEnd)))};
+ }
+ const outcomes=(await Promise.all([dispatch("",permitted),dispatch("",permitted)])).map(response=>response?.status);
+ expect(outcomes.sort()).toEqual([200,503]);
+ expect(deliveries).toHaveLength(1);
+ const apnsOrigin=environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com";
+ expect(deliveries[0].url).toBe(apnsOrigin+"/3/device/"+"22".repeat(32));
+ expect(deliveries[0].init.redirect).toBe("error");
+ const deliveredHeaders=new Headers(deliveries[0].init.headers);
+ expect(deliveredHeaders.get("apns-topic")).toBe("dev.djconnect.ios.push-type.liveactivity");
+ expect(deliveredHeaders.get("apns-push-type")).toBe("liveactivity");
+ const {aps}=JSON.parse(String(deliveries[0].init.body));
+ expect(aps.event).toBe("end");
+ expect(Object.keys(aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);
+ expect((await dispatch("",permitted))?.status).toBe(503);
+ expect((await send("challenge",{...original,operation_id:crypto.randomUUID()}))?.status).toBe(503);
 });
