@@ -41,7 +41,7 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   const spki = await crypto.subtle.exportKey("spki", core.publicKey);
   const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).toHex();
   original = {version: 1, operation_id: "fixture-operation", pairing_generation: "fixture-generation",
-   pair_binding: "a".repeat(64), owner_binding: "b".repeat(64), device_binding: "c".repeat(64), core_key_thumbprint: fingerprint};
+   pair_binding: "a".repeat(64), owner_binding: "b".repeat(64), device_binding: "c".repeat(64), core_key_thumbprint: fingerprint, client_type: "ios", apns_environment: "sandbox"};
  });
 
  it("issues only one challenge for the exact owning original without writing role or receipt", async () => {

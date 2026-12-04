@@ -4,7 +4,7 @@ import { canonical, need, SurfaceError } from "../surface-push/wire";
 import { consumeFirstKeyApple, createWidgetFirstKeyAppleVerifier } from "./first-key-apple";
 import { readFirstKeyBody } from "./first-key-service";
 import { authenticateInstallation } from "./installation-publisher";
-import { widgetAppleAttestationPolicies } from "./installation-policy";
+import { widgetInstallationTarget } from "./installation-policy";
 
 export const pairedTransportPrefix = "/v1/push/native/installation/transport/";
 const registerPath = pairedTransportPrefix + "register";
@@ -14,10 +14,7 @@ const nowSQL = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const active = "EXISTS(SELECT 1 FROM install_tokens WHERE id=? AND token_hash=? AND ha_install_id=? AND disabled=0)";
 const originalGuard = "credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=? AND retired=0";
 const originalFields = ["version", "operation_id", "pairing_generation", "pair_binding", "owner_binding",
- "device_binding", "core_key_thumbprint"] as const;
-const verifyApple = widgetAppleAttestationPolicies
- .filter(policy => !policy.app_identifier.endsWith(".watch"))
- .map(createWidgetFirstKeyAppleVerifier);
+ "device_binding", "core_key_thumbprint", "client_type", "apns_environment"] as const;
 const responseHeaders = {"cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff"};
 
 interface OriginalRow {
@@ -67,6 +64,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
 
    if (action === "challenge") {
     id(input.pairing_generation);
+    need((input.client_type === "ios" || input.client_type === "macos") &&
+     (input.apns_environment === "sandbox" || input.apns_environment === "production"));
     for (const name of ["pair_binding", "owner_binding", "device_binding", "core_key_thumbprint"]) hex(input[name]);
     const original = canonical(input);
     const expiry = Date.now() + 120_000;
@@ -128,20 +127,20 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     need(recovered && live() && Date.now() < deadline, "native_transport_original_conflict", 409);
     return Response.json(JSON.parse(recovered.receipt_json), {headers: responseHeaders});
    }
-   let evidence = null;
-   for (const verify of verifyApple) {
-    if (!live() || Date.now() >= row.challenge_expires_at_ms) break;
-    const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
-    evidence = consumeFirstKeyApple(decision, transcript, proof.key_id_b64);
-    if (evidence) break;
-   }
+   need((original.client_type === "ios" || original.client_type === "macos") &&
+    (original.apns_environment === "sandbox" || original.apns_environment === "production"), "native_transport_apple_proof_required", 403);
+   const target = widgetInstallationTarget(original.client_type, original.apns_environment);
+   need(target && live(), "native_transport_apple_proof_required", 403);
+   const verify = createWidgetFirstKeyAppleVerifier(target.apple);
+   const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
+   const evidence = consumeFirstKeyApple(decision, transcript, proof.key_id_b64);
    need(evidence && live(), "native_transport_apple_proof_required", 403);
    const expires = Math.min(evidence.evidence_expires_at_ms, evidence.status_expires_at_ms);
    need(live() && Date.now() < Math.min(row.challenge_expires_at_ms, expires), "native_transport_original_conflict", 409);
    const receipt = canonical({version: 1, state: "registered", audience, operation_id: input.operation_id,
     ha_install_id: credential.ha_install_id, install_credential_id: credential.id,
     pairing_generation: original.pairing_generation, core_key_thumbprint: original.core_key_thumbprint,
-    transcript_sha256: transcriptHash, evidence_expires_at_ms: expires});
+    client_type: original.client_type, apns_environment: original.apns_environment, transcript_sha256: transcriptHash, evidence_expires_at_ms: expires});
    const registered = await db.prepare(`UPDATE OR IGNORE native_paired_transport_originals
     SET core_public_spki=?,evidence_expires_at_ms=?,apple_key_sha256=?,receipt_json=?
     WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=?

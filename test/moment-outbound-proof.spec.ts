@@ -1,100 +1,174 @@
 import { env } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import registrationSchema from "../migrations/0001_initial.sql?raw";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
-import producerSchema from "../migrations/0022_app_moment_producers.sql?raw";
+import optInSchema from "../migrations/0019_app_moment_opt_in.sql?raw";
+import operationSchema from "../migrations/0020_watch_moment_operations.sql?raw";
+import ownerSchema from "../migrations/0021_app_moment_owner.sql?raw";
+import pairedSchema from "../src/native-push/paired-transport.sql?raw";
 import challengeSchema from "../src/watch-moment/outbound-proof.sql?raw";
-import { base64Url, sha256Hex } from "../src/crypto";
+import { base64Encode, base64Url, encryptSecret, sha256Hex } from "../src/crypto";
 import { issueInstallToken } from "../src/repositories/installTokens";
-import { createMomentOutboundProofStore } from "../src/watch-moment/outbound-proof";
+import type { AppEnv } from "../src/types";
+import { createPortablePairedMomentsHttp } from "../src/watch-moment/portable-composition";
 import { momentProducerTranscript } from "../src/watch-moment/producer-proof";
-import { canonical, VERSION, type MomentEvent } from "../src/watch-moment/wire";
+import { canonical, CATEGORY, VERSION, type MomentEvent } from "../src/watch-moment/wire";
 
 const installation = "fixture-ha";
-const audience = "fixture-independent-producer";
-const createSignal = () => new AbortController().signal;
-const keys = { name: "ECDSA", namedCurve: "P-256" };
-const algorithm = { name: "ECDSA", hash: "SHA-256" };
-let producer: CryptoKeyPair;
-let bearer: string;
-let credentialId: string;
-let at: number;
+const op = "paired-transport-operation";
+const generation = "fixture-pair-generation";
+const encryption = btoa("0123456789abcdef0123456789abcdef");
+const keys = {name: "ECDSA", namedCurve: "P-256"};
+const signatureAlgorithm = {name: "ECDSA", hash: "SHA-256"};
+const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response("{}", {status: 200}));
+let core: CryptoKeyPair;
+let credential: Awaited<ReturnType<typeof issueInstallToken>>;
 let event: MomentEvent;
+let appEnv: AppEnv;
 
-async function install() {
- const credential = await issueInstallToken(env.DB, { ha_install_id: installation });
- await env.DB.prepare(`INSERT INTO app_moment_producers
-  (installation,credential_id,audience,generation,expires_at_ms,core_public_spki,callback_origin,callback_signer_id)
-  VALUES (?,?,?,1,?,?,?,?)`).bind(installation, credential.id, audience, Date.now()+60_000,
-   base64Url(await crypto.subtle.exportKey("spki", producer.publicKey)), "https://ha.example.test", "fixture-signer").run();
- return credential;
+function post(path: string, value: unknown, token = credential.token, db = env.DB) {
+ const handler = createPortablePairedMomentsHttp({...appEnv, DB: db}, Date.now, fetcher);
+ return handler(new Request("https://api.djconnect.dev/v1/push/"+path, {method: "POST",
+  headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value)})).then(result => result!);
 }
 
-describe("Outbound original Moment proof via registered producer WebCrypto and D1", () => {
+async function pair(clientType: "ios" | "macos" = "ios", withConsent = true) {
+ const device = `djconnect-${clientType}-ABCDEFGHIJKL`;
+ const topic = clientType === "ios" ? "dev.djconnect.ios" : "dev.djconnect.mac";
+ const spki = await crypto.subtle.exportKey("spki", core.publicKey);
+ const owner = "a".repeat(64);
+ const apnsEnvironment = clientType === "ios" ? "sandbox" : "production";
+ const original = {version: 1, operation_id: op, pairing_generation: generation, pair_binding: "b".repeat(64),
+  owner_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1",installation,owner])),
+  device_binding: await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",installation,clientType,device])),
+  core_key_thumbprint: new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).toHex(),
+  client_type: clientType, apns_environment: apnsEnvironment};
+ const challenged = await post("native/installation/transport/challenge", original);
+ expect(challenged.status).toBe(200);
+ const {ciphertext, nonce, keyVersion} = await encryptSecret("e".repeat(64), encryption);
+ await env.DB.prepare(`INSERT INTO registrations (id,ha_install_id,ha_user_hash,moment_owner_hash,device_id,client_type,topic,
+  app_bundle_id,categories_json,apns_environment,apns_token_hash,apns_token_ciphertext,apns_token_nonce,apns_token_key_version)
+  VALUES ('registration',?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(installation, owner, owner, device, clientType, topic, topic,
+  JSON.stringify(withConsent ? [CATEGORY] : []), apnsEnvironment, await sha256Hex("e".repeat(64)),
+  ciphertext, nonce, keyVersion).run();
+ const now = Date.now();
+ event = {version: VERSION, event_type: "dj_moment_published", event_id: "moment-event", ha_install_id: installation,
+  ha_user_hash: owner, device_id: device, session_id: "active-session", moment_id: "proactive-moment", created_at_ms: now,
+  expires_at_ms: now+60_000, locale: "nl"};
+ return async () => {
+  // Already-verified Apple evidence fixture. The real neutral registration
+  // endpoint has no injectable positive Apple verifier or synthetic success.
+  const receipt = {version: 1, state: "registered", operation_id: op, ha_install_id: installation, install_credential_id: credential.id,
+   pairing_generation: generation, core_key_thumbprint: original.core_key_thumbprint, client_type: clientType,
+   apns_environment: apnsEnvironment, evidence_expires_at_ms: now+60_000};
+  await env.DB.prepare(`UPDATE native_paired_transport_originals SET receipt_json=?,core_public_spki=?,evidence_expires_at_ms=?
+   WHERE operation_id=? AND credential_id=?`).bind(canonical(receipt), base64Encode(spki), now+60_000, op, credential.id).run();
+ };
+}
+
+const challenge = (clientType = "ios", original = event, bearer = credential.token) => post(
+ `moments/outbound/${clientType}/challenge`, {version: 1, event: original, transport_operation_id: op}, bearer);
+async function consume(clientType = "ios") {
+ const issued = await challenge(clientType);
+ expect(issued.status).toBe(200);
+ const proof = await issued.json<{event_sha256:string; challenge:string; deadline_ms:number; audience:string; pairing_generation:string}>();
+ const raw = await crypto.subtle.sign(signatureAlgorithm, core.privateKey, momentProducerTranscript(proof.audience,
+  proof.event_sha256, proof.challenge, "send", proof.deadline_ms));
+ return {version: 1, event, transport_operation_id: op, challenge: proof.challenge, deadline_ms: proof.deadline_ms,
+  pairing_generation: proof.pairing_generation, signature: base64Url(raw)};
+}
+
+function beforeFinalRead(effect: () => Promise<unknown>) {
+ return new Proxy(env.DB, { get(target, key) {
+  if (key === "prepare") return (sql: string) => {
+   const statement = target.prepare(sql);
+   if (!sql.includes("r.apns_token_key_version IS ?") || !sql.includes("native_paired_transport_originals")) return statement;
+   return {bind(...values: unknown[]) {
+    const bound = statement.bind(...values);
+    return { async first() { await effect(); return bound.first(); } };
+   }};
+  };
+  const value = Reflect.get(target, key, target);
+  return typeof value === "function" ? value.bind(target) : value;
+ } });
+}
+
+describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema, producerSchema, challengeSchema]) {
-   for (const statement of sql.replace(/^--.*$/gm, "").split(";").map(part=>part.trim()).filter(Boolean))
+  for (const sql of [registrationSchema, installSchema, optInSchema, ownerSchema, operationSchema, pairedSchema, challengeSchema]) {
+   for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
+  const provider = await crypto.subtle.generateKey(keys, true, ["sign", "verify"]);
+  const key = base64Encode(await crypto.subtle.exportKey("pkcs8", provider.privateKey));
+  appEnv = {DB: env.DB, APNS_TEAM_ID: "fixture", APNS_KEY_ID: "fixture", APNS_TOKEN_ENCRYPTION_KEY: encryption,
+   APNS_PRIVATE_KEY: `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`} as AppEnv;
  });
  beforeEach(async () => {
-  await env.DB.batch(["app_moment_outbound_challenges", "app_moment_producers", "install_tokens"].map(
-   table => env.DB.prepare(`DELETE FROM ${table}`)));
-  at = Date.now();
-  producer = await crypto.subtle.generateKey(keys, true, ["sign", "verify"]);
-  const credential = await install();
-  bearer = credential.token;
-  credentialId = credential.id;
-  event = { version: VERSION, event_type: "dj_moment_published", event_id: "fixture-event", ha_install_id: installation,
-   ha_user_hash: "a".repeat(64), device_id: "djconnect-watchos-ABCDEFGHIJKL", session_id: "fixture-session",
-   moment_id: "fixture-moment", created_at_ms: at, expires_at_ms: at+30_000, locale: "nl" };
- });
- const book = () => createMomentOutboundProofStore(env.DB, () => at);
- async function fixture(store=book(), key=producer.privateKey) {
-  const challenge = await store.issue(bearer, { version:1, event }, createSignal());
-  const signature = await crypto.subtle.sign(algorithm, key, momentProducerTranscript(challenge.audience,
-   challenge.event_sha256, challenge.challenge, "send", challenge.deadline_ms));
-  return {version:1,event,challenge:challenge.challenge,deadline_ms:challenge.deadline_ms,
-   producer_generation:challenge.producer_generation,signature:base64Url(signature)};
- }
-
- it("spends only one exact authenticated challenge, including across requests and restart", async () => {
-  const store=book(), request=await fixture(store);
-  expect(request.deadline_ms-at).toBe(5000);
-  await expect(store.issue(bearer, {version:1,event}, createSignal())).rejects.toThrow("moment_outbound_challenge_unavailable");
-  const results=await Promise.allSettled([store.verify(bearer,request,createSignal()),book().verify(bearer,request,createSignal())]);
-  expect(results.map(result=>result.status).sort()).toEqual(["fulfilled","rejected"]);
-  const winner=results.find(result=>result.status==="fulfilled")!;
-  await winner.value.requireCurrent();
-  expect(winner.value.eventHash).toBe(await sha256Hex(canonical(event)));
-  expect(await env.DB.prepare("SELECT nonce_sha256, consumed_at_ms FROM app_moment_outbound_challenges").first()).toEqual({
-   nonce_sha256:await sha256Hex(request.challenge),consumed_at_ms:at});
-  at+=5001;
-  await expect(winner.value.requireCurrent()).rejects.toThrow("moment_outbound_proof");
-  await expect(book().issue(bearer,{version:1,event},createSignal())).rejects.toThrow("moment_outbound_challenge_unavailable");
+  await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "watch_moment_operations", "registrations", "install_tokens"]
+   .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
+  fetcher.mockClear();
+  credential = await issueInstallToken(env.DB, {ha_install_id: installation});
+  core = await crypto.subtle.generateKey(keys, true, ["sign", "verify"]);
  });
 
- it("does not consume an operation for a changed recipient, wrong key or other valid same-install credential", async () => {
-  const store=book(), request=await fixture(store), other=await install();
-  await expect(store.verify(bearer,{...request,event:{...event,device_id:"djconnect-watchos-MNOPQRSTUVWX"}},createSignal())).rejects.toThrow("moment_outbound_proof");
-  const attacker=await crypto.subtle.generateKey(keys,true,["sign","verify"]);
-  const forged=await crypto.subtle.sign(algorithm,attacker.privateKey,momentProducerTranscript(audience,
-   await sha256Hex(canonical(event)),request.challenge,"send",request.deadline_ms));
-  await expect(store.verify(bearer,{...request,signature:base64Url(forged)},createSignal())).rejects.toThrow("moment_outbound_proof");
-  await expect(store.verify(other.token,request,createSignal())).rejects.toThrow("moment_outbound_proof");
-  await expect((await store.verify(bearer,request,createSignal())).requireCurrent()).resolves.toBeUndefined();
+ it.each(["ios", "macos"] as const)("accepts one exact content-free APNs alert for %s and denies exact replay", async clientType => {
+  await (await pair(clientType))();
+  const proof = await consume(clientType);
+  const path = `moments/outbound/${clientType}/dispatch`;
+  const responses = await Promise.all([post(path, proof), post(path, proof)]);
+  expect(responses.map(response => response.status).sort()).toEqual([200,403]);
+  const accepted = responses.find(response => response.status === 200)!;
+  expect(await accepted.json()).toMatchObject({state: "provider_accepted", provider_status: 200});
+  expect(fetcher).toHaveBeenCalledOnce();
+  const [url, init] = fetcher.mock.calls[0]!;
+  expect(String(url)).toBe(`https://${clientType === "ios" ? "api.sandbox" : "api"}.push.apple.com/3/device/`+"e".repeat(64));
+  expect(new Headers(init!.headers).get("apns-topic")).toBe(clientType === "ios" ? "dev.djconnect.ios" : "dev.djconnect.mac");
+  expect(JSON.parse(String(init!.body))).toMatchObject({aps:{category:"DJCONNECT_MOMENT_V1",alert:{title:"DJConnect · Nieuw DJ Moment"}}});
+  expect((await challenge(clientType)).status).toBe(409);
  });
 
- it.each(["withdrawn", "rotated", "disabled"])("rechecks the independent producer immediately before consumption and handoff: %s", async mode=>{
-  const store=book(), request=await fixture(store);
-  const consumed=await store.verify(bearer,request,createSignal());
-  const next=await fixture(store).catch(error=>error);
-  expect(next).toBeInstanceOf(Error);
-  event={...event,event_id:"pending-other-event"};
-  const pending=await fixture(store);
-  const change=mode==="withdrawn"?"UPDATE app_moment_producers SET withdrawn=1 WHERE credential_id=?":
-   mode==="rotated"?"UPDATE app_moment_producers SET generation=2 WHERE credential_id=?":"UPDATE install_tokens SET disabled=1 WHERE id=?";
-  await env.DB.prepare(change).bind(credentialId).run();
-  await expect(store.verify(bearer,pending,createSignal())).rejects.toThrow();
-  await expect(consumed.requireCurrent()).rejects.toThrow("moment_outbound_proof");
+ it("will not convert a bare installation, provisional pairing or missing opt-in to a grant", async () => {
+  const finishPair = await pair("ios", false);
+  expect((await challenge()).status).toBe(403);
+  await finishPair();
+  const proof = await consume();
+  expect((await post("moments/outbound/ios/dispatch", proof)).status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("does not send to a registration in a different APNs environment", async () => {
+  await (await pair())();
+  const proof = await consume();
+  await env.DB.prepare("UPDATE registrations SET apns_environment='production'").run();
+  const result = await post("moments/outbound/ios/dispatch", proof);
+  expect(result.status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("rejects owner, device, credential and Watch scope substitutions", async () => {
+  await (await pair())();
+  expect((await challenge("ios", {...event, ha_user_hash: "f".repeat(64)})).status).toBe(403);
+  expect((await challenge("ios", {...event, device_id: "djconnect-ios-MNOPQRSTUVWX"})).status).toBe(403);
+  const other = await issueInstallToken(env.DB, {ha_install_id: installation});
+  expect((await challenge("ios", event, other.token)).status).toBe(403);
+  expect((await challenge("macos", {...event, device_id: "djconnect-macos-ABCDEFGHIJKL"})).status).toBe(403);
+  expect((await challenge("watchos", {...event, device_id: "djconnect-watchos-ABCDEFGHIJKL"})).status).toBe(404);
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it.each([
+  "UPDATE native_paired_transport_originals SET retired=1",
+  "UPDATE install_tokens SET disabled=1",
+  "UPDATE registrations SET categories_json='[]'",
+  "UPDATE registrations SET moment_opt_in_at_ms=moment_opt_in_at_ms+1",
+ ])("rechecks pairing, credential and channel together immediately before fetch: %s", async mutation => {
+  await (await pair())();
+  const proof = await consume();
+  const mutate = vi.fn(async () => env.DB.prepare(mutation).run());
+  const result = await post("moments/outbound/ios/dispatch", proof, credential.token, beforeFinalRead(mutate));
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(await result.json()).toMatchObject({state:"unknown", provider_status:null});
+  expect(fetcher).not.toHaveBeenCalled();
  });
 });

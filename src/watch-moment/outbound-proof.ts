@@ -6,28 +6,29 @@ import { canonical, decodeEvent, need } from "./wire";
 const MAX_WITNESS_MS = 5000;
 const MAX_ROWS = 4096;
 const MAX_INSTALL_ROWS = 64;
-const signatureAlgorithm = { name: "ECDSA", hash: "SHA-256" };
-const keyAlgorithm = { name: "ECDSA", namedCurve: "P-256" };
-const active = `SELECT 1 FROM app_moment_producers p JOIN install_tokens t
- ON t.id=p.credential_id AND t.ha_install_id=p.installation
- WHERE p.installation=? AND p.credential_id=? AND p.generation=? AND p.core_public_spki=?
- AND p.audience=? AND p.withdrawn=0 AND p.expires_at_ms>?
- AND p.expires_at_ms>CAST(unixepoch('subsec')*1000 AS INTEGER) AND t.token_hash=? AND t.disabled=0`;
+const AUDIENCE = "djconnect-moment-outbound-paired-transport";
+const id = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+const nowSQL = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
+const active = `EXISTS(SELECT 1 FROM native_paired_transport_originals p JOIN install_tokens t
+ ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0
+ WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=?
+ AND p.pairing_generation=? AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?
+ AND p.retired=0 AND p.evidence_expires_at_ms=? AND p.evidence_expires_at_ms>${nowSQL})`;
 
 interface Producer {
- installation: string;
- credential_id: string;
- generation: number;
+ pairing_generation: string;
  core_public_spki: string;
- audience: string;
- expires_at_ms: number;
+ original_json: string;
+ receipt_json: string;
+ evidence_expires_at_ms: number;
 }
 
-function bytes(value: unknown, length: number): Uint8Array<ArrayBuffer> {
- need(typeof value === "string" && value.length === Math.ceil(length * 4 / 3) && /^[A-Za-z0-9_-]+$/.test(value),
-  "moment_outbound_proof", 403);
- const raw = Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0));
- need(raw.length === length && base64Url(raw.buffer) === value, "moment_outbound_proof", 403);
+function bytes(value: unknown, length: number, url = true): Uint8Array<ArrayBuffer> {
+ need(typeof value === "string" && value.length === (url ? Math.ceil(length * 4 / 3) : Math.ceil(length / 3) * 4) &&
+  (url ? /^[A-Za-z0-9_-]+$/ : /^[A-Za-z0-9+/]+={0,2}$/).test(value), "moment_outbound_proof", 403);
+ const decoded = atob(value.replaceAll("-", "+").replaceAll("_", "/"));
+ const raw = Uint8Array.from(decoded, char => char.charCodeAt(0));
+ need(raw.length === length && (url ? base64Url(raw.buffer) : btoa(decoded)) === value, "moment_outbound_proof", 403);
  return raw;
 }
 
@@ -40,9 +41,9 @@ function closed(input: unknown, keys: readonly string[]): asserts input is Recor
   }), "moment_outbound_proof", 403);
 }
 
-/** Private proof rendezvous for an independently enrolled current producer.
- * This does not select an ingress, admit a Watch recipient, or send a notification. */
-export function createMomentOutboundProofStore(db: D1Database, now: () => number = Date.now) {
+/** An exact neutral native pairing can prove only that same owner and device.
+ * Actual channel preference remains independently required at dispatch. */
+export function createMomentOutboundProofStore(db: D1Database, clientType: "ios" | "macos", now = Date.now) {
  let last = 0;
  function time(signal: AbortSignal) {
   const at = now();
@@ -50,80 +51,96 @@ export function createMomentOutboundProofStore(db: D1Database, now: () => number
   last = at;
   return at;
  }
- async function select(bearer: string, value: unknown, signal: AbortSignal) {
+ async function select(bearer: string, value: unknown, operation: unknown, signal: AbortSignal) {
   need(/^djci_[A-Za-z0-9_-]{43}$/.test(bearer), "moment_install_auth", 401);
+  need(id(operation), "moment_outbound_proof", 403);
   const event = decodeEvent(value);
+  need(new RegExp(`^djconnect-${clientType}-[A-Za-z0-9]{12}$`).test(event.device_id), "moment_recipient", 403);
   const credential = await findInstallTokenByBearer(db, bearer);
   need(credential && credential.ha_install_id === event.ha_install_id, "moment_install_auth", 401);
-  const producer = await db.prepare(`SELECT p.* FROM app_moment_producers p JOIN install_tokens t
-   ON t.id=p.credential_id AND t.ha_install_id=p.installation
-   WHERE p.installation=? AND p.credential_id=? AND p.withdrawn=0 AND p.expires_at_ms>?
-   AND t.token_hash=? AND t.disabled=0`).bind(credential.ha_install_id, credential.id,
-    time(signal), credential.token_hash).first<Producer>();
-  need(producer && Number.isSafeInteger(producer.generation) && producer.generation > 0 &&
-   /^[!-~]{1,160}$/.test(producer.audience), "moment_producer", 403);
-  const spki = bytes(producer.core_public_spki, 91);
-  const eventHash = await sha256Hex(canonical(event));
+  const principal = [credential.ha_install_id, credential.id, credential.token_hash, operation];
+  const producer = await db.prepare(`SELECT p.pairing_generation,p.core_public_spki,p.original_json,p.receipt_json,p.evidence_expires_at_ms
+   FROM native_paired_transport_originals p JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id
+   AND t.token_hash=p.credential_hash AND t.disabled=0 WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=?
+   AND p.operation_id=? AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${nowSQL}`)
+   .bind(...principal).first<Producer>();
+  need(producer && id(producer.pairing_generation), "moment_producer", 403);
+  const original = JSON.parse(producer.original_json);
+  const receipt = JSON.parse(producer.receipt_json);
+  const environment = original.apns_environment;
+  need(original.client_type === clientType && (environment === "sandbox" || environment === "production") &&
+   receipt.version === 1 && receipt.state === "registered" && receipt.operation_id === operation &&
+   receipt.ha_install_id === credential.ha_install_id && receipt.install_credential_id === credential.id &&
+   receipt.pairing_generation === producer.pairing_generation && receipt.core_key_thumbprint === original.core_key_thumbprint &&
+   receipt.client_type === clientType && receipt.apns_environment === environment &&
+   receipt.evidence_expires_at_ms === producer.evidence_expires_at_ms, "moment_producer", 403);
+  const [eventHash, owner, device] = await Promise.all([
+   sha256Hex(canonical(event)),
+   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1", event.ha_install_id, event.ha_user_hash])),
+   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1", event.ha_install_id, clientType, event.device_id])),
+  ]);
+  need(original.owner_binding === owner && original.device_binding === device, "moment_recipient", 403);
+  const spki = bytes(producer.core_public_spki, 91, false);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", spki));
+  need(Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") === original.core_key_thumbprint, "moment_producer", 403);
   const at = time(signal);
-  need(event.created_at_ms <= at + MAX_WITNESS_MS && at < event.expires_at_ms && at < producer.expires_at_ms,
+  need(event.created_at_ms <= at + MAX_WITNESS_MS && at < event.expires_at_ms && at < producer.evidence_expires_at_ms,
    "moment_expired", 409);
-  const authority = () => [producer.installation, producer.credential_id, producer.generation,
-   producer.core_public_spki, producer.audience, time(signal), credential.token_hash];
-  return { producer, event, eventHash, spki, authority };
+  const authority = [...principal, producer.pairing_generation, producer.core_public_spki, producer.original_json,
+   producer.receipt_json, producer.evidence_expires_at_ms];
+  return {credential, producer, event, eventHash, spki, authority, operation, environment};
  }
  return Object.freeze({
   async issue(bearer: string, input: unknown, signal: AbortSignal) {
-   closed(input, ["version", "event"]);
+   closed(input, ["version", "event", "transport_operation_id"]);
    need(input.version === 1, "moment_outbound_proof", 403);
-   const { producer, event, eventHash, authority } = await select(bearer, input.event, signal);
+   const {credential, producer, event, eventHash, authority, operation} = await select(bearer, input.event, input.transport_operation_id, signal);
    const challenge = base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
    const nonceHash = await sha256Hex(challenge);
    const at = time(signal);
-   const deadline = Math.min(at + MAX_WITNESS_MS, event.expires_at_ms, producer.expires_at_ms);
+   const deadline = Math.min(at + MAX_WITNESS_MS, event.expires_at_ms, producer.evidence_expires_at_ms);
    need(at < deadline, "moment_expired", 409);
    const [, inserted] = await db.batch([
-    db.prepare("DELETE FROM app_moment_outbound_challenges WHERE event_expires_at_ms<=?").bind(at),
+    db.prepare(`DELETE FROM app_moment_outbound_challenges WHERE event_expires_at_ms<=${nowSQL}`),
     db.prepare(`INSERT OR IGNORE INTO app_moment_outbound_challenges
-     (nonce_sha256,installation,credential_id,producer_generation,producer_spki,audience,event_sha256,deadline_ms,event_expires_at_ms)
-     SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(${active})
+     (nonce_sha256,installation,credential_id,transport_operation_id,pairing_generation,event_sha256,deadline_ms,event_expires_at_ms)
+     SELECT ?,?,?,?,?,?,?,? WHERE ${active} AND ?>${nowSQL}
      AND (SELECT count(*) FROM app_moment_outbound_challenges)<?
      AND (SELECT count(*) FROM app_moment_outbound_challenges WHERE installation=? AND credential_id=?)<?`)
-     .bind(nonceHash, producer.installation, producer.credential_id, producer.generation, producer.core_public_spki,
-      producer.audience, eventHash, deadline, event.expires_at_ms, ...authority(), MAX_ROWS,
-      producer.installation, producer.credential_id, MAX_INSTALL_ROWS),
+     .bind(nonceHash, credential.ha_install_id, credential.id, operation, producer.pairing_generation,
+      eventHash, deadline, event.expires_at_ms, ...authority, deadline, MAX_ROWS, credential.ha_install_id, credential.id, MAX_INSTALL_ROWS),
    ]);
    need(inserted.meta.changes === 1 && time(signal) < deadline, "moment_outbound_challenge_unavailable", 409);
-   return Object.freeze({ version: 1, event_sha256: eventHash, challenge, deadline_ms: deadline,
-    producer_generation: producer.generation, audience: producer.audience });
+   return Object.freeze({version: 1, event_sha256: eventHash, challenge, deadline_ms: deadline,
+    pairing_generation: producer.pairing_generation, transport_operation_id: operation, audience: AUDIENCE});
   },
   async verify(bearer: string, input: unknown, signal: AbortSignal) {
-   closed(input, ["version", "event", "challenge", "deadline_ms", "producer_generation", "signature"]);
+   closed(input, ["version", "event", "transport_operation_id", "challenge", "deadline_ms", "pairing_generation", "signature"]);
    need(input.version === 1 && typeof input.challenge === "string" && typeof input.deadline_ms === "number" &&
     Number.isSafeInteger(input.deadline_ms), "moment_outbound_proof", 403);
    bytes(input.challenge, 32);
    const signature = bytes(input.signature, 64);
-   const { producer, event, eventHash, spki, authority } = await select(bearer, input.event, signal);
+   const {credential, producer, event, eventHash, spki, authority, operation, environment} = await select(bearer, input.event, input.transport_operation_id, signal);
    const deadline = input.deadline_ms;
-   need(input.producer_generation === producer.generation && time(signal) < deadline && deadline <=
-    Math.min(producer.expires_at_ms, event.expires_at_ms), "moment_outbound_proof", 403);
-   const key = await crypto.subtle.importKey("spki", spki, keyAlgorithm, false, ["verify"]);
-   const transcript = momentProducerTranscript(producer.audience, eventHash, input.challenge, "send", deadline);
-   need(await crypto.subtle.verify(signatureAlgorithm, key, signature, transcript), "moment_outbound_proof", 403);
+   need(input.pairing_generation === producer.pairing_generation && time(signal) < deadline && deadline <=
+    Math.min(producer.evidence_expires_at_ms, event.expires_at_ms), "moment_outbound_proof", 403);
+   const key = await crypto.subtle.importKey("spki", spki, {name: "ECDSA", namedCurve: "P-256"}, false, ["verify"]);
+   const transcript = momentProducerTranscript(AUDIENCE, eventHash, input.challenge, "send", deadline);
+   need(await crypto.subtle.verify({name: "ECDSA", hash: "SHA-256"}, key, signature, transcript), "moment_outbound_proof", 403);
    const nonceHash = await sha256Hex(input.challenge);
    const at = time(signal);
-   const scope = [nonceHash, producer.installation, producer.credential_id, producer.generation,
-    producer.core_public_spki, producer.audience, eventHash, deadline];
-   const exact = `nonce_sha256=? AND installation=? AND credential_id=? AND producer_generation=?
-    AND producer_spki=? AND audience=? AND event_sha256=? AND deadline_ms=? AND deadline_ms>?
-    AND deadline_ms>CAST(unixepoch('subsec')*1000 AS INTEGER)`;
+   const scope = [nonceHash, credential.ha_install_id, credential.id, operation, producer.pairing_generation, eventHash, deadline];
+   const exact = `nonce_sha256=? AND installation=? AND credential_id=? AND transport_operation_id=? AND pairing_generation=?
+    AND event_sha256=? AND deadline_ms=? AND deadline_ms>${nowSQL}`;
    const result = await db.prepare(`UPDATE app_moment_outbound_challenges SET consumed_at_ms=?
-    WHERE ${exact} AND consumed_at_ms IS NULL AND EXISTS(${active})`).bind(at, ...scope, at, ...authority()).run();
+    WHERE ${exact} AND consumed_at_ms IS NULL AND ${active}`).bind(at, ...scope, ...authority).run();
    need(result.meta.changes === 1 && time(signal) < deadline, "moment_outbound_proof", 403);
-   return Object.freeze({ event, eventHash, deadline, producerGeneration: producer.generation,
+   const dispatchFence = Object.freeze({sql: `${active} AND EXISTS(SELECT 1 FROM app_moment_outbound_challenges
+    WHERE ${exact} AND consumed_at_ms=?)`, values: Object.freeze([...authority, ...scope, at])});
+   return Object.freeze({event, eventHash, deadline, environment, dispatchFence,
+    assertCurrent() { need(time(signal) < deadline, "moment_outbound_proof", 403); },
     async requireCurrent() {
-     const observed = time(signal);
-     const row = await db.prepare(`SELECT 1 FROM app_moment_outbound_challenges
-      WHERE ${exact} AND consumed_at_ms=? AND EXISTS(${active})`).bind(...scope, observed, at, ...authority()).first();
+     const row = await db.prepare(`SELECT 1 WHERE ${dispatchFence.sql}`).bind(...dispatchFence.values).first();
      need(row && time(signal) < deadline, "moment_outbound_proof", 403);
     },
    });
