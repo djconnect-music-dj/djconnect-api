@@ -131,7 +131,8 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
     .bind(...targetIdentity).first<TargetRow>());
    need(job && job.paired_origin_challenge_id && job.original_json===nativeJson && job.witness_json===witnessJson &&
     job.distribution_receipt_sha256===distribution.signedEnvironmentReceiptSha256);
-   const pairedOrigin = [...originScope,job.paired_origin_challenge_id];
+   const originChallengeID = job.paired_origin_challenge_id;
+   const pairedOrigin = [...originScope,originChallengeID];
    const challenge = decodeNativeChallenge(JSON.parse(job.challenge_json),original);
    need(input.challenge_id===challenge.challenge_id && typeof input.core_signature_b64url==="string" && w.check()<challenge.expires_at_ms);
    const command = decodeCommand("register",input.command);
@@ -153,12 +154,12 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
     {profile:"host_wake_apple_assertion_properties_v2",app_identifier:policy.app_identifier,bundle_version:distribution.build,
      launch_validation_category_b64:policy.launch_validation_category_b64},w);
    need(counter!==null && live() && w.check()<challenge.expires_at_ms);
-   const sealed = await w.run(() => seal(command.apns_token!,encryptionKey(),ordinaryTargetAAD(credential.id,roleOperationID,nativeJson)));
+   const sealed = await w.run(() => seal(command.apns_token!,encryptionKey(),ordinaryTargetAAD(credential.id,roleOperationID,nativeJson,originChallengeID)));
    need(live() && w.check()<challenge.expires_at_ms);
    const pending = `EXISTS(SELECT 1 FROM ordinary_host_wake_targets WHERE ${targetScope} AND state='pending'
     AND challenge_json=? AND original_json=? AND witness_json=? AND paired_origin_challenge_id=?
     AND challenge_expires_at_ms>${sqlNow})`;
-   const targetGuard = [...targetIdentity,job.challenge_json,nativeJson,witnessJson,job.paired_origin_challenge_id];
+   const targetGuard = [...targetIdentity,job.challenge_json,nativeJson,witnessJson,originChallengeID];
    const claim = crypto.randomUUID();
    const requestHash = await w.run(() => sha256Hex(canonical(["DJC-HOST-WAKE-API-REQUEST-V1","POST",SERVER_PREFIX+"register",command])));
    const [,write] = await w.run(() => db.batch([
@@ -182,6 +183,6 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
  };
 }
 
-export function ordinaryTargetAAD(credentialID:string,roleOperationID:string,originalJSON:string):string {
- return canonical(["DJC-HOST-WAKE-ORDINARY-TARGET-TOKEN-V1",credentialID,roleOperationID,originalJSON]);
+export function ordinaryTargetAAD(credentialID:string,roleOperationID:string,originalJSON:string,originChallengeID:string):string {
+ return canonical(["DJC-HOST-WAKE-ORDINARY-TARGET-TOKEN-V2",credentialID,roleOperationID,originalJSON,originChallengeID]);
 }

@@ -383,7 +383,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   const encrypted = (await env.DB.prepare("SELECT token_ciphertext,token_nonce,original_json FROM ordinary_host_wake_targets WHERE state='registered'")
    .first<{token_ciphertext:string;token_nonce:string;original_json:string}>())!;
   expect(encrypted.token_ciphertext).not.toContain(token);
-  expect(await unseal(encrypted.token_ciphertext,encrypted.token_nonce,encryption,ordinaryTargetAAD(credential.id,roleID,encrypted.original_json))).toBe(token);
+  expect(await unseal(encrypted.token_ciphertext,encrypted.token_nonce,encryption,ordinaryTargetAAD(credential.id,roleID,encrypted.original_json,originChallenge.challenge_id))).toBe(token);
   expect(await env.DB.prepare("SELECT native_assertion_counter FROM ordinary_host_wake_role_jobs").first()).toEqual({native_assertion_counter:1});
   expect(await env.DB.prepare("SELECT paired_origin_challenge_id FROM ordinary_host_wake_targets WHERE state='registered'").first())
    .toEqual({paired_origin_challenge_id:originChallenge.challenge_id});
@@ -414,6 +414,11 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   const unqualified = await wakeProof("stale-unqualified-target");
   await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=NULL").run();
   expect((await wakeCall("dispatch",unqualified)).status).toBe(503);
+  expect(observations).toHaveLength(0);
+  await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=?")
+   .bind(crypto.randomUUID()).run();
+  const alteredOrigin = await wakeProof("altered-target-origin");
+  expect((await wakeCall("dispatch",alteredOrigin)).status).toBe(503);
   expect(observations).toHaveLength(0);
   await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=?")
    .bind(originChallenge.challenge_id).run();

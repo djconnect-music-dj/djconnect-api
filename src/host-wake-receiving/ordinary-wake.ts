@@ -39,7 +39,10 @@ const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_
 
 type Realm="sandbox"|"production";
 interface Role {native_evidence_expires_at_ms:number;evidence_expires_at_ms:number;role_core_public_key_spki_b64:string}
-interface Target {original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string}
+interface Target {
+ original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string;
+ paired_origin_challenge_id:string;
+}
 interface Attempt {challenge_json:string;deadline_ms:number}
 
 export function ordinaryOutboundWakeSigningBytes(challenge:unknown,command:Input):Uint8Array<ArrayBuffer> {
@@ -101,7 +104,7 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    const key=await w.run(()=>crypto.subtle.importKey("spki",rawKey,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]));
    const signature=bytes(input.role_core_signature_b64url,64);
    need(await w.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,ordinaryOutboundWakeSigningBytes(challenge,command))));
-   const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,d.build ${targetSQL}
+   const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,a.paired_origin_challenge_id,d.build ${targetSQL}
     AND a.purpose_id=?`).bind(...targetIdentity,command.purpose_id).first<Target>());
    need(target && live());
    const original=decodeNativeOriginal(JSON.parse(target.original_json));
@@ -119,7 +122,7 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
     return at;
    };
    const token=await w.run(()=>unseal(target.token_ciphertext,target.token_nonce,encryptionKey(),
-    ordinaryTargetAAD(credential.id,attempt[1],target.original_json)));
+    ordinaryTargetAAD(credential.id,attempt[1],target.original_json,target.paired_origin_challenge_id)));
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
    const provider=selectOrdinaryProviderFamily(release,{[release.environment]:config},guard);
    let authorization:string;
@@ -130,9 +133,10 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    const mark=await w.run(()=>db.prepare(`UPDATE ordinary_host_wake_attempts SET state='dispatch_started',claim_id=?
     WHERE ${attemptSQL} AND state='pending' AND challenge_json=? AND command_digest=? AND deadline_ms>${sqlNow} AND ?>${sqlNow}
      AND EXISTS(SELECT 1 ${targetSQL} AND a.purpose_id=? AND a.original_json=? AND a.token_ciphertext=? AND a.token_nonce=?
-      AND a.distribution_receipt_sha256=? AND r.role_core_public_key_spki_b64=?)`)
+      AND a.distribution_receipt_sha256=? AND a.paired_origin_challenge_id=? AND r.role_core_public_key_spki_b64=?)`)
     .bind(claimID,...attempt,pending.challenge_json,commandDigest,expires,...targetIdentity,command.purpose_id,target.original_json,
-     target.token_ciphertext,target.token_nonce,target.distribution_receipt_sha256,role.role_core_public_key_spki_b64).run());
+     target.token_ciphertext,target.token_nonce,target.distribution_receipt_sha256,
+     target.paired_origin_challenge_id,role.role_core_public_key_spki_b64).run());
    need(mark.meta.changes===1);
    claimed={attempt,claimID,purposeID:command.purpose_id};
    const at=guard();
