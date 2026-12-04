@@ -1,0 +1,153 @@
+{
+  "base_source": "224e2b97e219cfa6aa0928e2899e23e7430c724d",
+  "baseline_source_map_sha256": "c10930d0676db4e41af92b07ed5079974d5ed7ceb7c1cb90edfff045c88ed59d",
+  "changes": {
+    "src/host-wake-receiving/ordinary-distribution.ts": {
+      "after": "eb2eef70396f6e104e0ae7fe1cfe9e523e88926862c964c75f4bfe89c42320a3",
+      "before": "3519f702637e55a7c9cfea084bf9fd28ffcb30dfb7da33f7448ad134862ff571",
+      "revert": [
+        {
+          "offset": 3549,
+          "remove": 74,
+          "restore": "interface ProviderFamily extends ProviderConfiguration {\n"
+        },
+        {
+          "offset": 4034,
+          "remove": 100,
+          "restore": " providers: Readonly<Partial<Record<ApnsEnvironment, ProviderFamily>>>, now = Date.now) {\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-runtime.ts": {
+      "after": "e169e73184343c59b5b5d4f6e17af4bcae0f03964ac317fe8053aeaa14ae303c",
+      "before": "af3451d8e34ae7f74b5ecd521b88e70840bc6d570e80841722d4f9482012d98f",
+      "revert": [
+        {
+          "offset": 4620,
+          "remove": 151,
+          "restore": "   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,now)(request) ?? unavailable();\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-target.ts": {
+      "after": "a3a8066b545cb931fcbcfe04b52ba0f00095514265965d61b5cbb8f5a644e8b7",
+      "before": "09495e8dbafae71bae83ed06a6eda87ce275a4abe19b16a7995c1de59df525ef",
+      "revert": [
+        {
+          "offset": 317,
+          "remove": 68,
+          "restore": "import {bytes, closed, id} from \"../surface-push/issuer-wire\";\n"
+        },
+        {
+          "offset": 1039,
+          "remove": 104,
+          "restore": "import {selectOrdinarySignedDistribution} from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 3123,
+          "remove": 224,
+          "restore": ""
+        },
+        {
+          "offset": 3368,
+          "remove": 216,
+          "restore": " challenge_json:string; native_assertion_counter:number; native_evidence_expires_at_ms:number;\n native_public_key_spki_b64:string; role_core_public_key_spki_b64:string;\n"
+        },
+        {
+          "offset": 3586,
+          "remove": 256,
+          "restore": ""
+        },
+        {
+          "offset": 4651,
+          "remove": 3489,
+          "restore": ""
+        },
+        {
+          "offset": 8445,
+          "remove": 63,
+          "restore": " current:() => boolean, now = Date.now) {\n"
+        },
+        {
+          "offset": 8787,
+          "remove": 143,
+          "restore": "   need(request.method === \"POST\" && (action === \"challenge\" || action === \"confirm\") && request.url === origin+path &&\n"
+        },
+        {
+          "offset": 9268,
+          "remove": 288,
+          "restore": "   closed(input,[\"version\",\"role_operation_id\",\"native_original\",\"current_witness\",...(action === \"challenge\" ? [] :\n    [\"challenge_id\",\"command\",\"core_signature_b64url\",\"native_assertion_b64\"])]);\n"
+        },
+        {
+          "offset": 9677,
+          "remove": 0,
+          "restore": "   const original = decodeNativeOriginal(input.native_original);\n"
+        },
+        {
+          "offset": 10003,
+          "remove": 41,
+          "restore": "   const witnessJson = canonical(scope), nativeJson = canonical(original);\n"
+        },
+        {
+          "offset": 10349,
+          "remove": 0,
+          "restore": "   const targetIdentity = [credential.id,roleOperationID,original.core_purpose_id];\n"
+        },
+        {
+          "offset": 10417,
+          "remove": 295,
+          "restore": "   const originScope = [credential.id,roleOperationID,witnessDigest,original.selected_ha_origin_sha256];\n   const role = await w.run(() => db.prepare(`SELECT challenge_json,native_assertion_counter,native_evidence_expires_at_ms,\n    native_public_key_spki_b64,role_core_public_key_spki_b64 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole}`)\n"
+        },
+        {
+          "offset": 10941,
+          "remove": 1785,
+          "restore": "   const admitted = JSON.parse(role.challenge_json);\n"
+        },
+        {
+          "offset": 13710,
+          "remove": 119,
+          "restore": "     captured_at_ms:at,expires_at_ms:Math.min(witness.expiresAt,purposeEnd,role.native_evidence_expires_at_ms,originProof.proof_expires_at_ms,at+5000)};\n"
+        },
+        {
+          "offset": 14322,
+          "remove": 80,
+          "restore": "      AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole})\n"
+        },
+        {
+          "offset": 14876,
+          "remove": 80,
+          "restore": "      ...roleIdentity,challenge.expires_at_ms,credential.id,roleOperationID)\n"
+        },
+        {
+          "offset": 15862,
+          "remove": 173,
+          "restore": "   need(input.challenge_id===challenge.challenge_id && typeof input.core_signature_b64url===\"string\" && w.check()<challenge.expires_at_ms);\n"
+        },
+        {
+          "offset": 18481,
+          "remove": 130,
+          "restore": "    db.prepare(`UPDATE ordinary_host_wake_role_jobs SET native_assertion_counter=?,native_assertion_claim_id=? WHERE ${roleScope} AND ${verifiedRole}\n"
+        },
+        {
+          "offset": 18705,
+          "remove": 123,
+          "restore": "     .bind(counter,claim,...roleIdentity,role.native_assertion_counter,...witnessGuard,...pairedOrigin,...targetGuard),\n"
+        },
+        {
+          "offset": 19157,
+          "remove": 78,
+          "restore": "     AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole}\n"
+        },
+        {
+          "offset": 19307,
+          "remove": 124,
+          "restore": "     .bind(sealed.ciphertext,sealed.nonce,...targetGuard,...witnessGuard,...pairedOrigin,...roleIdentity,counter,claim),\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "9be67c170fd32e6397cac388caf9eb45e9337a471ea7410ac49a17bc119d7fef",
+  "production_effect_authorized": false,
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_HOST_WAKE_TARGET_POLICY_SOURCE_ONLY"
+}
