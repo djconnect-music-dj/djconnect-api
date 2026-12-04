@@ -87,7 +87,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "24cea18b650d987ebf24a0831a29b39efa65a24c193d41ffcaea7b1da3384b3a",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "8e93c40ca8d82c8e461a68e5e0e91cfc96ccb2995aede8d95aaf683fad828ad7",
     "coordinator/installation-principal/source-manifest.json": "e38e92506204d7df69ec7415a7c130a8f77baca8e43899483a55d895484b24ea",
     "coordinator/host-app-wake/source-manifest.json": "933ee718f151ffd99d69929ae1c7f18d667e6a0ef72bc269533c3c2d324262c8",
     "coordinator/principal-possession/source-manifest.json": "d8f33b6319fb6046fa28f8ab0abe346549f750a5c2434a34f8126e0587a830c1",
@@ -196,7 +196,8 @@
     "docs/rendezvous/foundation-push-locale-source-delta-v1.json": "b5b2d6e6e64afbb2747b1e3bf6da3d0c2e536a4725640fb98996adebc32e850d",
     "docs/rendezvous/native-widget-testflight-source-delta-v1.json": "9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77",
     "docs/rendezvous/live-activity-relay-authority-source-delta-v1.json": "0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5",
-    "docs/rendezvous/ask-dj-install-credential-fence-source-delta-v1.json": "7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31"
+    "docs/rendezvous/ask-dj-install-credential-fence-source-delta-v1.json": "7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31",
+    "docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff"
   },
   "schema_version": 1,
   "secret_names": [
@@ -341,8 +342,8 @@
     "coordinator/host-app-wake-receiving/server-reply.ts": "3d42eca8d56da4b70f9d2cf5672d5f690137b0487a4c7af393eed797ff129fbf",
     "coordinator/host-app-wake-receiving/server-wire.ts": "b7670ff7b8ec0666369bdb5844858e1d7509e86077952d72289092c107dda665",
     "coordinator/host-app-wake-receiving/service.ts": "6d4f03722fe105d1a7bdee11098466db908aaee98d127d6180c9f692c52d6f68",
-    "coordinator/host-app-wake-receiving/source-backend.ts": "9344ca283494a672025743b7417da2354d823a5fcd2cce63b1858688e726ca67",
-    "coordinator/host-app-wake-receiving/target-transport.ts": "1bfcf310aa1f59a1cbc7015e852e7f77991cc369af6c2afd0f4d27893b54a4ae",
+    "coordinator/host-app-wake-receiving/source-backend.ts": "c12b2ec04fc393cb4386e1f82fe6693d77f2b9b0ff6c38c16c42bf1e5e89269d",
+    "coordinator/host-app-wake-receiving/target-transport.ts": "eaf1594dd074b19fdb06d77b3e0dee02dfba2797b2c238f9d0cf32cf971d291d",
     "coordinator/host-app-wake-receiving/wire.ts": "e7f0964436fb63622294e6b1525aa9e1d82f18bc4bada514c00b1572faf06819",
     "coordinator/host-app-wake/service.ts": "d5fc50e6f2ba4450fad35c2057de174a5441cb1c989b8a82a5d926f0c8f44ad0",
     "coordinator/host-app-wake/store.ts": "7c2ba2750216da5bb9f4c67f3925e036b4a953a6941a8e361ce17ee4c949e969",
@@ -479,7 +480,9 @@
     "live_activity_relay_delta_sha256": "0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5",
     "live_activity_relay_source_map_sha256": "e924c8632d85db7d9dfc80a215e6066c8e3a1365dbf80959ac3e5edeb38431b9",
     "ask_dj_install_credential_fence_delta_sha256": "7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31",
-    "ask_dj_install_credential_fence_source_map_sha256": "f6a081ff1f67a0e289341dcc09349602159652070b1a697a0857232fa1312e59"
+    "ask_dj_install_credential_fence_source_map_sha256": "f6a081ff1f67a0e289341dcc09349602159652070b1a697a0857232fa1312e59",
+    "host_wake_dispatch_consent_delta_sha256": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff",
+    "host_wake_dispatch_consent_source_map_sha256": "f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

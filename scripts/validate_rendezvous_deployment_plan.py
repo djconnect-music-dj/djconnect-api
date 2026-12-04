@@ -2449,8 +2449,44 @@ def ask_dj_credential_fence_delta():
     return delta
 
 
-def read_before_ask_dj_credential_fence(name):
+HOST_WAKE_DISPATCH_CONSENT_PATH = 'docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json'
+HOST_WAKE_DISPATCH_CONSENT_PIN = 'b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff'
+HOST_WAKE_DISPATCH_CONSENT_MAP = 'f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05'
+HOST_WAKE_DISPATCH_CONSENT_SOURCES = {
+    'coordinator/host-app-wake-receiving/source-backend.ts',
+    'coordinator/host-app-wake-receiving/target-transport.ts',
+}
+HOST_WAKE_DISPATCH_CONSENT_REFERENCES = {'coordinator/host-app-wake-receiving/runtime/source-inputs.json'}
+SOURCE_PROVENANCE.update(host_wake_dispatch_consent_delta_sha256=HOST_WAKE_DISPATCH_CONSENT_PIN,
+                         host_wake_dispatch_consent_source_map_sha256=HOST_WAKE_DISPATCH_CONSENT_MAP)
+
+
+def host_wake_dispatch_consent_delta():
+    delta = pinned_working_proof(HOST_WAKE_DISPATCH_CONSENT_PATH, HOST_WAKE_DISPATCH_CONSENT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_HOST_WAKE_DISPATCH_CONSENT_SOURCE_ONLY'
+            and delta['base_source'] == '05bd9c4bd88e113271cf8f44951326f5f949a038'
+            and delta['baseline_source_map_sha256'] == ASK_DJ_CREDENTIAL_FENCE_MAP
+            and delta['effective_source_map_sha256'] == HOST_WAKE_DISPATCH_CONSENT_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == HOST_WAKE_DISPATCH_CONSENT_SOURCES
+            and set(delta['reference_changes']) == HOST_WAKE_DISPATCH_CONSENT_REFERENCES)
+    return delta
+
+
+def read_before_host_wake_dispatch_consent(name):
     raw = safe_path(name).read_bytes()
+    if name not in HOST_WAKE_DISPATCH_CONSENT_SOURCES | HOST_WAKE_DISPATCH_CONSENT_REFERENCES:
+        return raw
+    delta = host_wake_dispatch_consent_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_ask_dj_credential_fence(name):
+    raw = read_before_host_wake_dispatch_consent(name)
     if name not in APPLE_PUSH_ROUTING_FILES:
         return raw
     return restore_pinned_dependency_input(raw, ask_dj_credential_fence_delta()['changes'][name])
@@ -2759,6 +2795,13 @@ def baseline():
         sources[name] = change['after']
     require(source_map_digest(sources) == ASK_DJ_CREDENTIAL_FENCE_MAP)
     refs[ASK_DJ_CREDENTIAL_FENCE_PATH] = ASK_DJ_CREDENTIAL_FENCE_PIN
+    dispatch_consent = host_wake_dispatch_consent_delta()
+    for mapping, changes in ((sources, dispatch_consent['changes']), (refs, dispatch_consent['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_host_wake_dispatch_consent(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == HOST_WAKE_DISPATCH_CONSENT_MAP)
+    refs[HOST_WAKE_DISPATCH_CONSENT_PATH] = HOST_WAKE_DISPATCH_CONSENT_PIN
     return sources, refs
 
 

@@ -10,7 +10,9 @@ import {TARGET_CAPABILITY_HEADER,TARGET_OPERATION_HEADER,TARGET_REQUEST_HASH_HEA
 import {createReceivingService} from '../service';
 import {decodeNativePolicy,assertionPolicyForNative,OPERATOR_NATIVE_POLICY} from '../native-policy';
 import {resolveAuthorization,decodeResolvedAuthorization,RESOLVE_PATH} from '../authorization-resolve';
-import {sha256Hex} from '../../../src/crypto';
+import {base64Url,sha256Hex} from '../../../src/crypto';
+import {DISPATCH_PATH,DISPATCH_REQUEST_DOMAIN,DISPATCH_RESPONSE_DOMAIN,readWakeDispatchConsent,type WakeDispatchLookup} from '../operator-consent/dispatch-readback';
+import {decodeConsentSignature,REQUEST_SIGNATURE,RESPONSE_SIGNATURE} from '../operator-consent/core-readback';
 import {bindSource181} from '../source-backend';
 import type {AppEnv} from '../../../src/types';
 import {WakeStore} from '../../host-app-wake/store';
@@ -306,16 +308,79 @@ describe('actual saved-key assertion crypto + atomic D1 counter receipt, SYNTHET
   const provider=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']) as CryptoKeyPair;
   const bytes=new Uint8Array(await crypto.subtle.exportKey('pkcs8',provider.privateKey) as ArrayBuffer);return {...sourceEnv,APNS_PRIVATE_KEY:'-----BEGIN PRIVATE KEY-----\n'+b64(bytes)+'\n-----END PRIVATE KEY-----'} as AppEnv;
  }
+ async function dispatchConsentFixture(mode:'allow'|'wrong_nonce'|'withdrawn'|'replay'|'expired',observe=Date.now){
+  const algorithm={name:'ECDSA',namedCurve:'P-256'},signatureAlgorithm={name:'ECDSA',hash:'SHA-256'},encoder=new TextEncoder();
+  const operator=await crypto.subtle.generateKey(algorithm,true,['sign','verify']) as CryptoKeyPair;
+  const core=await crypto.subtle.generateKey(algorithm,true,['sign','verify']) as CryptoKeyPair;
+  const origin='https://ha.test.example',installation_id='install',selected_ha_origin_sha256=o.selected_ha_origin_sha256;
+  const serializedKey=async(format:'spki'|'pkcs8',key:CryptoKey)=>b64(new Uint8Array(await crypto.subtle.exportKey(format,key) as ArrayBuffer));
+  const assignment=canonical({schema_version:1,origin,installation_id,selected_ha_origin_sha256,
+   origin_binding_sha256:await sha256Hex(canonical(['DJC-HOST-WAKE-DISPATCH-CALLBACK-ORIGIN-V1',origin,installation_id,selected_ha_origin_sha256])),
+   operator_private_pkcs8_b64:await serializedKey('pkcs8',operator.privateKey),
+   operator_public_spki_b64:await serializedKey('spki',operator.publicKey),core_public_spki_b64:await serializedKey('spki',core.publicKey)});
+  let calls=0,previousReply:Response|undefined;
+  async function callback(input:RequestInfo|URL,init?:RequestInit){
+   calls++;
+   expect(input).toBe(origin+DISPATCH_PATH);
+   expect(init?.redirect).toBe('error');
+   const headers=new Headers(init?.headers),body=String(init?.body);
+   expect(headers.has('authorization')).toBe(false);
+   expect(await crypto.subtle.verify(signatureAlgorithm,operator.publicKey,
+    decodeConsentSignature(headers.get(REQUEST_SIGNATURE)),encoder.encode(DISPATCH_REQUEST_DOMAIN+body))).toBe(true);
+   const request=JSON.parse(body),now=observe();
+   expect(body).toBe(canonical(request));
+   expect(request.original_sha256).toBe(await sha256Hex(canonical(o)));
+   expect(request.wake_request_sha256).toBe(await sha256Hex(canonical([
+    'DJC-HOST-WAKE-API-REQUEST-V1','POST',PREFIX+'wake',targetInput('wake',request.operation_id),
+   ])));
+   if(mode==='replay'&&previousReply)return previousReply;
+   const proof=canonical({...request,request_sha256:await sha256Hex(body),observed_at_ms:now,
+    current_until_ms:mode==='expired'?now-1:request.expires_at_ms,...(mode==='wrong_nonce'?{nonce:'A'.repeat(43)}:{})});
+   if(mode==='withdrawn')await store.withdrawIssuer('authorization',o.core_purpose_id,'record');
+   const signed=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,encoder.encode(DISPATCH_RESPONSE_DOMAIN+proof));
+   const response=new Response(proof,{headers:{'content-type':'application/json','cache-control':'no-store',[RESPONSE_SIGNATURE]:base64Url(signed)}});
+   if(mode==='replay')previousReply=response.clone();
+   return response;
+  }
+  return {calls:()=>calls,async authorizeWakeDispatch(input:WakeDispatchLookup){
+   try{return await readWakeDispatchConsent({...env,HOST_WAKE_DISPATCH_CONSENT_ASSIGNMENT:assignment},input,observe,callback as typeof fetch);}
+   catch{return null;}
+  }};
+ }
  it('runs actual private target register, one synthetic provider transport, correlated status and negative revoke with unchanged Source181 bodies',async()=>{
-  await verifyFixtureProof();let calls=0;const config=await softwareProviderConfig(),svc=createReceivingService({env:config,capacity:16,now:()=>Date.now(),fetcher:async(url,init)=>{calls++;expect(String(url)).toBe('https://api.sandbox.push.apple.com/3/device/'+vectors.native_token_hex);expect(init?.body).toBe('{"aps":{"content-available":1}}');return new Response(null,{status:200});}});
+  await verifyFixtureProof();let calls=0;const consent=await dispatchConsentFixture('allow');
+  const config={...await softwareProviderConfig(),HOST_WAKE_CONSENT_OPERATOR:consent};
+  const svc=createReceivingService({env:config,capacity:16,now:()=>Date.now(),fetcher:async(url,init)=>{calls++;expect(String(url)).toBe('https://api.sandbox.push.apple.com/3/device/'+vectors.native_token_hex);expect(init?.body).toBe('{"aps":{"content-available":1}}');return new Response(null,{status:200});}});
   try{
    const input=targetInput('register'),registered=await svc.handle(targetRequest('register',input));expect(registered.status).toBe(200);expect(await registered.json()).toMatchObject({state:'registered',operation_state:'registered'});expect(calls).toBe(0);
    expect(registered.headers.get(TARGET_REQUEST_HASH_HEADER)).toBe(await sha256Hex(canonical(['DJC-HOST-WAKE-API-REQUEST-V1','POST',PREFIX+'register',input])));
-   const wake=await svc.handle(targetRequest('wake',targetInput('wake','actual-fixture-wake-event')));expect(wake.status).toBe(200);expect(await wake.json()).toMatchObject({state:'registered',operation_state:'provider_accepted',provider_status:200});expect(calls).toBe(1);
+   const wake=await svc.handle(targetRequest('wake',targetInput('wake','actual-fixture-wake-event')));expect(wake.status).toBe(200);expect(await wake.json()).toMatchObject({state:'registered',operation_state:'provider_accepted',provider_status:200});expect(calls).toBe(1);expect(consent.calls()).toBe(1);
    const status=await svc.handle(targetRequest('status'));expect(status.status).toBe(200);expect(await status.json()).toMatchObject({state:'registered',operation_state:'registered'});
    const negative=receiving({...env} as AppEnv,1);try{const revoke=await negative.handle(targetRequest('revoke'));expect(revoke.status).toBe(200);const out=await revoke.json() as Record<string,unknown>;expect(out.state).toBe('withdrawn');expect(out.operation_state).toBe('registered');expect(decodeTargetReply(out,input,o,input.purpose_id).state).toBe('withdrawn');expect((await negative.handle(targetRequest('status'))).status).toBe(200);}
    finally{negative.close();}
    expect(calls).toBe(1);expect((await store.issuer('authorization',o.core_purpose_id))?.outcome).toBe('withdrawn');expect(await env.DB.prepare('SELECT ciphertext FROM host_app_wake_purposes').first('ciphertext')).toBeNull();
+  }finally{svc.close();}
+ });
+ it.each(['missing','wrong_nonce','expired','withdrawn','replay'] as const)('closes APNs without fresh exact Core consent: %s',async mode=>{
+  await verifyFixtureProof();let sends=0;
+  const config={...await softwareProviderConfig(),
+   HOST_WAKE_CONSENT_OPERATOR:mode==='missing'?undefined:await dispatchConsentFixture(mode)};
+  const svc=createReceivingService({env:config,capacity:16,now:Date.now,
+   fetcher:async()=>{sends++;return new Response(null,{status:200});}});
+  try{
+   expect((await svc.handle(targetRequest('register'))).status).toBe(200);
+   const first=await svc.handle(targetRequest('wake',targetInput('wake','fixture-first-event')));
+   if(mode==='replay'){
+    expect(await first.json()).toMatchObject({operation_state:'provider_accepted'});
+    // Use a distinct semantic event after the existing coalescing interval.
+    await env.DB.prepare("UPDATE host_app_wake_operations SET accepted_at=? WHERE kind='wake'").bind(Date.now()-31000).run();
+    const replay=await svc.handle(targetRequest('wake',targetInput('wake','fixture-second-event')));
+    expect(await replay.json()).toMatchObject({operation_state:'not_sent'});
+    expect(sends).toBe(1);
+   }else{
+    expect(await first.json()).toMatchObject({operation_state:'not_sent'});
+    expect(sends).toBe(0);
+   }
   }finally{svc.close();}
  });
  it('requires the actual djci plus the separate exact capability and rejects combined capability before allocating an intent',async()=>{
@@ -350,7 +415,7 @@ describe('actual saved-key assertion crypto + atomic D1 counter receipt, SYNTHET
  });
  it('retains prebody wake capture in the unchanged Source181 durable operation after delayed private authentication/body awaits',async()=>{
   await verifyFixtureProof();const first=receiving();try{expect((await first.handle(targetRequest('register'))).status).toBe(200);}finally{first.close();}
-  const captured=Date.now();let time=captured,calls=0;const config=await softwareProviderConfig(),svc=createReceivingService({env:config,capacity:16,now:()=>time,fetcher:async()=>{calls++;return new Response(null,{status:200});}}),input=targetInput('wake','delayed-original-event');
+  const captured=Date.now();let time=captured,calls=0;const config={...await softwareProviderConfig(),HOST_WAKE_CONSENT_OPERATOR:await dispatchConsentFixture('allow',()=>time)},svc=createReceivingService({env:config,capacity:16,now:()=>time,fetcher:async()=>{calls++;return new Response(null,{status:200});}}),input=targetInput('wake','delayed-original-event');
   let streamController:ReadableStreamDefaultController<Uint8Array>;const stream=new ReadableStream<Uint8Array>({start(c){streamController=c;}}),template=targetRequest('wake',input);
   try{
    const pending=svc.handle(new Request(template.url,{method:'POST',headers:template.headers,body:stream}));await Promise.resolve();time+=5000;streamController!.enqueue(new TextEncoder().encode(JSON.stringify(input)));streamController!.close();const response=await pending;expect(response.status).toBe(200);expect(calls).toBe(1);
@@ -360,7 +425,7 @@ describe('actual saved-key assertion crypto + atomic D1 counter receipt, SYNTHET
 
  it('never sends a second synthetic provider request after cancellation/lost reply for the same original wake event',async()=>{
   await verifyFixtureProof();const first=receiving();try{expect((await first.handle(targetRequest('register'))).status).toBe(200);}finally{first.close();}
-  const controller=new AbortController();let calls=0;const config=await softwareProviderConfig(),svc=createReceivingService({env:config,capacity:16,now:()=>Date.now(),fetcher:async()=>{calls++;controller.abort();return new Response(null,{status:200});}}),input=targetInput('wake','lost-response-original-event'),template=targetRequest('wake',input);
+  const controller=new AbortController();let calls=0;const config={...await softwareProviderConfig(),HOST_WAKE_CONSENT_OPERATOR:await dispatchConsentFixture('allow')},svc=createReceivingService({env:config,capacity:16,now:()=>Date.now(),fetcher:async()=>{calls++;controller.abort();return new Response(null,{status:200});}}),input=targetInput('wake','lost-response-original-event'),template=targetRequest('wake',input);
   try{
    const result=await svc.handle(new Request(template,{signal:controller.signal}));expect(result.status).toBe(409);expect(calls).toBe(1);
    await vi.waitFor(async()=>{const row=await env.DB.prepare('SELECT outcome FROM host_app_wake_operations WHERE operation_id=?').bind(input.operation_id).first<{outcome:string}>();expect(row?.outcome).toBe('unknown');},{timeout:1000,interval:5});

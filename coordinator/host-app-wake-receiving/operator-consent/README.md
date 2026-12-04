@@ -105,3 +105,26 @@ approved authority. The publisher separately rechecks consent and live
 authority before persisting. If release custody or the grant is missing, a
 job does not result in policy. A protected ingress must explicitly bind to
 the named service; the API public Worker has no forwarding mount here.
+
+## Current dispatch consent
+
+Before a saved wake can reach APNs, the receiving Worker asks the named private
+`HostWakeConsentOperator.authorizeWakeDispatch` entry for the current original.
+The private entry reads the selected installation, saved issuer and exact
+reserved wake from D1. It challenges Core at the fixed
+`/api/djconnect/v1/host-wake/operator/dispatch-consent` route. The original Core
+Broadcast task checks the registered child, the active Session, source and
+channel consent before signing. Each signed response is bound to the exact
+registered original, wake request and fresh nonce. The final D1 dispatch marker
+and provider call must both fit the signed response window. A missing binding,
+wrong response, expired original or local withdrawal prevents provider dispatch.
+
+The protected `HOST_WAKE_DISPATCH_CONSENT_ASSIGNMENT` schema version 1 selects
+`origin`, `installation_id`, `selected_ha_origin_sha256`, the distinct signing
+keys `operator_private_pkcs8_b64`, `operator_public_spki_b64` and
+`core_public_spki_b64`, and `origin_binding_sha256`. The origin commitment is the
+SHA-256 of canonical JSON for the ordered array
+`["DJC-HOST-WAKE-DISPATCH-CALLBACK-ORIGIN-V1", origin, installation_id, selected_ha_origin_sha256]`.
+Signing keys belong to the paired installation and can be retained across Apple
+builds. Existing proof, native role and signed-app policy checks remain in
+force. The dispatch assignment alone grants no role and enables no public route.

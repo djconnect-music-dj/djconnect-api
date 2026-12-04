@@ -13,6 +13,7 @@ import {decodeNativeOriginal,nativeTokenSha256,type NativeOriginalData} from './
 import {requireReceivingGuards} from './guard-schema';
 import {bindSource181} from './source-backend';
 import {SERVER_PREFIX} from './server-wire';
+import type {WakeDispatchConsentPort} from './operator-consent/dispatch-readback';
 export const TARGET_CAPABILITY_HEADER='x-djconnect-host-wake-capability';
 export const TARGET_OPERATION_HEADER='x-djconnect-host-wake-operation-id';
 export const TARGET_REQUEST_HASH_HEADER='x-djconnect-host-wake-request-sha256';
@@ -81,7 +82,25 @@ export async function receiveTarget(request:Request,env:AppEnv,now:()=>number,fe
    if(kind==='status'&&(row.withdrawn||row.expires_at<=window.check()||!row.ciphertext)){
     const op=await window.run(()=>source.operation(row.purpose_id,input.operation_id));value=receipt(row,op,input.operation_id,window.check());
    }else{
-    await requireReceivingGuards(db,window);backend=await window.run(()=>bindSource181(env,issuer,principal.id,window,fetcher,capacity));
+    await requireReceivingGuards(db,window);
+    const selected = env as AppEnv & {readonly HOST_WAKE_CONSENT_OPERATOR?: WakeDispatchConsentPort};
+    const operator = selected.HOST_WAKE_CONSENT_OPERATOR;
+    const deadline=Math.min(window.expiresAt,intent?.expires_at??window.expiresAt,
+     original.original_wake_expires_at_ms,original.original_display_expires_at_ms);
+    const confirmWake=kind==='wake'?async()=>{
+     need(operator&&operator===selected.HOST_WAKE_CONSENT_OPERATOR,'host_wake_dispatch_consent_unavailable',503);
+     const originalHash=await window.run(()=>sha256Hex(issuer.original_json));
+     const reply=await window.run(()=>operator.authorizeWakeDispatch(Object.freeze({
+      installation_id:principal.ha_install_id,authorization_id:scope.authorization_id,core_purpose_id:scope.core_purpose_id,
+      original_sha256:originalHash,operation_id:input.operation_id,wake_request_sha256:requestHash,expires_at_ms:deadline,
+     })));
+     const at=window.check();
+     need(reply&&Object.keys(reply).length===1&&Number.isSafeInteger(reply.current_until_ms)&&
+      at<reply.current_until_ms&&reply.current_until_ms<=Math.min(deadline,at+2500)&&
+      operator===selected.HOST_WAKE_CONSENT_OPERATOR,'host_wake_dispatch_consent_not_current',403);
+     return reply.current_until_ms;
+    }:undefined;
+    backend=await window.run(()=>bindSource181(env,issuer,principal.id,window,fetcher,capacity,confirmWake));
     if(kind==='status')need(await window.run(()=>db.prepare(`SELECT 1 FROM host_wake_current_verified_targets e WHERE e.private_purpose_id=? AND e.consumed_at IS NOT NULL AND EXISTS(SELECT 1 FROM host_app_wake_operations r WHERE r.purpose_id=e.private_purpose_id AND r.operation_id=e.semantic_operation_id AND r.outcome='registered' AND r.claim_id=e.register_claim_id)`).bind(issuer.private_purpose_id).first()),'host_wake_native_authority',403);
     const response=await window.run(()=>backend!.service.handle(new Request(request.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+cap},body:body.raw,signal:window.signal})));
     status=response.status;value=await window.run(()=>response.json());
