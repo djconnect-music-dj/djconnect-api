@@ -16,6 +16,7 @@ jobs:
   intake:
     if: >-
       github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
       github.ref == 'refs/heads/main' &&
       vars.HOST_WAKE_DISTRIBUTION_CATALOG_ENABLED == '1'
     runs-on: ubuntu-latest
@@ -26,9 +27,31 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Mint a short-lived reader for signed Apple releases
+        id: apple-release-reader
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.HOST_WAKE_DISTRIBUTION_GITHUB_APP_ID }}
+          private-key: ${{ secrets.HOST_WAKE_DISTRIBUTION_GITHUB_APP_PRIVATE_KEY }}
+          owner: djconnect-music-dj
+          repositories: djconnect-app
+          permission-actions: read
+      - name: Confirm the token is limited to the Apple repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.apple-release-reader.outputs.token }}
+          GH_PROMPT_DISABLED: '1'
+        run: |
+          test -n "$GH_TOKEN"
+          gh api 'installation/repositories?per_page=2' | jq -e '
+            .total_count == 1 and
+            (.repositories | length) == 1 and
+            .repositories[0].id == 1264041589 and
+            .repositories[0].full_name == "djconnect-music-dj/djconnect-app"
+          ' >/dev/null
       - name: Verify protected Apple release evidence and retain the exact catalog records
         env:
-          GH_TOKEN: ${{ secrets.HOST_WAKE_DISTRIBUTION_GITHUB_READ_TOKEN }}
+          GH_TOKEN: ${{ steps.apple-release-reader.outputs.token }}
           HOST_WAKE_DISTRIBUTION_D1_API_TOKEN: ${{ secrets.HOST_WAKE_DISTRIBUTION_D1_API_TOKEN }}
           HOST_WAKE_DISTRIBUTION_CLOUDFLARE_ACCOUNT_ID: ${{ vars.HOST_WAKE_DISTRIBUTION_CLOUDFLARE_ACCOUNT_ID }}
         run: python3 deployment/host-wake/ingest_ordinary_distributions.py
