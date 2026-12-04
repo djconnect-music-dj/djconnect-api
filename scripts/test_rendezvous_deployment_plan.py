@@ -218,6 +218,7 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS, *v.ORDINARY_HOST_WAKE_ORIGIN_REFERENCES,
                          v.ORDINARY_ALERT_DELIVERY_PATH, *v.ORDINARY_ALERT_DELIVERY_SOURCES,
                          *v.ORDINARY_ALERT_DELIVERY_ADDITIONS,
+                         v.ORDINARY_ALERT_REACQUISITION_PATH, v.ORDINARY_ALERT_REACQUISITION_SOURCE,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -334,6 +335,9 @@ class PreparationTests(unittest.TestCase):
             pinned[v.ORDINARY_ALERT_DELIVERY_PATH] = v.ORDINARY_ALERT_DELIVERY_PIN
             pinned.update(delivery['source_additions'])
             pinned.update({name: change['after'] for name, change in delivery['changes'].items()})
+            reacquisition = v.ordinary_alert_reacquisition_delta()
+            pinned[v.ORDINARY_ALERT_REACQUISITION_PATH] = v.ORDINARY_ALERT_REACQUISITION_PIN
+            pinned.update({name: change['after'] for name, change in reacquisition['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -507,6 +511,21 @@ class PreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             candidate = Path(directory) / 'tampered'
             for name in {v.ORDINARY_ALERT_DELIVERY_PATH} | v.ORDINARY_ALERT_DELIVERY_SOURCES | v.ORDINARY_ALERT_DELIVERY_ADDITIONS:
+                candidate.write_bytes((v.ROOT / name).read_bytes() + b'\n')
+                with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: candidate if path == name else safe_path(path)):
+                    self.rejects(self.plan)
+
+    def test_recipient_reacquisition_retains_the_original_rotation_source(self):
+        delta = v.ordinary_alert_reacquisition_delta()
+        name = v.ORDINARY_ALERT_REACQUISITION_SOURCE
+        previous = v.read_before_ordinary_alert_reacquisition(name)
+        self.assertEqual(v.digest(previous), delta['changes'][name]['before'])
+        self.assertEqual(v.digest(previous), v.ordinary_alert_rotation_delta()['changes'][name]['after'])
+        self.assertIs(delta['production_effect_authorized'], False)
+        safe_path = v.safe_path
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / 'tampered'
+            for name in (name, v.ORDINARY_ALERT_REACQUISITION_PATH):
                 candidate.write_bytes((v.ROOT / name).read_bytes() + b'\n')
                 with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: candidate if path == name else safe_path(path)):
                     self.rejects(self.plan)

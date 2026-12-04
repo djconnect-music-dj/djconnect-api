@@ -2683,7 +2683,7 @@ def ordinary_alert_rotation_delta():
 
 
 def read_before_ordinary_alert_rotation(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_alert_reacquisition(name)
     if name != ORDINARY_ALERT_ROTATION_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_rotation_delta()['changes'][name])
@@ -2753,6 +2753,35 @@ def read_before_ordinary_alert_delivery(name):
     if name not in ORDINARY_ALERT_DELIVERY_SOURCES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_delivery_delta()['changes'][name])
+
+
+ORDINARY_ALERT_REACQUISITION_PATH = 'docs/rendezvous/ordinary-alert-recipient-reacquisition-source-delta-v1.json'
+ORDINARY_ALERT_REACQUISITION_PIN = '6a20ad2888f1094577fd27bdd4cc2d12acdce00d1f25d72e1ba7961928765523'
+ORDINARY_ALERT_REACQUISITION_MAP = 'c10930d0676db4e41af92b07ed5079974d5ed7ceb7c1cb90edfff045c88ed59d'
+ORDINARY_ALERT_REACQUISITION_SOURCE = ORDINARY_ALERT_ROTATION_SOURCE
+SOURCE_PROVENANCE.update(ordinary_alert_reacquisition_delta_sha256=ORDINARY_ALERT_REACQUISITION_PIN,
+                         ordinary_alert_reacquisition_source_map_sha256=ORDINARY_ALERT_REACQUISITION_MAP)
+
+
+def ordinary_alert_reacquisition_delta():
+    delta = pinned_working_proof(ORDINARY_ALERT_REACQUISITION_PATH, ORDINARY_ALERT_REACQUISITION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ALERT_RECIPIENT_REACQUISITION_SOURCE_ONLY'
+            and delta['base_source'] == '7927ef959f27cec633c33b5452b18c9dad608b89'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ALERT_DELIVERY_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ALERT_REACQUISITION_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {ORDINARY_ALERT_REACQUISITION_SOURCE})
+    return delta
+
+
+def read_before_ordinary_alert_reacquisition(name):
+    raw = safe_path(name).read_bytes()
+    if name != ORDINARY_ALERT_REACQUISITION_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_alert_reacquisition_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -3172,6 +3201,13 @@ def baseline():
         sources[name] = pin
     require(source_map_digest(sources) == ORDINARY_ALERT_DELIVERY_MAP)
     refs[ORDINARY_ALERT_DELIVERY_PATH] = ORDINARY_ALERT_DELIVERY_PIN
+    reacquisition = ordinary_alert_reacquisition_delta()
+    name = ORDINARY_ALERT_REACQUISITION_SOURCE
+    change = reacquisition['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_ordinary_alert_reacquisition(name)))
+    sources[name] = change['after']
+    require(source_map_digest(sources) == ORDINARY_ALERT_REACQUISITION_MAP)
+    refs[ORDINARY_ALERT_REACQUISITION_PATH] = ORDINARY_ALERT_REACQUISITION_PIN
     return sources, refs
 
 

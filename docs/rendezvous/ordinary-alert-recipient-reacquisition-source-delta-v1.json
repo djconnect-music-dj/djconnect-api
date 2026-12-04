@@ -1,0 +1,26 @@
+{
+  "base_source": "7927ef959f27cec633c33b5452b18c9dad608b89",
+  "baseline_source_map_sha256": "14af3117060ddcd9294ce8d53308d3f4127f57d2648f547159a70a1ac91764f7",
+  "changes": {
+    "src/ordinary-alerts/consent.ts": {
+      "after": "1bb5fcfb30868fc33868e177a7d2dec929d0ad008baf287ca5bc1df64c850cb1",
+      "before": "422b777759db8614f788b942f7219a7f133956f4090c9b910e37fb01b4810ae4",
+      "revert": [
+        {
+          "offset": 16634,
+          "remove": 67,
+          "restore": "      && row.apns_token_hash!==savedBinding.apns_token_hash && savedBinding.recipient_generation<Number.MAX_SAFE_INTEGER\n"
+        },
+        {
+          "offset": 16767,
+          "remove": 334,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "c10930d0676db4e41af92b07ed5079974d5ed7ceb7c1cb90edfff045c88ed59d",
+  "production_effect_authorized": false,
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ALERT_RECIPIENT_REACQUISITION_SOURCE_ONLY"
+}

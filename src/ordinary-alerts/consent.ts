@@ -260,8 +260,14 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
    if (savedBinding) {
     if (original.action==="rotate") {
      need(original.previous_registration_id===savedBinding.registration_id && row.id!==savedBinding.registration_id
-      && row.apns_token_hash!==savedBinding.apns_token_hash && savedBinding.recipient_generation<Number.MAX_SAFE_INTEGER
+      && savedBinding.recipient_generation<Number.MAX_SAFE_INTEGER
       && savedBinding.ha_user_hash===row.ha_user_hash,error,403);
+     // Unregister can remove the encrypted row while iOS later returns the
+     // same token. Reacquire only after the previous row is gone.
+     if (row.apns_token_hash===savedBinding.apns_token_hash) {
+      gates.push("NOT EXISTS(SELECT 1 FROM registrations WHERE id=?)");
+      values.push(savedBinding.registration_id);
+     }
     } else need(savedBinding.registration_id===row.id && savedBinding.apns_token_hash===row.apns_token_hash
       && savedBinding.ha_user_hash===row.ha_user_hash,error,403);
     gates.push("EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingMatch+")");
