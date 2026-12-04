@@ -13,6 +13,7 @@ import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import challengeSchema from "../migrations/0030_portable_moment_outbound_challenges.sql?raw";
 import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?raw";
 import alertProfileSchema from "../migrations/0032_ordinary_alert_profile_bindings.sql?raw";
+import alertRotationSchema from "../migrations/0033_ordinary_alert_recipient_rotations.sql?raw";
 import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import worker from "../src/index";
 import { pairedTransportSigningBytes } from "../src/native-push/paired-transport";
@@ -60,9 +61,9 @@ async function post(path: string, value: unknown, token = credential.token, db =
  return response;
 }
 
-async function registerConsent(withConsent: boolean) {
+async function registerConsent(withConsent: boolean, token="e".repeat(64)) {
  const response = await post("register", {ha_install_id: installation, ha_user_hash: owner, device_id: device,
-  client_type: "ios", apns_environment: apnsEnvironment, app_bundle_id: appTopic, apns_token: "e".repeat(64),
+  client_type: "ios", apns_environment: apnsEnvironment, app_bundle_id: appTopic, apns_token: token,
   categories: withConsent ? ["ask_dj", CATEGORY] : ["ask_dj"], ...(withConsent ? {moment_owner_hash: owner} : {})});
  expect(response.status).toBe(200);
 }
@@ -131,7 +132,9 @@ function beforeFinalRead(effect: () => Promise<unknown>) {
  } });
 }
 
-type AlertOriginal = Parameters<typeof ordinaryAlertConsentSigningBytes>[1];
+type SignedAlertOriginal = Parameters<typeof ordinaryAlertConsentSigningBytes>[1];
+type RotationOriginal = Extract<SignedAlertOriginal,{action:"rotate"}>;
+type AlertOriginal = Exclude<SignedAlertOriginal,RotationOriginal>;
 type AlertChallenge = Parameters<typeof ordinaryAlertConsentSigningBytes>[0];
 type AlertReceipt = Awaited<ReturnType<ReturnType<typeof createOrdinaryAlertConsentRegistry>["apply"]>>;
 const alertToken = "e".repeat(64);
@@ -153,7 +156,7 @@ async function alertProof(registry:ReturnType<typeof createOrdinaryAlertConsentR
  return signAlert(original,await registry.issue(credential.token,original,signal()));
 }
 
-async function signAlert(original:AlertOriginal,challenge:AlertChallenge) {
+async function signAlert(original:SignedAlertOriginal,challenge:AlertChallenge) {
  const coreWire=Uint8Array.from(new TextEncoder().encode(canonical([
   "DJC-ORDINARY-ALERT-CONSENT-V1","POST","/v1/push/native/installation/alerts/consent",challenge,original,
  ])));
@@ -162,16 +165,31 @@ async function signAlert(original:AlertOriginal,challenge:AlertChallenge) {
  return {version:1,original,challenge,core_signature_b64url:base64Url(raw)};
 }
 
-async function issueAlertHttp(original:AlertOriginal) {
+async function issueAlertHttp(original:SignedAlertOriginal) {
  const response=await postAlert("/challenge",original);
  expect(response.status).toBe(200);
  return signAlert(original,await response.json<AlertChallenge>());
 }
 
+async function rotationOriginal(previous_registration_id:string,token:string):Promise<RotationOriginal> {
+ return {version:1,action:"rotate",operation_id:crypto.randomUUID(),transport_operation_id:op,apns_environment:apnsEnvironment,
+  previous_registration_id,apns_token_sha256:await sha256Hex(token),ha_install_id:installation,install_credential_id:credential.id,
+  pairing_generation:generation,device_id:device,client_type:"ios",profile_binding:owner};
+}
+
+async function commitAlertChoice(channel:AlertOriginal["channel"],action:AlertOriginal["action"]="register",
+ previous:AlertOriginal["previous"]=null) {
+ const proof=await issueAlertHttp(await alertOriginal(channel,action,previous));
+ const response=await postAlert("",action==="register" ? {proof,apns_token:alertToken} : {proof});
+ expect(response.status).toBe(200);
+ return response.json<AlertReceipt>();
+}
+
 describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
-   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema, alertProfileSchema]) {
+   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema, alertProfileSchema,
+   alertRotationSchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
@@ -182,7 +200,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  beforeEach(async () => {
   await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "ordinary_host_wake_distributions",
    "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens",
-   "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts","ordinary_alert_profile_bindings"]
+   "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts","ordinary_alert_profile_bindings","ordinary_alert_recipient_rotations"]
    .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
   fetcher.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
@@ -443,6 +461,135 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect((await postAlert("/status",proof)).status).toBe(403);
   expect(await env.DB.prepare("SELECT profile_binding FROM ordinary_alert_profile_bindings").first())
    .toEqual({profile_binding:owner});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it.each(["sandbox","production"] as const)("rotates the %s recipient and preserves both channel decisions", async realm => {
+  await (await pair(realm))();
+  const ask=await commitAlertChoice("ask_dj");
+  const moment=await commitAlertChoice(CATEGORY);
+  const removed=await commitAlertChoice(CATEGORY,"withdraw",receiptRef(moment));
+  const oldWithdrawal=await issueAlertHttp(await alertOriginal("ask_dj","withdraw",receiptRef(ask)));
+  const decisions=() => env.DB.prepare("SELECT * FROM ordinary_alert_consent_receipts ORDER BY sequence").all();
+  const before=await decisions();
+  const replacement="f".repeat(64);
+  await registerConsent(true,replacement);
+  const original=await rotationOriginal(ask.registration_id,replacement);
+  expect((await post(alertPath+"/challenge",original)).status).toBe(503);
+  for (const change of [{profile_binding:"8".repeat(64)},{device_id:"djconnect-ios-MNOPQRSTUVWX"},
+   {apns_environment:realm==="sandbox"?"production":"sandbox"},{previous_registration_id:"outdated-receipt"},
+   {pairing_generation:"different-pair-generation"},{transport_operation_id:"another-pair"}]) {
+   expect((await postAlert("/challenge",{...original,...change})).status).toBe(403);
+  }
+  const proof=await issueAlertHttp(original);
+  expect((await postAlert("",{proof,apns_token:alertToken})).status).toBe(403);
+  const attempts=await Promise.all([1,2].map(()=>postAlert("",{proof,apns_token:replacement})));
+  expect(attempts.map(({status})=>status).filter(status=>status===200)).toHaveLength(1);
+  expect(attempts.filter(({status})=>status!==200).every(({status})=>status===403 || status===409)).toBe(true);
+  const committed=await attempts.find(({status})=>status===200)!.json<{registration_id:string,recipient_generation:number}>();
+  const newRow=await env.DB.prepare("SELECT id,apns_token_hash,apns_token FROM registrations").first();
+  expect(committed).toMatchObject({state:"rotated",registration_id:newRow?.id,recipient_generation:2});
+  expect(committed.registration_id).not.toBe(ask.registration_id);
+  expect(newRow).toMatchObject({apns_token_hash:await sha256Hex(replacement),apns_token:null});
+  expect(await (await postAlert("/status",proof)).json()).toEqual(committed);
+  expect((await decisions()).results).toEqual(before.results);
+  const askWithdrawal=await postAlert("",{proof:oldWithdrawal});
+  expect(askWithdrawal.status).toBe(200);
+  expect(await askWithdrawal.json()).toMatchObject({registration_id:ask.registration_id,state:"withdrawn",consent_generation:ask.consent_generation});
+  expect(await env.DB.prepare("SELECT state,consent_generation FROM ordinary_alert_consent_receipts WHERE channel=? ORDER BY sequence DESC LIMIT 1")
+   .bind(CATEGORY).first()).toEqual({state:"withdrawn",consent_generation:removed.consent_generation});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_recipient_rotations").first()).toEqual({n:1});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("recovers lost A-to-B rotation and OFF receipts after ordinary registration has already moved to C", async () => {
+  await (await pair("production",false))();
+  const register=await issueAlertHttp(await alertOriginal("ask_dj"));
+  expect((await postAlert("",{proof:register,apns_token:alertToken})).status).toBe(200);
+  const tokenB="f".repeat(64),tokenC="c".repeat(64);
+  await registerConsent(false,tokenB);
+  const statusA=await postAlert("/status",register);
+  expect(statusA.status).toBe(200);
+  const receiptA=await statusA.json<AlertReceipt>();
+  expect(await env.DB.prepare("SELECT 1 FROM registrations WHERE id=?").bind(receiptA.registration_id).first()).toBeNull();
+  const off=await issueAlertHttp(await alertOriginal("ask_dj","withdraw",receiptRef(receiptA)));
+  expect((await postAlert("",{proof:off})).status).toBe(200);
+  const unreadyOptIn={...await alertOriginal("ask_dj","register",receiptRef(receiptA)),apns_token_sha256:await sha256Hex(tokenB)};
+  expect((await postAlert("/challenge",unreadyOptIn)).status).toBe(403);
+
+  const rotateB=await issueAlertHttp(await rotationOriginal(receiptA.registration_id,tokenB));
+  expect((await postAlert("",{proof:rotateB,apns_token:tokenB})).status).toBe(200);
+  await registerConsent(false,tokenC);
+  const statusB=await postAlert("/status",rotateB);
+  expect(statusB.status).toBe(200);
+  const receiptB=await statusB.json<{state:string,registration_id:string,recipient_generation:number}>();
+  expect(receiptB).toMatchObject({state:"rotated",recipient_generation:2});
+  expect(await env.DB.prepare("SELECT 1 FROM registrations WHERE id=?").bind(receiptB.registration_id).first()).toBeNull();
+  const rotateC=await issueAlertHttp(await rotationOriginal(receiptB.registration_id,tokenC));
+  const statusC=await postAlert("",{proof:rotateC,apns_token:tokenC});
+  expect(statusC.status).toBe(200);
+  expect(await statusC.json()).toMatchObject({state:"rotated",recipient_generation:3});
+  expect((await postAlert("/status",rotateB)).status).toBe(403);
+  expect((await postAlert("/status",register)).status).toBe(403);
+  const offStatus=await postAlert("/status",off);
+  expect(offStatus.status).toBe(200);
+  expect(await offStatus.json()).toMatchObject({...receiptRef(receiptA),state:"withdrawn"});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("rejects the old signed choice if a newer encrypted token arrives before commit", async () => {
+  await (await pair("production",false))();
+  const ask=await commitAlertChoice("ask_dj");
+  const first="a".repeat(64),latest="b".repeat(64);
+  await registerConsent(false,first);
+  const oldProof=await issueAlertHttp(await rotationOriginal(ask.registration_id,first));
+  const racing=new Proxy(env.DB,{get(target,key) {
+   if (key==="batch") return async (batch:D1PreparedStatement[])=>{
+    await registerConsent(false,latest);
+    return target.batch(batch);
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  expect((await postAlert("",{proof:oldProof,apns_token:first},credential.token,racing)).status).toBe(409);
+  expect(await env.DB.prepare("SELECT registration_id,recipient_generation FROM ordinary_alert_profile_bindings").first())
+   .toEqual({registration_id:ask.registration_id,recipient_generation:1});
+  const newProof=await issueAlertHttp(await rotationOriginal(ask.registration_id,latest));
+  const results=await Promise.all([postAlert("",{proof:oldProof,apns_token:first}),postAlert("",{proof:newProof,apns_token:latest})]);
+  expect(results.map(({status})=>status)).toEqual([403,200]);
+  const second=await results[1]!.json<{registration_id:string}>();
+  expect((await postAlert("/status",oldProof)).status).toBe(403);
+  expect((await postAlert("/status",newProof)).status).toBe(200);
+  const thirdToken="c".repeat(64);
+  await registerConsent(false,thirdToken);
+  const third=await issueAlertHttp(await rotationOriginal(second.registration_id,thirdToken));
+  const response=await postAlert("",{proof:third,apns_token:thirdToken});
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({state:"rotated",recipient_generation:3});
+  expect((await postAlert("/status",newProof)).status).toBe(403);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_recipient_rotations").first()).toEqual({n:2});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("rechecks pairing revocation inside the rotation transaction", async () => {
+  await (await pair("production",false))();
+  const ask=await commitAlertChoice("ask_dj");
+  const replacement="f".repeat(64);
+  await registerConsent(false,replacement);
+  const proof=await issueAlertHttp(await rotationOriginal(ask.registration_id,replacement));
+  const retiring=new Proxy(env.DB,{get(target,key) {
+   if (key==="batch") return async (batch:D1PreparedStatement[])=>{
+    expect((await post("native/installation/transport/retire",{version:1,operation_id:op,pair_binding:"b".repeat(64)})).status).toBe(200);
+    return target.batch(batch);
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  expect((await postAlert("",{proof,apns_token:replacement},credential.token,retiring)).status).toBe(409);
+  expect((await postAlert("/status",proof)).status).toBe(403);
+  expect(await env.DB.prepare("SELECT registration_id,recipient_generation FROM ordinary_alert_profile_bindings").first())
+   .toEqual({registration_id:ask.registration_id,recipient_generation:1});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_recipient_rotations").first()).toEqual({n:0});
   expect(fetcher).not.toHaveBeenCalled();
  });
 });

@@ -575,6 +575,26 @@ async function readBeforeOrdinaryAlertRuntime(name,raw){
  return wrangler4164Previous(name,raw,await ordinaryAlertRuntimeLayer());
 }
 
+const ordinaryAlertRotationPath='docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json';
+const ordinaryAlertRotationPin='b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577';
+const ordinaryAlertRotationSource='src/ordinary-alerts/consent.ts';
+const ordinaryAlertRotationReferences=['migrations/0033_ordinary_alert_recipient_rotations.sql'];
+
+async function ordinaryAlertRotationLayer(){
+ const raw=await readFile(join(repo,ordinaryAlertRotationPath));
+ need(sha(raw)===ordinaryAlertRotationPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_ALERT_RECIPIENT_ROTATION_SOURCE_ONLY' &&
+      delta.base_source==='d44050b42c230b3462f5caa1fe365259eeb5a99b' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[ordinaryAlertRotationSource]) && sameKeys(delta.reference_additions,ordinaryAlertRotationReferences));
+ return delta;
+}
+
+function readBeforeOrdinaryAlertRotation(name,raw,delta){
+ if(name!==ordinaryAlertRotationSource) return raw;
+ return wrangler4164Previous(name,raw,delta);
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -715,6 +735,21 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryRotation=await ordinaryAlertRotationLayer();
+ need(plan.reference_hashes[ordinaryAlertRotationPath]===ordinaryAlertRotationPin &&
+      plan.source_provenance.ordinary_alert_rotation_delta_sha256===ordinaryAlertRotationPin &&
+      plan.source_provenance.ordinary_alert_rotation_source_map_sha256===ordinaryRotation.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryRotation.effective_source_map_sha256);
+ const rotationEntry=ordinaryRotation.changes[ordinaryAlertRotationSource];
+ need(plan.source_hashes[ordinaryAlertRotationSource]===rotationEntry.after);
+ readBeforeOrdinaryAlertRotation(ordinaryAlertRotationSource,await readFile(join(repo,ordinaryAlertRotationSource)),ordinaryRotation);
+ plan.source_hashes[ordinaryAlertRotationSource]=rotationEntry.before;
+ for(const [name,pin] of Object.entries(ordinaryRotation.reference_additions)){
+  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[ordinaryAlertRotationPath];
+ need(mapHash(plan.source_hashes)===ordinaryRotation.baseline_source_map_sha256);
  const ordinaryAlerts=await ordinaryAlertRuntimeLayer();
  need(plan.reference_hashes[ordinaryAlertRuntimePath]===ordinaryAlertRuntimePin &&
       plan.source_provenance.ordinary_alert_runtime_delta_sha256===ordinaryAlertRuntimePin &&
@@ -726,7 +761,8 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   const raw=readBeforeOrdinaryAlertRotation(name,await readFile(join(repo,name)),ordinaryRotation);
+   need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
  }

@@ -1,0 +1,249 @@
+{
+  "base_source": "d44050b42c230b3462f5caa1fe365259eeb5a99b",
+  "baseline_source_map_sha256": "65e5f9b66e1e18415ec2038ce8f25d212b94c4387bd61e76223effdc1acfb8c9",
+  "changes": {
+    "src/ordinary-alerts/consent.ts": {
+      "after": "422b777759db8614f788b942f7219a7f133956f4090c9b910e37fb01b4810ae4",
+      "before": "6143941cf6217baf0d8577eef5c1e30d92c2b9e7e9ce03be6a0d1feeaa826c69",
+      "revert": [
+        {
+          "offset": 753,
+          "remove": 166,
+          "restore": "const originalFields = [\"version\",\"action\",\"operation_id\",\"channel\",\"transport_operation_id\",\"apns_environment\",\n \"previous\",\"apns_token_sha256\",\"private_reply_readback\",\"ha_install_id\",\"install_credential_id\",\n"
+        },
+        {
+          "offset": 996,
+          "remove": 181,
+          "restore": ""
+        },
+        {
+          "offset": 1412,
+          "remove": 22,
+          "restore": "interface Original {\n"
+        },
+        {
+          "offset": 1447,
+          "remove": 0,
+          "restore": " action: \"register\" | \"withdraw\";\n"
+        },
+        {
+          "offset": 1470,
+          "remove": 0,
+          "restore": " channel: \"ask_dj\" | \"dj_moments_v1\";\n"
+        },
+        {
+          "offset": 1548,
+          "remove": 0,
+          "restore": " previous: ReceiptRef | null;\n"
+        },
+        {
+          "offset": 1583,
+          "remove": 0,
+          "restore": " private_reply_readback: boolean;\n"
+        },
+        {
+          "offset": 1737,
+          "remove": 365,
+          "restore": ""
+        },
+        {
+          "offset": 2688,
+          "remove": 103,
+          "restore": " version: 1; state: \"registered\" | \"withdrawn\"; operation_id:string; channel:Original[\"channel\"];\n"
+        },
+        {
+          "offset": 2820,
+          "remove": 490,
+          "restore": ""
+        },
+        {
+          "offset": 3560,
+          "remove": 71,
+          "restore": ""
+        },
+        {
+          "offset": 3682,
+          "remove": 209,
+          "restore": " closed(value,originalFields);\n need(value.version===1 && (value.action===\"register\" || value.action===\"withdraw\")\n  && (value.channel===\"ask_dj\" || value.channel===\"dj_moments_v1\")\n"
+        },
+        {
+          "offset": 4411,
+          "remove": 290,
+          "restore": ""
+        },
+        {
+          "offset": 5251,
+          "remove": 138,
+          "restore": " return Object.freeze({...value,previous:value.previous===null ? null : Object.freeze({...value.previous})}) as unknown as Original;\n"
+        },
+        {
+          "offset": 7058,
+          "remove": 334,
+          "restore": ""
+        },
+        {
+          "offset": 8466,
+          "remove": 244,
+          "restore": ""
+        },
+        {
+          "offset": 9468,
+          "remove": 413,
+          "restore": "function createConsentRegistry(db:D1Database, now:()=>number, bindProfile:boolean, current:()=>boolean) {\n"
+        },
+        {
+          "offset": 10074,
+          "remove": 95,
+          "restore": " async function authorize(bearer:string,original:Original,signal:AbortSignal) {\n"
+        },
+        {
+          "offset": 10185,
+          "remove": 61,
+          "restore": ""
+        },
+        {
+          "offset": 12457,
+          "remove": 2273,
+          "restore": ""
+        },
+        {
+          "offset": 14931,
+          "remove": 194,
+          "restore": "  const lookup=original.action===\"register\" ? \"apns_token_hash=?\" : \"id=?\";\n"
+        },
+        {
+          "offset": 15336,
+          "remove": 55,
+          "restore": "   .bind(...recipientKey,original.apns_token_sha256??original.previous!.registration_id).all<Recipient>();\n"
+        },
+        {
+          "offset": 15662,
+          "remove": 213,
+          "restore": "  const gates=[activePair,'EXISTS(SELECT 1 FROM registrations WHERE '+recipientFilter\n   +' AND id=? AND apns_token_hash=? AND apns_token_ciphertext=? AND apns_token_nonce=? AND apns_token_key_version=? AND ha_user_hash=?)'];\n"
+        },
+        {
+          "offset": 16040,
+          "remove": 35,
+          "restore": "  const values=[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,pair.evidence_expires_at_ms,\n   pair.distribution_receipt_sha256,...opaqueRecipient];\n"
+        },
+        {
+          "offset": 16096,
+          "remove": 0,
+          "restore": "   hex(saved.pair_binding);\n"
+        },
+        {
+          "offset": 16457,
+          "remove": 669,
+          "restore": "   const bindingValues=bindingFields.map(field=>binding[field]);\n   const current=await db.prepare(\"SELECT \"+bindingFields.join(\",\")+\" FROM ordinary_alert_profile_bindings WHERE \"+bindingWhere)\n    .bind(...receiver).first<ProfileBinding>();\n   if (current) {\n    need(bindingFields.every(field=>current[field]===binding[field]),error,403);\n    gates.push(\"EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE \"+bindingWhere\n     +\" AND \"+bindingFields.map(field=>field+\"=?\").join(\" AND \")+\")\");\n    values.push(...receiver,...bindingValues);\n"
+        },
+        {
+          "offset": 17216,
+          "remove": 76,
+          "restore": "    firstBinding=[...receiver,...bindingValues];\n"
+        },
+        {
+          "offset": 17427,
+          "remove": 60,
+          "restore": "   gates.push(uniqueReceiver,noCompetingPair);\n   values.push(...receiver,original.ha_install_id,saved.device_binding,credential.id,original.transport_operation_id);\n"
+        },
+        {
+          "offset": 17491,
+          "remove": 321,
+          "restore": "  const recipientDigest=bindProfile ? await sha256Hex(canonical([\"DJC-ORDINARY-ALERT-RECIPIENT-V1\",...opaqueRecipient])) : null;\n  return {credential,pair,spki,row,scope:[...receiver,original.profile_binding,original.channel],\n   exact:gates.join(\" AND \"),values,firstBinding,recipientDigest};\n"
+        },
+        {
+          "offset": 17815,
+          "remove": 90,
+          "restore": " async function verified(bearer:string,proof:unknown,signal:AbortSignal) {\n"
+        },
+        {
+          "offset": 18783,
+          "remove": 63,
+          "restore": "  const auth=await authorize(bearer,original,signal);\n"
+        },
+        {
+          "offset": 19866,
+          "remove": 96,
+          "restore": "   const [,,write]=await db.batch([\n"
+        },
+        {
+          "offset": 20456,
+          "remove": 341,
+          "restore": ""
+        },
+        {
+          "offset": 21020,
+          "remove": 59,
+          "restore": "     +\" AND NOT EXISTS(SELECT 1 FROM ordinary_alert_consent_receipts WHERE credential_id=? AND operation_id=?)\"\n"
+        },
+        {
+          "offset": 21373,
+          "remove": 174,
+          "restore": "      request_sha256,deadline_ms,...(bindProfile?[auth.recipientDigest]:[]),deadline_ms,...auth.values,auth.credential.id,\n      original.operation_id,auth.credential.id),\n"
+        },
+        {
+          "offset": 21554,
+          "remove": 31,
+          "restore": ""
+        },
+        {
+          "offset": 21891,
+          "remove": 122,
+          "restore": "  async apply(bearer:string,proof:unknown,ephemeralToken:unknown,signal:AbortSignal):Promise<Receipt> {\n"
+        },
+        {
+          "offset": 22102,
+          "remove": 151,
+          "restore": "   const registering=original.action===\"register\";\n   if (registering) {\n    need(typeof ephemeralToken===\"string\" && ephemeralToken.length>0 && ephemeralToken.length<=4096\n"
+        },
+        {
+          "offset": 22645,
+          "remove": 0,
+          "restore": "   const next=registering ? toHex(crypto.getRandomValues(new Uint8Array(16))) : original.previous!.consent_generation;\n   const state=registering ? \"registered\" : \"withdrawn\";\n   const previous=original.previous;\n   const previousSQL=previous===null ? 'NOT EXISTS('+latest+')' :\n    'EXISTS(SELECT 1 FROM ('+latest+') WHERE registration_id=? AND consent_generation=?'\n    +(registering ? ')' : \" AND state='registered')\");\n   const expected=previous===null ? auth.scope : [...auth.scope,previous.registration_id,previous.consent_generation];\n"
+        },
+        {
+          "offset": 22962,
+          "remove": 2665,
+          "restore": ""
+        },
+        {
+          "offset": 26036,
+          "remove": 105,
+          "restore": "     +'WHERE '+auth.exact+' AND EXISTS(SELECT 1 FROM ordinary_alert_consent_challenges WHERE '\n     +matchedChallenge+' AND deadline_ms>'+nowSQL+') AND '+previousSQL)\n"
+        },
+        {
+          "offset": 26371,
+          "remove": 165,
+          "restore": "      digest,nonceHash,auth.row.id,next,state,+original.private_reply_readback,at,\n      ...auth.values,...challengeKey,...expected),\n"
+        },
+        {
+          "offset": 27436,
+          "remove": 106,
+          "restore": "   return {version:1,state,registration_id:auth.row.id,consent_generation:next,channel:original.channel,\n"
+        },
+        {
+          "offset": 27635,
+          "remove": 1061,
+          "restore": "  async readback(bearer:string,proof:unknown,signal:AbortSignal):Promise<Receipt> {\n   const {original,digest,nonceHash,auth}=await verified(bearer,proof,signal);\n"
+        },
+        {
+          "offset": 28826,
+          "remove": 137,
+          "restore": "    +\"WHERE credential_id=? AND operation_id=? AND request_sha256=? AND nonce_sha256=? AND registration_id=? AND \"\n"
+        },
+        {
+          "offset": 29283,
+          "remove": 115,
+          "restore": "    .bind(auth.credential.id,original.operation_id,digest,nonceHash,auth.row.id,...auth.values)\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "2e2e2d90a70d91ad1c2d4a2365eb817aae79298857657425f380fd9baeaf88d3",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0033_ordinary_alert_recipient_rotations.sql": "e79857e67dc749ab934b747b2edd7d6eb30825c28b57fd25da0e900d1a531e86"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ALERT_RECIPIENT_ROTATION_SOURCE_ONLY"
+}
