@@ -2616,10 +2616,45 @@ def portable_moments_runtime_delta():
 
 
 def read_before_portable_moments_runtime(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_alert_runtime(name)
     if name != PORTABLE_MOMENTS_RUNTIME_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, portable_moments_runtime_delta()['changes'][name])
+
+
+ORDINARY_ALERT_RUNTIME_PATH = 'docs/rendezvous/ordinary-alert-runtime-source-delta-v1.json'
+ORDINARY_ALERT_RUNTIME_PIN = '343a757d267c781c596fdd0050a57c89eb58dfab8766f13d1c1afde6341e6413'
+ORDINARY_ALERT_RUNTIME_MAP = '65e5f9b66e1e18415ec2038ce8f25d212b94c4387bd61e76223effdc1acfb8c9'
+ORDINARY_ALERT_RUNTIME_SOURCE = 'src/index.ts'
+ORDINARY_ALERT_RUNTIME_ADDITIONS = {'src/ordinary-alerts/consent.ts', 'src/ordinary-alerts/runtime.ts'}
+ORDINARY_ALERT_RUNTIME_REFERENCES = {'migrations/0031_ordinary_alert_consent.sql',
+                                     'migrations/0032_ordinary_alert_profile_bindings.sql'}
+SOURCE_PROVENANCE.update(ordinary_alert_runtime_delta_sha256=ORDINARY_ALERT_RUNTIME_PIN,
+                         ordinary_alert_runtime_source_map_sha256=ORDINARY_ALERT_RUNTIME_MAP)
+
+
+def ordinary_alert_runtime_delta():
+    delta = pinned_working_proof(ORDINARY_ALERT_RUNTIME_PATH, ORDINARY_ALERT_RUNTIME_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ALERT_RUNTIME_SOURCE_ONLY'
+            and delta['base_source'] == 'e6b7cb11b01584b0d6db955e26cab70d33ff0dfb'
+            and delta['baseline_source_map_sha256'] == PORTABLE_MOMENTS_RUNTIME_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ALERT_RUNTIME_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {ORDINARY_ALERT_RUNTIME_SOURCE}
+            and set(delta['source_additions']) == ORDINARY_ALERT_RUNTIME_ADDITIONS
+            and set(delta['reference_additions']) == ORDINARY_ALERT_RUNTIME_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_alert_runtime(name):
+    raw = safe_path(name).read_bytes()
+    if name != ORDINARY_ALERT_RUNTIME_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_alert_runtime_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -2999,6 +3034,17 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == PORTABLE_MOMENTS_RUNTIME_MAP)
     refs[PORTABLE_MOMENTS_RUNTIME_PATH] = PORTABLE_MOMENTS_RUNTIME_PIN
+    ordinary_alerts = ordinary_alert_runtime_delta()
+    name = ORDINARY_ALERT_RUNTIME_SOURCE
+    change = ordinary_alerts['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_ordinary_alert_runtime(name)))
+    sources[name] = change['after']
+    for mapping, additions in ((sources, ordinary_alerts['source_additions']), (refs, ordinary_alerts['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_ALERT_RUNTIME_MAP)
+    refs[ORDINARY_ALERT_RUNTIME_PATH] = ORDINARY_ALERT_RUNTIME_PIN
     return sources, refs
 
 
