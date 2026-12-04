@@ -133,7 +133,7 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect((await post("challenge",{...original,operation_id:"new-pair",pairing_generation:"genuine-new-pair"})).status).toBe(200);
  });
 
- it("will only renew Apple evidence for an unchanged pair after expiry",async () => {
+ it("retains the established Apple key on status expiry without authorizing rotation",async () => {
   await post("challenge",original);
   const appleKey = "a".repeat(64);
   await env.DB.prepare("UPDATE native_paired_transport_originals SET receipt_json='{}',apple_key_sha256=?,evidence_expires_at_ms=?")
@@ -143,9 +143,11 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(Date.now()-1).run();
   expect((await post("challenge",{...next,apns_environment:"production"})).status).toBe(409);
   expect((await post("challenge",{...next,owner_binding:"e".repeat(64)})).status).toBe(409);
-  expect((await post("challenge",next)).status).toBe(200);
-  await expect(env.DB.prepare("UPDATE native_paired_transport_originals SET apple_key_sha256=? WHERE operation_id=?")
-   .bind(appleKey,next.operation_id).run()).rejects.toThrow();
+  expect((await post("challenge",next)).status).toBe(409);
+  const retired = await post("status", {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding});
+  expect(await retired.json()).toMatchObject({state:"stale"});
+  expect(await env.DB.prepare("SELECT retired,retirement_reason,apple_key_sha256 FROM native_paired_transport_originals").first())
+   .toEqual({retired:0,retirement_reason:null,apple_key_sha256:appleKey});
  });
 
  it("does not reach Apple proof verification after the original policy pin changes", async () => {

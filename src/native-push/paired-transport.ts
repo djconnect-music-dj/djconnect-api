@@ -84,7 +84,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     await db.batch([
      db.prepare(`UPDATE native_paired_transport_originals SET retired=1,retirement_reason='expired'
       WHERE ${pairSQL} AND retired=0 AND json_remove(original_json,'$.operation_id')=? AND ${active}
-      AND (CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END)<=${nowSQL}`)
+      AND receipt_json IS NULL AND challenge_expires_at_ms<=${nowSQL}`)
       .bind(...pair,pairedJSON,...principal),
      db.prepare(`INSERT INTO native_paired_transport_originals
       (credential_id,credential_hash,ha_install_id,operation_id,pairing_generation,pair_binding,original_json,challenge_json,
@@ -107,8 +107,9 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    if (action === "status") {
     hex(input.pair_binding);
     const row = await db.prepare(`SELECT CASE WHEN p.operation_id IS NULL THEN 'absent' WHEN p.retirement_reason='withdrawn' THEN 'retired'
-      WHEN p.retired=1 OR (CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END)<=${nowSQL} THEN 'expired'
-      WHEN p.receipt_json IS NULL THEN 'pending' ELSE 'registered' END state,
+      WHEN p.retired=1 OR (p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}) THEN 'expired'
+      WHEN p.receipt_json IS NULL THEN 'pending'
+      WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL} THEN 'stale' ELSE 'registered' END state,
       CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END expires_at_ms
      FROM install_tokens t LEFT JOIN native_paired_transport_originals p ON p.credential_id=t.id AND p.credential_hash=t.token_hash
       AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
