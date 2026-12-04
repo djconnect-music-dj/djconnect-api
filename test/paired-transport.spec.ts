@@ -103,6 +103,49 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect((await post("register", proof)).status).toBe(409);
  });
 
+ it("can renew the same current pairing only after authoritative pending expiry, with one winner", async () => {
+  const challenge = await (await post("challenge", original)).json();
+  const previous = {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};
+  const next = {...original,operation_id:"renewed-original"};
+  expect(await (await post("status", previous)).json()).toMatchObject({state:"pending"});
+  expect((await post("challenge",next)).status).toBe(409);
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET challenge_expires_at_ms=?").bind(Date.now()-1).run();
+  expect(await (await post("status",previous)).json()).toMatchObject({state:"expired"});
+  const contenders = await Promise.all([post("challenge",next),post("challenge",{...next,operation_id:"another-original"})]);
+  expect(contenders.map(item => item.status).sort()).toEqual([200,409]);
+  const renewed = await contenders.find(item => item.status===200)!.json<{operation_id:string;challenge_nonce:string}>();
+  expect(renewed.challenge_nonce).not.toBe(challenge.challenge_nonce);
+  expect((await post("register",await signedRegister(challenge))).status).toBe(409);
+  expect((await post("challenge",original)).status).toBe(409);
+  expect((await post("retire",previous)).status).toBe(200);
+  expect(await (await post("status",{...previous,operation_id:renewed.operation_id})).json()).toMatchObject({state:"retired"});
+  expect((await post("challenge",{...original,operation_id:"after-withdrawal"})).status).toBe(409);
+  expect((await post("challenge",{...original,operation_id:"new-pair",pairing_generation:"genuine-new-pair"})).status).toBe(200);
+ });
+
+ it("will only renew Apple evidence for an unchanged pair after expiry",async () => {
+  await post("challenge",original);
+  const appleKey = "a".repeat(64);
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET receipt_json='{}',apple_key_sha256=?,evidence_expires_at_ms=?")
+   .bind(appleKey,Date.now()+60_000).run();
+  const next = {...original,operation_id:"renew-evidence"};
+  expect((await post("challenge",next)).status).toBe(409);
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(Date.now()-1).run();
+  expect((await post("challenge",{...next,apns_environment:"production"})).status).toBe(409);
+  expect((await post("challenge",{...next,owner_binding:"e".repeat(64)})).status).toBe(409);
+  expect((await post("challenge",next)).status).toBe(200);
+  await expect(env.DB.prepare("UPDATE native_paired_transport_originals SET apple_key_sha256=? WHERE operation_id=?")
+   .bind(appleKey,next.operation_id).run()).rejects.toThrow();
+ });
+
+ it("does not reach Apple proof verification after the original policy pin changes", async () => {
+  const challenge = await (await post("challenge",original)).json();
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET apple_policy_sha256=?").bind("a".repeat(64)).run();
+  const refused = await post("register",await signedRegister(challenge));
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toEqual({error:"native_transport_apple_policy_unavailable"});
+ });
+
  it("cannot restart an expired original", async () => {
   const challenge = await (await post("challenge", original)).json();
   await env.DB.prepare("UPDATE native_paired_transport_originals SET challenge_expires_at_ms=?")

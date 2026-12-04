@@ -23,6 +23,7 @@ interface OriginalRow {
  challenge_expires_at_ms: number;
  receipt_json: string | null;
  evidence_expires_at_ms: number | null;
+ apple_policy_sha256: string | null;
 }
 
 export function pairedTransportSigningBytes(challenge: unknown, original: unknown): Uint8Array<ArrayBuffer> {
@@ -50,13 +51,13 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
   try {
    const path = new URL(request.url).pathname;
    const action = path.slice(pairedTransportPrefix.length);
-   need(request.method === "POST" && (action === "challenge" || action === "register" || action === "retire") &&
+   need(request.method === "POST" && (action === "challenge" || action === "register" || action === "retire" || action === "status") &&
     request.url === "https://api.djconnect.dev" + pairedTransportPrefix + action &&
     !request.headers.has("origin") && !request.headers.has("cookie"), "native_transport_route", 404);
    const credential = await authenticateInstallation(request, db, live);
    const principal = [credential.id, credential.token_hash, credential.ha_install_id];
    const input = await readFirstKeyBody(request, action === "register" ? 16_384 : 4096, true);
-   closed(input, action === "challenge" ? originalFields : action === "retire" ?
+   closed(input, action === "challenge" ? originalFields : action === "retire" || action === "status" ?
     ["version", "operation_id", "pair_binding"] : ["version", "operation_id", "core_public_key_spki_b64", "core_signature_b64url", "apple_proof"]);
    need(input.version === 1 && live());
    id(input.operation_id);
@@ -67,37 +68,67 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     need((input.client_type === "ios" || input.client_type === "macos") &&
      (input.apns_environment === "sandbox" || input.apns_environment === "production"));
     for (const name of ["pair_binding", "owner_binding", "device_binding", "core_key_thumbprint"]) hex(input[name]);
+    const target = widgetInstallationTarget(input.client_type, input.apns_environment);
+    need(target && live(), "native_transport_apple_policy_unavailable", 503);
+    const applePolicyHash = await sha256Hex(canonical(target.apple));
     const original = canonical(input);
+    const {operation_id: _operation, ...paired} = input;
+    const pairedJSON = canonical(paired);
+    const pair = [...principal, input.pair_binding, input.pairing_generation];
+    const pairSQL = "credential_id=? AND credential_hash=? AND ha_install_id=? AND pair_binding=? AND pairing_generation=?";
     const expiry = Date.now() + 120_000;
     const challenge = canonical({version: 1, audience, operation_id: input.operation_id,
      ha_install_id: credential.ha_install_id, install_credential_id: credential.id,
      challenge_id: crypto.randomUUID(), challenge_nonce: base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
      expires_at_ms: expiry});
-    const row = await db.prepare(`INSERT INTO native_paired_transport_originals
-     (credential_id,credential_hash,ha_install_id,operation_id,pairing_generation,pair_binding,original_json,challenge_json,challenge_expires_at_ms)
-     SELECT ?,?,?,?,?,?,?,?,? WHERE ${active} AND ?>${nowSQL}
-     AND ((SELECT count(*) FROM native_paired_transport_originals WHERE credential_id=?)<64
-      OR EXISTS(SELECT 1 FROM native_paired_transport_originals WHERE credential_id=? AND operation_id=?))
-     ON CONFLICT(credential_id,operation_id) DO UPDATE SET operation_id=excluded.operation_id
-     WHERE retired=0 AND credential_hash=excluded.credential_hash AND ha_install_id=excluded.ha_install_id
-      AND original_json=excluded.original_json AND receipt_json IS NULL AND challenge_expires_at_ms>${nowSQL}
-     ON CONFLICT(credential_id,pair_binding,pairing_generation) DO NOTHING RETURNING challenge_json,challenge_expires_at_ms`)
-     .bind(...scope, input.pairing_generation, input.pair_binding, original, challenge, expiry, ...principal,
-      expiry, credential.id, credential.id, input.operation_id).first<OriginalRow>();
+    await db.batch([
+     db.prepare(`UPDATE native_paired_transport_originals SET retired=1,retirement_reason='expired'
+      WHERE ${pairSQL} AND retired=0 AND json_remove(original_json,'$.operation_id')=? AND ${active}
+      AND (CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END)<=${nowSQL}`)
+      .bind(...pair,pairedJSON,...principal),
+     db.prepare(`INSERT INTO native_paired_transport_originals
+      (credential_id,credential_hash,ha_install_id,operation_id,pairing_generation,pair_binding,original_json,challenge_json,
+       challenge_expires_at_ms,apple_policy_sha256)
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${active} AND ?>${nowSQL}
+       AND NOT EXISTS(SELECT 1 FROM native_paired_transport_originals WHERE ${pairSQL}
+         AND (retirement_reason='withdrawn' OR json_remove(original_json,'$.operation_id')<>?))
+       AND ((SELECT count(*) FROM native_paired_transport_originals WHERE credential_id=? AND retired=0)<64
+        OR EXISTS(SELECT 1 FROM native_paired_transport_originals WHERE credential_id=? AND operation_id=? AND retired=0))
+      ON CONFLICT DO NOTHING`).bind(...scope,input.pairing_generation,input.pair_binding,original,challenge,expiry,applePolicyHash,
+       ...principal,expiry,...pair,pairedJSON,credential.id,credential.id,input.operation_id),
+    ]);
+    const row = await db.prepare(`SELECT challenge_json,challenge_expires_at_ms FROM native_paired_transport_originals
+     WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND challenge_expires_at_ms>${nowSQL}
+      AND original_json=? AND apple_policy_sha256=?`).bind(...scope,...principal,original,applePolicyHash).first<OriginalRow>();
     need(row && live() && Date.now() < row.challenge_expires_at_ms, "native_transport_original_conflict", 409);
     return Response.json(JSON.parse(row.challenge_json), {headers: responseHeaders});
    }
 
+   if (action === "status") {
+    hex(input.pair_binding);
+    const row = await db.prepare(`SELECT CASE WHEN retirement_reason='withdrawn' THEN 'retired'
+      WHEN retired=1 OR (CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END)<=${nowSQL} THEN 'expired'
+      WHEN receipt_json IS NULL THEN 'pending' ELSE 'registered' END state,
+      CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END expires_at_ms
+     FROM native_paired_transport_originals WHERE credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=?
+      AND pair_binding=? AND ${active}`).bind(...scope,input.pair_binding,...principal).first<{state:string;expires_at_ms:number}>();
+    need(row && live(), "native_transport_original_conflict", 409);
+    return Response.json({version:1,state:row.state,expires_at_ms:row.expires_at_ms},{headers:responseHeaders});
+   }
+
    if (action === "retire") {
     hex(input.pair_binding);
-    const retired = await db.prepare(`UPDATE native_paired_transport_originals SET retired=1
-     WHERE credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=? AND pair_binding=? AND ${active}
-     RETURNING retired`).bind(...scope, input.pair_binding, ...principal).first();
+    const retired = await db.prepare(`UPDATE native_paired_transport_originals AS row SET retired=1,retirement_reason='withdrawn'
+     WHERE row.credential_id=? AND row.credential_hash=? AND row.ha_install_id=? AND row.pair_binding=?
+      AND EXISTS(SELECT 1 FROM native_paired_transport_originals original
+       WHERE original.credential_id=row.credential_id AND original.credential_hash=row.credential_hash AND original.ha_install_id=row.ha_install_id
+        AND original.operation_id=? AND original.pair_binding=row.pair_binding AND original.pairing_generation=row.pairing_generation)
+      AND ${active} RETURNING retired`).bind(...principal,input.pair_binding,input.operation_id,...principal).first();
     need(retired && live(), "native_transport_original_conflict", 409);
     return Response.json({version: 1, state: "retired"}, {headers: responseHeaders});
    }
 
-   const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms
+   const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms,apple_policy_sha256
     FROM native_paired_transport_originals WHERE ${originalGuard} AND ${active}
       AND (challenge_expires_at_ms>${nowSQL} OR evidence_expires_at_ms>${nowSQL})`)
     .bind(...scope, ...principal).first<OriginalRow>();
@@ -130,7 +161,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    need((original.client_type === "ios" || original.client_type === "macos") &&
     (original.apns_environment === "sandbox" || original.apns_environment === "production"), "native_transport_apple_proof_required", 403);
    const target = widgetInstallationTarget(original.client_type, original.apns_environment);
-   need(target && live(), "native_transport_apple_proof_required", 403);
+   need(target && await sha256Hex(canonical(target.apple)) === row.apple_policy_sha256 && live(),
+    "native_transport_apple_policy_unavailable", 503);
    const verify = createWidgetFirstKeyAppleVerifier(target.apple);
    const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
    const evidence = consumeFirstKeyApple(decision, transcript, proof.key_id_b64);
@@ -143,10 +175,10 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     client_type: original.client_type, apns_environment: original.apns_environment, transcript_sha256: transcriptHash, evidence_expires_at_ms: expires});
    const registered = await db.prepare(`UPDATE OR IGNORE native_paired_transport_originals
     SET core_public_spki=?,evidence_expires_at_ms=?,apple_key_sha256=?,receipt_json=?
-    WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=?
+    WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=? AND apple_policy_sha256=?
      AND challenge_expires_at_ms>${nowSQL} AND ?>${nowSQL} RETURNING receipt_json`)
     .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, ...scope, ...principal,
-     row.original_json, row.challenge_json, expires).first<OriginalRow>();
+     row.original_json, row.challenge_json, row.apple_policy_sha256, expires).first<OriginalRow>();
    need(registered && live() && Date.now() < Math.min(row.challenge_expires_at_ms, expires), "native_transport_original_conflict", 409);
    return Response.json(JSON.parse(registered.receipt_json!), {headers: responseHeaders});
   } catch (error) {
