@@ -2428,8 +2428,36 @@ def live_activity_relay_delta():
     return delta
 
 
-def read_before_live_activity_relay(name):
+ASK_DJ_CREDENTIAL_FENCE_PATH = 'docs/rendezvous/ask-dj-install-credential-fence-source-delta-v1.json'
+ASK_DJ_CREDENTIAL_FENCE_PIN = '7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31'
+ASK_DJ_CREDENTIAL_FENCE_MAP = 'f6a081ff1f67a0e289341dcc09349602159652070b1a697a0857232fa1312e59'
+SOURCE_PROVENANCE.update(ask_dj_install_credential_fence_delta_sha256=ASK_DJ_CREDENTIAL_FENCE_PIN,
+                         ask_dj_install_credential_fence_source_map_sha256=ASK_DJ_CREDENTIAL_FENCE_MAP)
+
+
+def ask_dj_credential_fence_delta():
+    delta = pinned_working_proof(ASK_DJ_CREDENTIAL_FENCE_PATH, ASK_DJ_CREDENTIAL_FENCE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ASK_DJ_INSTALL_CREDENTIAL_FENCE_SOURCE_ONLY'
+            and delta['base_source'] == '3ef84225736e5eac9d60e4e001733ec1128b3c6f'
+            and delta['baseline_source_map_sha256'] == LIVE_ACTIVITY_RELAY_MAP
+            and delta['effective_source_map_sha256'] == ASK_DJ_CREDENTIAL_FENCE_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == APPLE_PUSH_ROUTING_FILES)
+    return delta
+
+
+def read_before_ask_dj_credential_fence(name):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_ROUTING_FILES:
+        return raw
+    return restore_pinned_dependency_input(raw, ask_dj_credential_fence_delta()['changes'][name])
+
+
+def read_before_live_activity_relay(name):
+    raw = read_before_ask_dj_credential_fence(name)
     if name != LIVE_ACTIVITY_RELAY_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, live_activity_relay_delta()['changes'][name])
@@ -2726,6 +2754,11 @@ def baseline():
     sources[name] = change['after']
     require(source_map_digest(sources) == LIVE_ACTIVITY_RELAY_MAP)
     refs[LIVE_ACTIVITY_RELAY_PATH] = LIVE_ACTIVITY_RELAY_PIN
+    for name, change in ask_dj_credential_fence_delta()['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_ask_dj_credential_fence(name)))
+        sources[name] = change['after']
+    require(source_map_digest(sources) == ASK_DJ_CREDENTIAL_FENCE_MAP)
+    refs[ASK_DJ_CREDENTIAL_FENCE_PATH] = ASK_DJ_CREDENTIAL_FENCE_PIN
     return sources, refs
 
 

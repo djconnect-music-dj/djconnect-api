@@ -199,6 +199,7 @@ class PreparationTests(unittest.TestCase):
                          v.HOST_WAKE_INTENT_DISPATCH_PATH, v.HOST_WAKE_INTENT_DISPATCH_SOURCE,
                          v.NATIVE_WIDGET_TESTFLIGHT_PATH, *v.NATIVE_WIDGET_TESTFLIGHT_SOURCES,
                          v.LIVE_ACTIVITY_RELAY_PATH, v.LIVE_ACTIVITY_RELAY_SOURCE,
+                         v.ASK_DJ_CREDENTIAL_FENCE_PATH, *v.APPLE_PUSH_ROUTING_FILES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -279,6 +280,9 @@ class PreparationTests(unittest.TestCase):
             live_activity_relay = v.live_activity_relay_delta()
             pinned[v.LIVE_ACTIVITY_RELAY_PATH] = v.LIVE_ACTIVITY_RELAY_PIN
             pinned.update({name: change['after'] for name, change in live_activity_relay['changes'].items()})
+            ask_dj_credential_fence = v.ask_dj_credential_fence_delta()
+            pinned[v.ASK_DJ_CREDENTIAL_FENCE_PATH] = v.ASK_DJ_CREDENTIAL_FENCE_PIN
+            pinned.update({name: change['after'] for name, change in ask_dj_credential_fence['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
