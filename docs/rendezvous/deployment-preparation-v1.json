@@ -197,7 +197,10 @@
     "docs/rendezvous/native-widget-testflight-source-delta-v1.json": "9f41e67de2b0e886d4d14028ea14dc572f9daf90423c53149c8390db22120a77",
     "docs/rendezvous/live-activity-relay-authority-source-delta-v1.json": "0caca20eba2f644bec2ee50b2c57fff070006fbdc390aebb8e9975153fad60a5",
     "docs/rendezvous/ask-dj-install-credential-fence-source-delta-v1.json": "7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31",
-    "docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff"
+    "docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff",
+    "docs/rendezvous/neutral-paired-runtime-source-delta-v1.json": "9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089",
+    "migrations/0026_ordinary_host_wake_distributions.sql": "2ec258bab1df927201700ca6f78288c7528153420c38cc94b1b6382eb9b7f3e7",
+    "migrations/0027_native_paired_transport.sql": "16bcdc48aa21f6d9e221f1d40fb4b0df24888b91d8263371d0421da4b78c7b1c"
   },
   "schema_version": 1,
   "secret_names": [
@@ -363,14 +366,16 @@
     "src/native-push/first-key-apple.ts": "9d46a650c402e262cf30636a1285031bb3515badbdb48921447e3a6f497bcad0",
     "src/native-push/first-key-service.ts": "67639ff3927f3f8ec37bf13168030a2c3c94826c90d3773d3a64ed8527f28545",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
-    "src/native-push/installation-dispatch.ts": "f51b3c1acf53530053e611ebeea10778f048c5c62144a0d12e252f722d0769e7",
+    "src/native-push/installation-dispatch.ts": "d83d55e66758a158aa907d2cb9501296b3bd9632c586c157f8935baa9d9faf40",
     "src/native-push/installation-first-key.ts": "453bf441212b0e0e8eda7f98c2a244db3852d4575e55254b6df5f4a3deabcf66",
     "src/native-push/installation-policy.ts": "3ed5295ed112053d00af0a33304dc1d9b3212a3a249457b2ad8a15a93604b5b9",
     "src/native-push/installation-publisher.ts": "1ba6d1f0c14e2145abb32de473c45ec10a69e31ad80bc35eb092bc91f551e104",
     "src/native-push/installation-reauthorization.ts": "a692ecc41065a317c1910b2f1eae8320d8a4cc693cc93d67ecc933132eeaa236",
     "src/native-push/installation-surface-dispatch.ts": "ccb63b0eb048b06b1a7ac4241a01683b58fa2a57a5bd184dbab8d4ef64b4b0ce",
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
-    "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d"
+    "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
+    "src/host-wake-receiving/ordinary-distribution.ts": "3519f702637e55a7c9cfea084bf9fd28ffcb30dfb7da33f7448ad134862ff571",
+    "src/native-push/paired-transport.ts": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763"
   },
   "source_provenance": {
     "host_wake_intent_dispatch_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
@@ -482,7 +487,9 @@
     "ask_dj_install_credential_fence_delta_sha256": "7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31",
     "ask_dj_install_credential_fence_source_map_sha256": "f6a081ff1f67a0e289341dcc09349602159652070b1a697a0857232fa1312e59",
     "host_wake_dispatch_consent_delta_sha256": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff",
-    "host_wake_dispatch_consent_source_map_sha256": "f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05"
+    "host_wake_dispatch_consent_source_map_sha256": "f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05",
+    "neutral_paired_runtime_delta_sha256": "9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089",
+    "neutral_paired_runtime_source_map_sha256": "ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

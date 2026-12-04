@@ -24,7 +24,6 @@ export interface AppEnv {
 	DJCONNECT_RELAY_SECRET: string;
 	DJCONNECT_PAIRING_ISSUER_SECRET?: string;
 	DJCONNECT_SMOKE_TEST_MODE?: string;
-	NATIVE_PAIRED_TRANSPORT_ENABLED?: string;
 }
 
 export interface InstallTokenRequest {

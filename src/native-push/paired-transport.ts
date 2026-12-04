@@ -183,9 +183,11 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    // The neutral app identifier covers both physical mobile families. Exact
    // iPhone/iPad and channel roles are checked by their independent consumers.
    const catalogDeadline = Math.min(row.challenge_expires_at_ms, expires);
+   const {bundle_version: signedBuild} = JSON.parse(evidence.policy_json);
+   need(typeof signedBuild === "string", "native_transport_apple_policy_unavailable", 503);
    const releases = await Promise.allSettled((["ios","ipados"] as const).map(platform =>
     selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:original.apns_environment},
-     assertedBundleVersion:evidence.bundle_version,expiresAt:catalogDeadline})));
+     assertedBundleVersion:signedBuild,expiresAt:catalogDeadline})));
    const distribution = releases.find(result => result.status === "fulfilled");
    need(distribution && live() && Date.now() < catalogDeadline, "native_transport_apple_policy_unavailable", 503);
    const receipt = canonical({version: 1, state: "registered", audience, operation_id: input.operation_id,
@@ -199,7 +201,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      AND EXISTS(SELECT 1 ${mobileCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)
     .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.value.signedEnvironmentReceiptSha256, ...scope, ...principal,
      row.original_json, row.challenge_json, row.apple_policy_sha256, expires, original.apns_environment,
-     distribution.value.signedEnvironmentReceiptSha256, evidence.bundle_version).first<OriginalRow>();
+     distribution.value.signedEnvironmentReceiptSha256, signedBuild).first<OriginalRow>();
    need(registered && live() && Date.now() < Math.min(row.challenge_expires_at_ms, expires), "native_transport_original_conflict", 409);
    return Response.json(JSON.parse(registered.receipt_json!), {headers: responseHeaders});
   } catch (error) {

@@ -1,0 +1,44 @@
+{
+  "base_source": "2bd421bac7284025750dbcad79d388cab972d1f7",
+  "baseline_source_map_sha256": "f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05",
+  "changes": {
+    "src/native-push/installation-dispatch.ts": {
+      "after": "d83d55e66758a158aa907d2cb9501296b3bd9632c586c157f8935baa9d9faf40",
+      "before": "f51b3c1acf53530053e611ebeea10778f048c5c62144a0d12e252f722d0769e7",
+      "revert": [
+        {
+          "offset": 102,
+          "remove": 93,
+          "restore": ""
+        },
+        {
+          "offset": 677,
+          "remove": 92,
+          "restore": ""
+        },
+        {
+          "offset": 1308,
+          "remove": 56,
+          "restore": " const selected = env as AppEnv;\n"
+        },
+        {
+          "offset": 1432,
+          "remove": 221,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0026_ordinary_host_wake_distributions.sql": "2ec258bab1df927201700ca6f78288c7528153420c38cc94b1b6382eb9b7f3e7",
+    "migrations/0027_native_paired_transport.sql": "16bcdc48aa21f6d9e221f1d40fb4b0df24888b91d8263371d0421da4b78c7b1c"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_NEUTRAL_PAIRED_RUNTIME_SOURCE_ONLY",
+  "source_additions": {
+    "src/host-wake-receiving/ordinary-distribution.ts": "3519f702637e55a7c9cfea084bf9fd28ffcb30dfb7da33f7448ad134862ff571",
+    "src/native-push/paired-transport.ts": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763"
+  }
+}

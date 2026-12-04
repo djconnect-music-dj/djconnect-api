@@ -2476,8 +2476,47 @@ def host_wake_dispatch_consent_delta():
     return delta
 
 
-def read_before_host_wake_dispatch_consent(name):
+
+NEUTRAL_PAIRED_RUNTIME_PATH = 'docs/rendezvous/neutral-paired-runtime-source-delta-v1.json'
+NEUTRAL_PAIRED_RUNTIME_PIN = '9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089'
+NEUTRAL_PAIRED_RUNTIME_MAP = 'ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9'
+NEUTRAL_PAIRED_RUNTIME_SOURCE = 'src/native-push/installation-dispatch.ts'
+NEUTRAL_PAIRED_RUNTIME_ADDITIONS = {
+    'src/native-push/paired-transport.ts', 'src/host-wake-receiving/ordinary-distribution.ts',
+}
+NEUTRAL_PAIRED_RUNTIME_REFERENCES = {
+    'migrations/0026_ordinary_host_wake_distributions.sql', 'migrations/0027_native_paired_transport.sql',
+}
+SOURCE_PROVENANCE.update(neutral_paired_runtime_delta_sha256=NEUTRAL_PAIRED_RUNTIME_PIN,
+                         neutral_paired_runtime_source_map_sha256=NEUTRAL_PAIRED_RUNTIME_MAP)
+
+
+def neutral_paired_runtime_delta():
+    delta = pinned_working_proof(NEUTRAL_PAIRED_RUNTIME_PATH, NEUTRAL_PAIRED_RUNTIME_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_NEUTRAL_PAIRED_RUNTIME_SOURCE_ONLY'
+            and delta['base_source'] == '2bd421bac7284025750dbcad79d388cab972d1f7'
+            and delta['baseline_source_map_sha256'] == HOST_WAKE_DISPATCH_CONSENT_MAP
+            and delta['effective_source_map_sha256'] == NEUTRAL_PAIRED_RUNTIME_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {NEUTRAL_PAIRED_RUNTIME_SOURCE}
+            and set(delta['source_additions']) == NEUTRAL_PAIRED_RUNTIME_ADDITIONS
+            and set(delta['reference_additions']) == NEUTRAL_PAIRED_RUNTIME_REFERENCES)
+    return delta
+
+
+def read_before_neutral_paired_runtime(name):
     raw = safe_path(name).read_bytes()
+    if name != NEUTRAL_PAIRED_RUNTIME_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, neutral_paired_runtime_delta()['changes'][name])
+
+
+def read_before_host_wake_dispatch_consent(name):
+    raw = read_before_neutral_paired_runtime(name)
     if name not in HOST_WAKE_DISPATCH_CONSENT_SOURCES | HOST_WAKE_DISPATCH_CONSENT_REFERENCES:
         return raw
     delta = host_wake_dispatch_consent_delta()
@@ -2802,6 +2841,17 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == HOST_WAKE_DISPATCH_CONSENT_MAP)
     refs[HOST_WAKE_DISPATCH_CONSENT_PATH] = HOST_WAKE_DISPATCH_CONSENT_PIN
+    neutral = neutral_paired_runtime_delta()
+    name = NEUTRAL_PAIRED_RUNTIME_SOURCE
+    change = neutral['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_neutral_paired_runtime(name)))
+    sources[name] = change['after']
+    for mapping, additions in ((sources, neutral['source_additions']), (refs, neutral['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == NEUTRAL_PAIRED_RUNTIME_MAP)
+    refs[NEUTRAL_PAIRED_RUNTIME_PATH] = NEUTRAL_PAIRED_RUNTIME_PIN
     return sources, refs
 
 
