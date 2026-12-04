@@ -1,14 +1,13 @@
-import {base64Encode, base64Url, sha256Hex} from "../crypto";
-import {findInstallTokenByBearer} from "../repositories/installTokens";
+import {base64Url, sha256Hex} from "../crypto";
 import {bytes, closed, hex, id} from "../surface-push/issuer-wire";
 import {canonical, need} from "../surface-push/wire";
+import {ordinaryAlertNowSQL as nowSQL, resolveOrdinaryPairedAlertIdentity, type OrdinaryPairedAlertIdentity} from "./paired-authority";
 
 const audience = "djconnect-ordinary-alert-consent";
 const path = "/v1/push/native/installation/alerts/consent";
 const error = "ordinary_alert_consent_unavailable";
 const conflict = "ordinary_alert_consent_conflict";
 const maxChallengeMs = 5_000;
-const nowSQL = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
 const generation = /^[a-f0-9]{32}$/;
 const domain = "DJC-ORDINARY-ALERT-CONSENT-V1";
 const toHex = (value:Uint8Array) => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -21,18 +20,10 @@ const challengeFields = ["version","audience","operation_id","transport_operatio
  "request_sha256","nonce","deadline_ms"] as const;
 
 interface ReceiptRef {registration_id: string; consent_generation: string}
-interface Principal {
+interface Principal extends OrdinaryPairedAlertIdentity {
  version: 1;
  operation_id: string;
- transport_operation_id: string;
- apns_environment: "sandbox" | "production";
  apns_token_sha256: string | null;
- ha_install_id: string;
- install_credential_id: string;
- pairing_generation: string;
- device_id: string;
- client_type: "ios";
- profile_binding: string;
 }
 interface ChannelChoice extends Principal {
  action: "register" | "withdraw";
@@ -55,13 +46,6 @@ interface Challenge {
  request_sha256: string;
  nonce: string;
  deadline_ms: number;
-}
-interface Paired {
- core_public_spki: string;
- original_json: string;
- receipt_json: string;
- evidence_expires_at_ms: number;
- distribution_receipt_sha256: string;
 }
 interface Recipient {
  id:string; apns_token_hash:string; apns_token_ciphertext:string; apns_token_nonce:string;
@@ -115,17 +99,6 @@ function decodeOriginal(value:unknown): Original {
  return Object.freeze({...value,previous:value.previous===null ? null : Object.freeze({...value.previous})}) as unknown as ChannelChoice;
 }
 
-const signedMobileCatalog = 'EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d\n'
- + "WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'\n"
- + "AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))";
-const pairedWhere = 'p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=?\n'
- + 'AND p.pairing_generation=? AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL\n'
- + 'AND p.evidence_expires_at_ms>'+nowSQL+' AND '+signedMobileCatalog;
-const pairedSelect = 'FROM native_paired_transport_originals p JOIN install_tokens t\n'
- + 'ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0\n'
- + 'WHERE '+pairedWhere;
-const activePair = 'EXISTS(SELECT 1 '+pairedSelect+' AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?\n'
- + 'AND p.evidence_expires_at_ms=? AND p.distribution_receipt_sha256=?)';
 const recipientWhere = "ha_install_id=? AND device_id=? AND client_type='ios' AND apns_environment=?\n"
  + "AND topic='dev.djconnect.ios' AND app_bundle_id='dev.djconnect.ios' AND disabled=0 AND invalid=0\n"
  + "AND apns_token IS NULL AND apns_token_ciphertext IS NOT NULL AND apns_token_nonce IS NOT NULL AND apns_token_key_version IS NOT NULL";
@@ -137,10 +110,6 @@ const bindingOwnerFields=bindingFields.filter(field=>field!=="registration_id" &
 const bindingOwnerMatch=bindingWhere+" AND "+bindingOwnerFields.map(field=>field+"=?").join(" AND ");
 const uniqueReceiver="(SELECT count(*) FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type='ios'"
  +" AND disabled=0 AND invalid=0)=1";
-const noCompetingPair="NOT EXISTS(SELECT 1 FROM native_paired_transport_originals other JOIN install_tokens t2"
- +" ON t2.id=other.credential_id AND t2.ha_install_id=other.ha_install_id AND t2.token_hash=other.credential_hash AND t2.disabled=0"
- +" WHERE other.ha_install_id=? AND other.retired=0 AND other.receipt_json IS NOT NULL AND other.evidence_expires_at_ms>"+nowSQL
- +" AND json_extract(other.original_json,'$.device_binding')=? AND (other.credential_id<>? OR other.operation_id<>?))";
 const scopeSQL = 'ha_install_id=? AND device_id=? AND profile_binding=? AND channel=?';
 const latest = 'SELECT registration_id,consent_generation,state FROM ordinary_alert_consent_receipts WHERE '
  + scopeSQL+' ORDER BY sequence DESC LIMIT 1';
@@ -178,41 +147,21 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
  async function authorize(bearer:string,original:Original,signal:AbortSignal,readback=false) {
   time(signal);
   need(bindProfile || original.action!=="rotate",error,403);
-  need(/^djci_[A-Za-z0-9_-]{43}$/.test(bearer),error,401);
-  const credential=await findInstallTokenByBearer(db,bearer);
-  need(credential && credential.id===original.install_credential_id && credential.ha_install_id===original.ha_install_id,error,403);
-  const principal=[original.ha_install_id,credential.id,credential.token_hash,original.transport_operation_id,original.pairing_generation];
-  const pair=await db.prepare("SELECT p.core_public_spki,p.original_json,p.receipt_json,p.evidence_expires_at_ms,p.distribution_receipt_sha256 "+pairedSelect)
-   .bind(...principal).first<Paired>();
-  need(pair && time(signal)<pair.evidence_expires_at_ms,error,403);
-  const saved=JSON.parse(pair.original_json), receipt=JSON.parse(pair.receipt_json);
-  const spki=Uint8Array.from(atob(pair.core_public_spki),char=>char.charCodeAt(0));
-  need(spki.byteLength===91 && base64Encode(spki)===pair.core_public_spki,error,403);
-  const thumbprint=toHex(new Uint8Array(await crypto.subtle.digest("SHA-256",spki)));
-  need(saved.version===1 && saved.client_type==="ios" && saved.operation_id===original.transport_operation_id
-   && saved.pairing_generation===original.pairing_generation && saved.apns_environment===original.apns_environment
-   && saved.owner_binding===await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1",original.ha_install_id,original.profile_binding]))
-   && saved.device_binding===await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",original.ha_install_id,"ios",original.device_id]))
-   && saved.core_key_thumbprint===thumbprint && receipt.core_key_thumbprint===thumbprint,error,403);
-  need(receipt.version===1 && receipt.state==="registered" && receipt.audience==="djconnect-installation-paired-transport"
-   && receipt.operation_id===original.transport_operation_id && receipt.pairing_generation===original.pairing_generation
-   && receipt.ha_install_id===credential.ha_install_id && receipt.install_credential_id===credential.id
-   && receipt.client_type==="ios" && receipt.apns_environment===original.apns_environment
-   && receipt.evidence_expires_at_ms===pair.evidence_expires_at_ms,error,403);
+  const {credential,pair,spki,pairBinding,thumbprint,activeFence,distinctFence}=
+   await resolveOrdinaryPairedAlertIdentity(db,bearer,original,()=>time(signal),error);
   const receiver=[original.ha_install_id,original.device_id];
   const savedBinding=bindProfile ? await db.prepare("SELECT "+bindingFields.join(",")+",recipient_generation"
    +" FROM ordinary_alert_profile_bindings WHERE "+bindingWhere).bind(...receiver).first<CurrentBinding>() : null;
-  const gates=[activePair];
-  const values=[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,pair.evidence_expires_at_ms,
-   pair.distribution_receipt_sha256];
+  const gates=[activeFence.sql];
+  const values=[...activeFence.values];
   let bindingValues:readonly (string|number)[]=[];
   if (bindProfile) {
-   hex(saved.pair_binding);
-   gates.push(noCompetingPair);
-   values.push(original.ha_install_id,saved.device_binding,credential.id,original.transport_operation_id);
+   hex(pairBinding);
+   gates.push(distinctFence.sql);
+   values.push(...distinctFence.values);
    if (savedBinding) {
     need(savedBinding.profile_binding===original.profile_binding && savedBinding.credential_id===credential.id
-     && savedBinding.pair_binding===saved.pair_binding && savedBinding.pairing_generation===original.pairing_generation
+     && savedBinding.pair_binding===pairBinding && savedBinding.pairing_generation===original.pairing_generation
      && savedBinding.core_key_thumbprint===thumbprint && savedBinding.apns_environment===original.apns_environment
      && Number.isSafeInteger(savedBinding.recipient_generation) && savedBinding.recipient_generation>0,error,403);
     bindingValues=[...receiver,...bindingFields.map(field=>savedBinding[field]),savedBinding.recipient_generation];
@@ -254,7 +203,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   values.push(...opaqueRecipient);
   if (bindProfile) {
    const binding:ProfileBinding={profile_binding:original.profile_binding,registration_id:row.id,
-    credential_id:credential.id,pair_binding:saved.pair_binding,pairing_generation:original.pairing_generation,
+    credential_id:credential.id,pair_binding:String(pairBinding),pairing_generation:original.pairing_generation,
     core_key_thumbprint:thumbprint,apns_environment:original.apns_environment,apns_token_hash:row.apns_token_hash,
     ha_user_hash:row.ha_user_hash};
    if (savedBinding) {
