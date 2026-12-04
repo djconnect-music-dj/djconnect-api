@@ -103,6 +103,16 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect((await post("register", proof)).status).toBe(409);
  });
 
+ it("reports confirmed absence separately from credential failure without creating a row", async () => {
+  const known = {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};
+  const response = await post("status",known);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({version:1,state:"absent",expires_at_ms:null});
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM native_paired_transport_originals").first()).toEqual({n:0});
+  await env.DB.prepare("UPDATE install_tokens SET disabled=1 WHERE id=?").bind(credential.id).run();
+  expect((await post("status",known)).status).toBe(401);
+ });
+
  it("can renew the same current pairing only after authoritative pending expiry, with one winner", async () => {
   const challenge = await (await post("challenge", original)).json();
   const previous = {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};

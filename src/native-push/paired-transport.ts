@@ -106,12 +106,14 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
 
    if (action === "status") {
     hex(input.pair_binding);
-    const row = await db.prepare(`SELECT CASE WHEN retirement_reason='withdrawn' THEN 'retired'
-      WHEN retired=1 OR (CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END)<=${nowSQL} THEN 'expired'
-      WHEN receipt_json IS NULL THEN 'pending' ELSE 'registered' END state,
-      CASE WHEN receipt_json IS NULL THEN challenge_expires_at_ms ELSE evidence_expires_at_ms END expires_at_ms
-     FROM native_paired_transport_originals WHERE credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=?
-      AND pair_binding=? AND ${active}`).bind(...scope,input.pair_binding,...principal).first<{state:string;expires_at_ms:number}>();
+    const row = await db.prepare(`SELECT CASE WHEN p.operation_id IS NULL THEN 'absent' WHEN p.retirement_reason='withdrawn' THEN 'retired'
+      WHEN p.retired=1 OR (CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END)<=${nowSQL} THEN 'expired'
+      WHEN p.receipt_json IS NULL THEN 'pending' ELSE 'registered' END state,
+      CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END expires_at_ms
+     FROM install_tokens t LEFT JOIN native_paired_transport_originals p ON p.credential_id=t.id AND p.credential_hash=t.token_hash
+      AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
+     WHERE t.id=? AND t.token_hash=? AND t.ha_install_id=? AND t.disabled=0`)
+     .bind(input.operation_id,input.pair_binding,...principal).first<{state:string;expires_at_ms:number|null}>();
     need(row && live(), "native_transport_original_conflict", 409);
     return Response.json({version:1,state:row.state,expires_at_ms:row.expires_at_ms},{headers:responseHeaders});
    }
