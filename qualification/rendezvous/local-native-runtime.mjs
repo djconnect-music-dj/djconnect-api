@@ -648,6 +648,26 @@ async function ordinaryAlertReacquisitionLayer(){
  return delta;
 }
 
+const ordinaryTargetPolicyPath='docs/rendezvous/ordinary-host-wake-target-policy-source-delta-v1.json';
+const ordinaryTargetPolicyPin='18088d1d4901f8d9ddc35a8904d298b769cf5240c1dea5c27970976e564326b2';
+const ordinaryTargetPolicySources=[
+ 'src/host-wake-receiving/ordinary-distribution.ts',
+ 'src/host-wake-receiving/ordinary-runtime.ts',
+ 'src/host-wake-receiving/ordinary-target.ts',
+];
+
+async function ordinaryHostWakeTargetPolicyLayer(){
+ const raw=await readFile(join(repo,ordinaryTargetPolicyPath));
+ need(sha(raw)===ordinaryTargetPolicyPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
+      'changes','production_effect_authorized']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_HOST_WAKE_TARGET_POLICY_SOURCE_ONLY' &&
+      delta.base_source==='224e2b97e219cfa6aa0928e2899e23e7430c724d' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryTargetPolicySources));
+ return delta;
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -788,6 +808,19 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryTargetPolicy=await ordinaryHostWakeTargetPolicyLayer();
+ need(plan.reference_hashes[ordinaryTargetPolicyPath]===ordinaryTargetPolicyPin &&
+      plan.source_provenance.ordinary_host_wake_target_policy_delta_sha256===ordinaryTargetPolicyPin &&
+      plan.source_provenance.ordinary_host_wake_target_policy_source_map_sha256===ordinaryTargetPolicy.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryTargetPolicy.effective_source_map_sha256);
+ const earlierTargetScopeSources=new Map();
+ for(const [name,change] of Object.entries(ordinaryTargetPolicy.changes)){
+  need(plan.source_hashes[name]===change.after);
+  earlierTargetScopeSources.set(name,wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryTargetPolicy));
+  plan.source_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[ordinaryTargetPolicyPath];
+ need(mapHash(plan.source_hashes)===ordinaryTargetPolicy.baseline_source_map_sha256);
  const ordinaryReacquisition=await ordinaryAlertReacquisitionLayer();
  need(plan.reference_hashes[ordinaryAlertReacquisitionPath]===ordinaryAlertReacquisitionPin &&
       plan.source_provenance.ordinary_alert_reacquisition_delta_sha256===ordinaryAlertReacquisitionPin &&
@@ -824,7 +857,8 @@ export async function sourceSnapshot(){
  const earlierOriginSources=new Map();
  for(const [name,change] of Object.entries(ordinaryOrigin.changes)){
   need(plan.source_hashes[name]===change.after);
-  earlierOriginSources.set(name,wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryOrigin));
+  earlierOriginSources.set(name,wrangler4164Previous(name,
+   earlierTargetScopeSources.get(name)??await readFile(join(repo,name)),ordinaryOrigin));
   plan.source_hashes[name]=change.before;
  }
  for(const [target,additions] of [[plan.source_hashes,ordinaryOrigin.source_additions],[plan.reference_hashes,ordinaryOrigin.reference_additions]]){
@@ -898,7 +932,8 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(earlierOriginSources.get(name)??await readFile(join(repo,name)))===pin);
+   const raw=earlierOriginSources.get(name)??earlierTargetScopeSources.get(name)??await readFile(join(repo,name));
+   need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
  }
@@ -932,7 +967,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[neutralPairedRuntimeSource]=neutralEntry.before;
  for(const [target,additions] of [[plan.source_hashes,neutral.source_additions],[plan.reference_hashes,neutral.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(earlierTargetScopeSources.get(name)??await readFile(join(repo,name)))===pin);
    delete target[name];
   }
  }

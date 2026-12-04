@@ -215,7 +215,8 @@
     "migrations/0034_ordinary_host_wake_origin.sql": "5f709be8e367fa6c1970014f6bc6f410cacb1d0c5425010bdc9fd14507caddb7",
     "docs/rendezvous/ordinary-alert-delivery-source-delta-v1.json": "e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e",
     "docs/rendezvous/ordinary-alert-recipient-reacquisition-source-delta-v1.json": "6a20ad2888f1094577fd27bdd4cc2d12acdce00d1f25d72e1ba7961928765523",
-    "docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json": "2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b"
+    "docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json": "2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b",
+    "docs/rendezvous/ordinary-host-wake-target-policy-source-delta-v1.json": "18088d1d4901f8d9ddc35a8904d298b769cf5240c1dea5c27970976e564326b2"
   },
   "schema_version": 1,
   "secret_names": [
@@ -389,7 +390,7 @@
     "src/native-push/installation-surface-dispatch.ts": "ccb63b0eb048b06b1a7ac4241a01683b58fa2a57a5bd184dbab8d4ef64b4b0ce",
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
-    "src/host-wake-receiving/ordinary-distribution.ts": "3519f702637e55a7c9cfea084bf9fd28ffcb30dfb7da33f7448ad134862ff571",
+    "src/host-wake-receiving/ordinary-distribution.ts": "eb2eef70396f6e104e0ae7fe1cfe9e523e88926862c964c75f4bfe89c42320a3",
     "src/native-push/paired-transport.ts": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763",
     "src/live-activity/ordinary-runtime.ts": "d7427ea5e1a649042175ad63d26988b43d5d507bf91306a54719172bc9886686",
     "src/live-activity/ordinary-target.ts": "9856d0f66c4397730d526ce1198e332c44df524e6008f5eab5bd69d264c9716f",
@@ -399,8 +400,8 @@
     "src/host-wake-receiving/ordinary-issuer.ts": "a6d8fb67f4f66e36d18cfd417d68ec8e8ffc7056e94fa52d4929b50bff1049f7",
     "src/host-wake-receiving/ordinary-native-role.ts": "5f1eac80767ca762e02fb96ad145fec56954dc529b77a7839f8fdbfb777879df",
     "src/host-wake-receiving/ordinary-paired-witness.ts": "1d3593b5495db4f38ee2cb4cba4dd10aac2de3750bbcb0305a097fb0a5b80a29",
-    "src/host-wake-receiving/ordinary-runtime.ts": "af3451d8e34ae7f74b5ecd521b88e70840bc6d570e80841722d4f9482012d98f",
-    "src/host-wake-receiving/ordinary-target.ts": "09495e8dbafae71bae83ed06a6eda87ce275a4abe19b16a7995c1de59df525ef",
+    "src/host-wake-receiving/ordinary-runtime.ts": "e169e73184343c59b5b5d4f6e17af4bcae0f03964ac317fe8053aeaa14ae303c",
+    "src/host-wake-receiving/ordinary-target.ts": "a3a8066b545cb931fcbcfe04b52ba0f00095514265965d61b5cbb8f5a644e8b7",
     "src/host-wake-receiving/ordinary-wake.ts": "74e7d00a72e8bb3b6b0ed16a8709c69fc6efaa5cf1ffec08dddec5d7b712cd1c",
     "src/watch-moment/outbound-proof.ts": "0532d100551f9e4163f222c8b7a9b9cbd50fe3712efe1285c9b6b44b0616dfba",
     "src/watch-moment/portable-composition.ts": "8080aeb700d92f355b0810b98c421c65c2615458a7fe8fa96fdf63d874e9a44d",
@@ -538,7 +539,9 @@
     "ordinary_alert_delivery_delta_sha256": "e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e",
     "ordinary_alert_delivery_source_map_sha256": "14af3117060ddcd9294ce8d53308d3f4127f57d2648f547159a70a1ac91764f7",
     "ordinary_alert_reacquisition_delta_sha256": "6a20ad2888f1094577fd27bdd4cc2d12acdce00d1f25d72e1ba7961928765523",
-    "ordinary_alert_reacquisition_source_map_sha256": "c10930d0676db4e41af92b07ed5079974d5ed7ceb7c1cb90edfff045c88ed59d"
+    "ordinary_alert_reacquisition_source_map_sha256": "c10930d0676db4e41af92b07ed5079974d5ed7ceb7c1cb90edfff045c88ed59d",
+    "ordinary_host_wake_target_policy_delta_sha256": "18088d1d4901f8d9ddc35a8904d298b769cf5240c1dea5c27970976e564326b2",
+    "ordinary_host_wake_target_policy_source_map_sha256": "9be67c170fd32e6397cac388caf9eb45e9337a471ea7410ac49a17bc119d7fef"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

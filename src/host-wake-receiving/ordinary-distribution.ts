@@ -52,7 +52,7 @@ export async function selectOrdinarySignedDistribution(db: D1Database, witness: 
   signedEnvironmentReceiptSha256: found.signed_receipt_sha256});
 }
 
-interface ProviderFamily extends ProviderConfiguration {
+export interface OrdinaryHostWakeProvider extends ProviderConfiguration {
  readonly environment: ApnsEnvironment;
  readonly topic: string;
 }
@@ -61,7 +61,7 @@ interface ProviderFamily extends ProviderConfiguration {
  * distribution. No default environment, cross-slot substitution, JWT export
  * to clients or readiness signal follows from a merely configured slot. */
 export function selectOrdinaryProviderFamily(release: Awaited<ReturnType<typeof selectOrdinarySignedDistribution>>,
- providers: Readonly<Partial<Record<ApnsEnvironment, ProviderFamily>>>, now = Date.now) {
+ providers: Readonly<Partial<Record<ApnsEnvironment, OrdinaryHostWakeProvider>>>, now = Date.now) {
  const configuration = providers[release.environment];
  need(configuration?.environment === release.environment && configuration.topic === release.bundle &&
   configuration.APNS_TEAM_ID === release.team, unavailable, 503);

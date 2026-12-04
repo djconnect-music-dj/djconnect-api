@@ -3,7 +3,7 @@ import {authenticateInstallation} from "../native-push/installation-publisher";
 import {readFirstKeyBody} from "../native-push/first-key-service";
 import {widgetInstallationTarget} from "../native-push/installation-policy";
 import {seal} from "../surface-push/crypto";
-import {bytes, closed, id} from "../surface-push/issuer-wire";
+import {bytes, closed, hex, id} from "../surface-push/issuer-wire";
 import {canonical, need} from "../surface-push/wire";
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
 import {verifyNativeAssertionCrypto} from "../../coordinator/host-app-wake-receiving/native-assertion-crypto";
@@ -11,7 +11,7 @@ import {SERVER_PREFIX} from "../../coordinator/host-app-wake-receiving/server-wi
 import {TARGET_REQUEST_HASH_HEADER} from "../../coordinator/host-app-wake-receiving/target-transport";
 import {checkNativeToken, decodeNativeChallenge, decodeNativeOriginal} from "../../coordinator/host-app-wake-receiving/wire";
 import {decode as decodeCommand, VERSION} from "../../coordinator/host-app-wake/wire";
-import {selectOrdinarySignedDistribution} from "./ordinary-distribution";
+import {selectOrdinarySignedDistribution,type OrdinaryHostWakeProvider} from "./ordinary-distribution";
 import {resolveOrdinaryHostWakeWitness} from "./ordinary-paired-witness";
 
 export const ordinaryTargetPrefix = "/v1/push/host-app-wake/enrollment/ordinary/target/";
@@ -34,11 +34,16 @@ const currentOrigin = `FROM ordinary_host_wake_origin_challenges
  AND proof_counter IS NOT NULL AND proof_expires_at_ms>${sqlNow}`;
 const exactOrigin = `EXISTS(SELECT 1 ${currentOrigin} AND challenge_id=?)`;
 const verifiedRole = `state='verified' AND native_evidence_expires_at_ms>${sqlNow}`;
+const exactRole = `${roleScope} AND ${verifiedRole} AND challenge_json=? AND consent_json=? AND role_receipt_json=?
+ AND native_public_key_spki_b64=? AND role_core_public_key_spki_b64=? AND native_evidence_expires_at_ms=?`;
 
 interface RoleRow {
- challenge_json:string; native_assertion_counter:number; native_evidence_expires_at_ms:number;
- native_public_key_spki_b64:string; role_core_public_key_spki_b64:string;
+ challenge_json:string; consent_json:string; role_receipt_json:string; native_assertion_counter:number;
+ native_evidence_expires_at_ms:number; native_public_key_spki_b64:string; role_core_public_key_spki_b64:string;
 }
+type Distribution = Awaited<ReturnType<typeof selectOrdinarySignedDistribution>>;
+type Witness = Awaited<ReturnType<typeof resolveOrdinaryHostWakeWitness>>;
+type Providers = Readonly<Partial<Record<Distribution["environment"], OrdinaryHostWakeProvider>>>;
 interface TargetRow {
  challenge_json:string; challenge_expires_at_ms:number; original_json:string; witness_json:string;
  distribution_receipt_sha256:string; paired_origin_challenge_id:string | null;
@@ -56,46 +61,113 @@ function standard(value:unknown, maximum:number): Uint8Array<ArrayBuffer> {
  return Uint8Array.from(raw,char => char.charCodeAt(0));
 }
 
+async function deriveTargetPolicies(
+ role: RoleRow, roleOperationID: string, witness: Witness, release: Distribution, providers: Providers, window: RequestWindow,
+) {
+ const recorded = JSON.parse(role.role_receipt_json);
+ const admitted = JSON.parse(role.challenge_json);
+ const enrolling = JSON.parse(role.consent_json);
+ const scope = witness.original;
+ closed(recorded, ["version", "state", "role_operation_id", "offer_id", "apns_environment", "platform",
+  "host_installation_id", "native_key_id_b64", "signed_environment_receipt_sha256", "session_binding_sha256",
+  "consent_generation", "original_authorize_request_sha256", "role_core_key_thumbprint", "expires_at_ms"]);
+ need(recorded.version === 1 && recorded.state === "verified" && recorded.role_operation_id === roleOperationID &&
+  recorded.offer_id === admitted.offer_id && recorded.apns_environment === release.environment &&
+  recorded.apns_environment === admitted.apns_environment && recorded.platform === release.platform &&
+  recorded.platform === admitted.platform && admitted.host_bundle_id === release.bundle &&
+  recorded.host_installation_id === admitted.host_installation_id &&
+  recorded.native_key_id_b64 === admitted.native_key_id_b64 &&
+  recorded.signed_environment_receipt_sha256 === admitted.signed_environment_receipt_sha256 &&
+  recorded.session_binding_sha256 === scope.session_binding_sha256 && recorded.consent_generation === scope.consent_generation &&
+  recorded.original_authorize_request_sha256 === scope.original_authorize_request_sha256 &&
+  recorded.role_core_key_thumbprint === scope.role_core_key_thumbprint &&
+  enrolling.transport_operation_id === scope.transport_operation_id && enrolling.operation_id !== scope.operation_id &&
+  enrolling.issued_at_ms <= scope.issued_at_ms &&
+  enrolling.session_binding_sha256 === scope.session_binding_sha256 && enrolling.consent_generation === scope.consent_generation &&
+  enrolling.original_authorize_request_sha256 === scope.original_authorize_request_sha256);
+ id(recorded.host_installation_id);
+ need(typeof recorded.expires_at_ms === "number" && Number.isSafeInteger(recorded.expires_at_ms));
+ const expiresAt = Math.min(recorded.expires_at_ms, witness.expiresAt, role.native_evidence_expires_at_ms);
+ need(window.check() < expiresAt);
+ const policy = widgetInstallationTarget("ios", release.environment)?.apple;
+ const provider = providers[release.environment];
+ need(policy && provider && provider.environment === release.environment && provider.topic === release.bundle &&
+  provider.APNS_TEAM_ID === release.team && /^[A-Z0-9]{10}$/.test(provider.APNS_KEY_ID));
+ const identity = await window.run(() => sha256Hex(canonical([
+  "DJC-ORDINARY-HOST-WAKE-IDENTITY-POLICY-V1", witness.credentialID, witness.installationID,
+  scope.transport_operation_id, witness.pairingGeneration, roleOperationID, recorded.host_installation_id,
+  recorded.native_key_id_b64, role.native_public_key_spki_b64, scope.role_core_key_thumbprint,
+  release.platform, release.team, release.bundle, release.environment, policy.app_identifier, policy.launch_validation_category_b64,
+ ])));
+ const deployment = await window.run(() => sha256Hex(canonical([
+  "DJC-ORDINARY-HOST-WAKE-DEPLOYMENT-POLICY-V1", identity, release.distribution, release.build,
+  release.signedArtifactSha256, release.signedEnvironmentReceiptSha256, provider.environment,
+  provider.APNS_TEAM_ID, provider.topic, provider.APNS_KEY_ID,
+ ])));
+ return {identity, deployment, expiresAt, admitted};
+}
+
 /** Candidate private target registration over the existing authenticated Core
  * outbound connection. Only the already verified SDK key can bind token bytes.
  * This handler never sends APNs and has no default mount. */
 export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => string,
- current:() => boolean, now = Date.now) {
+ current:() => boolean, providers:Providers, now = Date.now) {
  return async (request:Request):Promise<Response|undefined> => {
   const path = new URL(request.url).pathname;
   if (!path.startsWith(ordinaryTargetPrefix)) return undefined;
   const action = path.slice(ordinaryTargetPrefix.length);
   let window:RequestWindow|undefined;
   try {
-   need(request.method === "POST" && (action === "challenge" || action === "confirm") && request.url === origin+path &&
+   need(request.method === "POST" && (action === "policy" || action === "challenge" || action === "confirm") && request.url === origin+path &&
     !request.headers.has("origin") && !request.headers.has("cookie"));
    const w = new RequestWindow(now,request.signal);
    window = w;
    const live = () => current() && !w.signal.aborted;
    const credential = await authenticateInstallation(request,db,live);
    const input = await w.run(() => readFirstKeyBody(request,15_360,true));
-   closed(input,["version","role_operation_id","native_original","current_witness",...(action === "challenge" ? [] :
-    ["challenge_id","command","core_signature_b64url","native_assertion_b64"])]);
+   closed(input,["version","role_operation_id","current_witness",...(action === "policy" ?
+    ["origin_challenge_id","selected_ha_origin_sha256"] : ["native_original", ...(action === "challenge" ? [] :
+     ["challenge_id","command","core_signature_b64url","native_assertion_b64"])])]);
    need(input.version === 1 && live()); id(input.role_operation_id);
    const roleOperationID = input.role_operation_id;
-   const original = decodeNativeOriginal(input.native_original);
    const witness = await w.run(() => resolveOrdinaryHostWakeWitness(db,request,input.current_witness,live,now));
    const distribution = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));
    const scope = witness.original;
    const principal = [credential.id,credential.token_hash,credential.ha_install_id];
-   const witnessJson = canonical(scope), nativeJson = canonical(original);
+   const witnessJson = canonical(scope);
    const roleIdentity = [...principal,roleOperationID,scope.transport_operation_id,witness.pairingGeneration];
    const witnessGuard = [...principal,scope.transport_operation_id,scope.operation_id,witness.scopeDigest,witnessJson,
     witness.assertionCounter,distribution.signedEnvironmentReceiptSha256];
-   const targetIdentity = [credential.id,roleOperationID,original.core_purpose_id];
    const witnessDigest = await w.run(() => sha256Hex(witnessJson));
-   const originScope = [credential.id,roleOperationID,witnessDigest,original.selected_ha_origin_sha256];
-   const role = await w.run(() => db.prepare(`SELECT challenge_json,native_assertion_counter,native_evidence_expires_at_ms,
-    native_public_key_spki_b64,role_core_public_key_spki_b64 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole}`)
+   const role = await w.run(() => db.prepare(`SELECT challenge_json,consent_json,role_receipt_json,
+    native_assertion_counter,native_evidence_expires_at_ms,native_public_key_spki_b64,role_core_public_key_spki_b64
+    FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole}`)
     .bind(...roleIdentity).first<RoleRow>());
    need(role && witness.credentialID===credential.id && witness.installationID===credential.ha_install_id &&
     role.role_core_public_key_spki_b64===witness.roleCoreSPKI && live());
-   const admitted = JSON.parse(role.challenge_json);
+   const exactRoleValues = [...roleIdentity,role.challenge_json,role.consent_json,role.role_receipt_json,
+    role.native_public_key_spki_b64,role.role_core_public_key_spki_b64,role.native_evidence_expires_at_ms];
+   const policies = await deriveTargetPolicies(role,roleOperationID,witness,distribution,providers,w);
+   const {admitted} = policies;
+   if (action === "policy") {
+    id(input.origin_challenge_id); hex(input.selected_ha_origin_sha256);
+    const proof = await w.run(() => db.prepare(`SELECT proof_expires_at_ms ${currentOrigin} AND challenge_id=?
+     AND ${currentWitness} AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${exactRole})`)
+     .bind(credential.id,roleOperationID,witnessDigest,input.selected_ha_origin_sha256,input.origin_challenge_id,
+      ...witnessGuard,...exactRoleValues)
+     .first<{proof_expires_at_ms:number}>());
+    need(proof && live());
+    const expires = Math.min(proof.proof_expires_at_ms,policies.expiresAt);
+    need(w.check()<expires);
+    return Response.json({version:1,state:"qualified",role_operation_id:roleOperationID,origin_challenge_id:input.origin_challenge_id,
+     current_witness_sha256:witnessDigest,selected_ha_origin_sha256:input.selected_ha_origin_sha256,
+     identity_policy_sha256:policies.identity,deployment_policy_sha256:policies.deployment,expires_at_ms:expires},{headers});
+   }
+   const original = decodeNativeOriginal(input.native_original);
+   const nativeJson = canonical(original);
+   const targetIdentity = [credential.id,roleOperationID,original.core_purpose_id];
+   const originScope = [credential.id,roleOperationID,witnessDigest,original.selected_ha_origin_sha256];
+   need(original.identity_policy_sha256===policies.identity && original.deployment_policy_sha256===policies.deployment);
    need(original.native_key_id_b64===admitted.native_key_id_b64 &&
     original.target.installation_id===admitted.host_installation_id && original.target.host_bundle_id===distribution.bundle &&
     original.platform===distribution.platform && original.platform===admitted.platform &&
@@ -108,20 +180,20 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
      ORDER BY proof_counter DESC LIMIT 1`).bind(...originScope).first<{challenge_id:string;proof_expires_at_ms:number}>());
     need(originProof && live());
     const challenge = {challenge_id:crypto.randomUUID(),nonce_b64url:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
-     captured_at_ms:at,expires_at_ms:Math.min(witness.expiresAt,purposeEnd,role.native_evidence_expires_at_ms,originProof.proof_expires_at_ms,at+5000)};
+     captured_at_ms:at,expires_at_ms:Math.min(policies.expiresAt,purposeEnd,originProof.proof_expires_at_ms,at+5000)};
     decodeNativeChallenge(challenge,original);
     const proposed = canonical(challenge);
     const result = await w.run(() => db.prepare(`INSERT INTO ordinary_host_wake_targets
      (credential_id,role_operation_id,purpose_id,register_operation_id,original_json,witness_json,challenge_json,
       distribution_receipt_sha256,challenge_expires_at_ms,purpose_expires_at_ms,paired_origin_challenge_id,state)
      SELECT ?,?,?,?,?,?,?,?,?,?,?,'pending' WHERE ${currentWitness} AND ${exactOrigin}
-      AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole})
+      AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${exactRole})
       AND ?>${sqlNow} AND (SELECT count(*) FROM ordinary_host_wake_targets
        WHERE credential_id=? AND role_operation_id=? AND purpose_expires_at_ms>${sqlNow})<64
      ON CONFLICT DO NOTHING RETURNING challenge_json`)
      .bind(...targetIdentity,original.operation_id,nativeJson,witnessJson,proposed,distribution.signedEnvironmentReceiptSha256,
       challenge.expires_at_ms,purposeEnd,originProof.challenge_id,...witnessGuard,...originScope,originProof.challenge_id,
-      ...roleIdentity,challenge.expires_at_ms,credential.id,roleOperationID)
+      ...exactRoleValues,challenge.expires_at_ms,credential.id,roleOperationID)
      .first<{challenge_json:string}>());
     need(result && live() && w.check()<challenge.expires_at_ms);
     return Response.json(challenge,{headers});
@@ -134,7 +206,8 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
    const originChallengeID = job.paired_origin_challenge_id;
    const pairedOrigin = [...originScope,originChallengeID];
    const challenge = decodeNativeChallenge(JSON.parse(job.challenge_json),original);
-   need(input.challenge_id===challenge.challenge_id && typeof input.core_signature_b64url==="string" && w.check()<challenge.expires_at_ms);
+   need(input.challenge_id===challenge.challenge_id && typeof input.core_signature_b64url==="string" &&
+    w.check()<Math.min(challenge.expires_at_ms,policies.expiresAt));
    const command = decodeCommand("register",input.command);
    need(command.purpose_id===original.core_purpose_id && command.operation_id===original.operation_id &&
     command.generation===original.generation && command.revision===original.revision && command.apns_environment===original.apns_environment &&
@@ -163,15 +236,15 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
    const claim = crypto.randomUUID();
    const requestHash = await w.run(() => sha256Hex(canonical(["DJC-HOST-WAKE-API-REQUEST-V1","POST",SERVER_PREFIX+"register",command])));
    const [,write] = await w.run(() => db.batch([
-    db.prepare(`UPDATE ordinary_host_wake_role_jobs SET native_assertion_counter=?,native_assertion_claim_id=? WHERE ${roleScope} AND ${verifiedRole}
+    db.prepare(`UPDATE ordinary_host_wake_role_jobs SET native_assertion_counter=?,native_assertion_claim_id=? WHERE ${exactRole}
      AND native_assertion_counter=? AND ${currentWitness} AND ${exactOrigin} AND ${pending}`)
-     .bind(counter,claim,...roleIdentity,role.native_assertion_counter,...witnessGuard,...pairedOrigin,...targetGuard),
+     .bind(counter,claim,...exactRoleValues,role.native_assertion_counter,...witnessGuard,...pairedOrigin,...targetGuard),
     db.prepare(`UPDATE ordinary_host_wake_targets SET state='registered',token_ciphertext=?,token_nonce=?
      WHERE ${targetScope} AND state='pending' AND challenge_json=? AND original_json=? AND witness_json=? AND paired_origin_challenge_id=?
      AND challenge_expires_at_ms>${sqlNow} AND ${currentWitness} AND ${exactOrigin}
-     AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${roleScope} AND ${verifiedRole}
+     AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${exactRole}
       AND native_assertion_counter=? AND native_assertion_claim_id=?)`)
-     .bind(sealed.ciphertext,sealed.nonce,...targetGuard,...witnessGuard,...pairedOrigin,...roleIdentity,counter,claim),
+     .bind(sealed.ciphertext,sealed.nonce,...targetGuard,...witnessGuard,...pairedOrigin,...exactRoleValues,counter,claim),
    ]));
    need(write.meta.changes===1 && live());
    return Response.json({version:VERSION,purpose_id:original.core_purpose_id,operation_id:original.operation_id,state:"registered",

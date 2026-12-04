@@ -2717,7 +2717,7 @@ def ordinary_host_wake_origin_delta():
 
 
 def read_before_ordinary_host_wake_origin(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_host_wake_target_policy(name)
     if name not in ORDINARY_HOST_WAKE_ORIGIN_CHANGES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_host_wake_origin_delta()['changes'][name])
@@ -2782,6 +2782,39 @@ def read_before_ordinary_alert_reacquisition(name):
     if name != ORDINARY_ALERT_REACQUISITION_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_reacquisition_delta()['changes'][name])
+
+
+ORDINARY_HOST_WAKE_TARGET_POLICY_PATH = 'docs/rendezvous/ordinary-host-wake-target-policy-source-delta-v1.json'
+ORDINARY_HOST_WAKE_TARGET_POLICY_PIN = '18088d1d4901f8d9ddc35a8904d298b769cf5240c1dea5c27970976e564326b2'
+ORDINARY_HOST_WAKE_TARGET_POLICY_MAP = '9be67c170fd32e6397cac388caf9eb45e9337a471ea7410ac49a17bc119d7fef'
+ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES = {
+    'src/host-wake-receiving/ordinary-distribution.ts',
+    'src/host-wake-receiving/ordinary-runtime.ts',
+    'src/host-wake-receiving/ordinary-target.ts',
+}
+SOURCE_PROVENANCE.update(ordinary_host_wake_target_policy_delta_sha256=ORDINARY_HOST_WAKE_TARGET_POLICY_PIN,
+                         ordinary_host_wake_target_policy_source_map_sha256=ORDINARY_HOST_WAKE_TARGET_POLICY_MAP)
+
+
+def ordinary_host_wake_target_policy_delta():
+    delta = pinned_working_proof(ORDINARY_HOST_WAKE_TARGET_POLICY_PATH, ORDINARY_HOST_WAKE_TARGET_POLICY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_HOST_WAKE_TARGET_POLICY_SOURCE_ONLY'
+            and delta['base_source'] == '224e2b97e219cfa6aa0928e2899e23e7430c724d'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ALERT_REACQUISITION_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_HOST_WAKE_TARGET_POLICY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES)
+    return delta
+
+
+def read_before_ordinary_host_wake_target_policy(name):
+    raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_host_wake_target_policy_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -3124,7 +3157,7 @@ def baseline():
     sources[name] = change['after']
     for mapping, additions in ((sources, neutral['source_additions']), (refs, neutral['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_host_wake_target_policy(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == NEUTRAL_PAIRED_RUNTIME_MAP)
     refs[NEUTRAL_PAIRED_RUNTIME_PATH] = NEUTRAL_PAIRED_RUNTIME_PIN
@@ -3208,6 +3241,12 @@ def baseline():
     sources[name] = change['after']
     require(source_map_digest(sources) == ORDINARY_ALERT_REACQUISITION_MAP)
     refs[ORDINARY_ALERT_REACQUISITION_PATH] = ORDINARY_ALERT_REACQUISITION_PIN
+    target_policy = ordinary_host_wake_target_policy_delta()
+    for name, change in target_policy['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_ordinary_host_wake_target_policy(name)))
+        sources[name] = change['after']
+    require(source_map_digest(sources) == ORDINARY_HOST_WAKE_TARGET_POLICY_MAP)
+    refs[ORDINARY_HOST_WAKE_TARGET_POLICY_PATH] = ORDINARY_HOST_WAKE_TARGET_POLICY_PIN
     return sources, refs
 
 
