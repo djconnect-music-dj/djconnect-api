@@ -19,14 +19,15 @@ function allowsAskDJ(registration: { categories_json: string }, privateReply: bo
 	}
 }
 
-export async function isAlertRecipientCurrent(db: D1Database, registration: Registration): Promise<boolean> {
+export async function isAlertRecipientCurrent(db: D1Database, registration: Registration, credentialId: string): Promise<boolean> {
 	const row = await db.prepare(`SELECT 1 FROM registrations
-		WHERE id = ? AND apns_token_nonce IS ? AND categories_json = ? AND disabled = 0 AND invalid = 0`)
-		.bind(registration.id, registration.apns_token_nonce, registration.categories_json).first();
+		WHERE id = ? AND ha_install_id = ? AND apns_token_nonce IS ? AND categories_json = ? AND disabled = 0 AND invalid = 0
+		AND EXISTS (SELECT 1 FROM install_tokens WHERE id = ? AND ha_install_id = registrations.ha_install_id AND disabled = 0)`)
+		.bind(registration.id, registration.ha_install_id, registration.apns_token_nonce, registration.categories_json, credentialId).first();
 	return row !== null;
 }
 
-export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, deviceID?: string): Promise<PushDeliveryResult> {
+export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {
 	const scoped = await findActiveRegistrations(env.DB, input);
 	const matched = deviceID === undefined ? scoped : scoped.filter(row => row.device_id === deviceID);
 	// Token rotation must leave a single current registration for targeted delivery.
@@ -40,7 +41,7 @@ export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, dev
 		if (!allowsAskDJ(registration, input.private_reply_expires_at !== undefined)) continue;
 		const payload = buildApnsPayload({ ...input, locale: registration.locale });
 		const result = await sendApns(env, registration, payload, async (endpoint, options) => {
-			if (!await isAlertRecipientCurrent(env.DB, registration)) throw registrationChanged;
+			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId)) throw registrationChanged;
 			const expiry = input.private_reply_expires_at;
 			if (expiry === undefined) return fetch(endpoint, options);
 			if (expiry <= Math.floor(Date.now() / 1000)) throw registrationChanged;
