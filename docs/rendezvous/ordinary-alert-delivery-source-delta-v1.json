@@ -1,0 +1,75 @@
+{
+  "base_source": "889423b21717e8a32624e1d7b7eaa50dcf25e0c8",
+  "baseline_source_map_sha256": "088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a",
+  "changes": {
+    "src/watch-moment/outbound-proof.ts": {
+      "after": "0532d100551f9e4163f222c8b7a9b9cbd50fe3712efe1285c9b6b44b0616dfba",
+      "before": "8a0dedae16cdc1653993ee728d7813c71883a5c451f447ca9d6a82454a9d1541",
+      "revert": [
+        {
+          "offset": 10464,
+          "remove": 280,
+          "restore": "   return Object.freeze({event, eventHash, deadline, environment, dispatchFence,\n"
+        }
+      ]
+    },
+    "src/watch-moment/portable-composition.ts": {
+      "after": "8080aeb700d92f355b0810b98c421c65c2615458a7fe8fa96fdf63d874e9a44d",
+      "before": "c409554a9e2ee15f2fc94e50d6a34d0aa0f9caa9d9974d37809f2a9e206f1798",
+      "revert": [
+        {
+          "offset": 148,
+          "remove": 74,
+          "restore": ""
+        },
+        {
+          "offset": 1047,
+          "remove": 199,
+          "restore": ""
+        },
+        {
+          "offset": 1668,
+          "remove": 173,
+          "restore": " const current = () => env.DB === db && env.NATIVE_PAIRED_TRANSPORT_ENABLED === \"1\" && env.ORDINARY_MOMENTS_ENABLED === \"1\";\n"
+        },
+        {
+          "offset": 4525,
+          "remove": 192,
+          "restore": ""
+        },
+        {
+          "offset": 4824,
+          "remove": 169,
+          "restore": "      registration.apns_environment, topic, optIn, eligibleSince]));\n"
+        },
+        {
+          "offset": 5136,
+          "remove": 169,
+          "restore": "      eligible_since_ms: eligibleSince, expires_at_ms: event.expires_at_ms, registration};\n"
+        },
+        {
+          "offset": 5506,
+          "remove": 56,
+          "restore": "      const row = registration as MomentRegistration;\n"
+        },
+        {
+          "offset": 5879,
+          "remove": 621,
+          "restore": "       WHERE op.operation_key=? AND op.lease_id=? AND op.state='dispatching' AND op.request_hash=?\n       AND r.ha_install_id=? AND r.moment_owner_hash=? AND r.ha_user_hash IS ? AND r.device_id=? AND r.client_type=?\n       AND r.app_bundle_id=? AND r.topic=? AND r.apns_environment=? AND r.apns_token_hash=?\n       AND r.apns_token_ciphertext IS ? AND r.apns_token_nonce IS ? AND r.apns_token_key_version IS ?\n       AND r.categories_json=? AND r.moment_opt_in_id=? AND r.moment_opt_in_at_ms=? AND r.disabled=0 AND r.invalid=0\n       AND ${proof.dispatchFence.sql}`)\n"
+        },
+        {
+          "offset": 6853,
+          "remove": 116,
+          "restore": "        row.moment_opt_in_at_ms, ...proof.dispatchFence.values).first();\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "14af3117060ddcd9294ce8d53308d3f4127f57d2648f547159a70a1ac91764f7",
+  "production_effect_authorized": false,
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ALERT_DELIVERY_SOURCE_ONLY",
+  "source_additions": {
+    "src/ordinary-alerts/delivery.ts": "22d9d110e5f8ab8d8dca4bb4089a2dac996bca45b6f743088648630ff7f5a400"
+  }
+}

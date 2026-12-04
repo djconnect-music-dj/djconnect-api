@@ -213,6 +213,7 @@
     "docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json": "b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577",
     "migrations/0033_ordinary_alert_recipient_rotations.sql": "e79857e67dc749ab934b747b2edd7d6eb30825c28b57fd25da0e900d1a531e86",
     "migrations/0034_ordinary_host_wake_origin.sql": "5f709be8e367fa6c1970014f6bc6f410cacb1d0c5425010bdc9fd14507caddb7",
+    "docs/rendezvous/ordinary-alert-delivery-source-delta-v1.json": "e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e",
     "docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json": "2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b"
   },
   "schema_version": 1,
@@ -400,10 +401,11 @@
     "src/host-wake-receiving/ordinary-runtime.ts": "af3451d8e34ae7f74b5ecd521b88e70840bc6d570e80841722d4f9482012d98f",
     "src/host-wake-receiving/ordinary-target.ts": "09495e8dbafae71bae83ed06a6eda87ce275a4abe19b16a7995c1de59df525ef",
     "src/host-wake-receiving/ordinary-wake.ts": "74e7d00a72e8bb3b6b0ed16a8709c69fc6efaa5cf1ffec08dddec5d7b712cd1c",
-    "src/watch-moment/outbound-proof.ts": "8a0dedae16cdc1653993ee728d7813c71883a5c451f447ca9d6a82454a9d1541",
-    "src/watch-moment/portable-composition.ts": "c409554a9e2ee15f2fc94e50d6a34d0aa0f9caa9d9974d37809f2a9e206f1798",
+    "src/watch-moment/outbound-proof.ts": "0532d100551f9e4163f222c8b7a9b9cbd50fe3712efe1285c9b6b44b0616dfba",
+    "src/watch-moment/portable-composition.ts": "8080aeb700d92f355b0810b98c421c65c2615458a7fe8fa96fdf63d874e9a44d",
     "src/ordinary-alerts/consent.ts": "422b777759db8614f788b942f7219a7f133956f4090c9b910e37fb01b4810ae4",
     "src/ordinary-alerts/runtime.ts": "1dc1fda5f6c04783de0a9cedc19c21dcb82009ec0eaf9052240d299069472f91",
+    "src/ordinary-alerts/delivery.ts": "22d9d110e5f8ab8d8dca4bb4089a2dac996bca45b6f743088648630ff7f5a400",
     "src/host-wake-receiving/ordinary-origin-wire.ts": "742317ec31e3f05c8df91e4160aa822e51eb360103c515bf43766a723e381577",
     "src/host-wake-receiving/ordinary-origin.ts": "aef5a6c15caf465d2170e11e05138bee078d6e1f0721c9babeba81ef5b828590"
   },
@@ -531,7 +533,9 @@
     "ordinary_alert_rotation_delta_sha256": "b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577",
     "ordinary_alert_rotation_source_map_sha256": "2e2e2d90a70d91ad1c2d4a2365eb817aae79298857657425f380fd9baeaf88d3",
     "ordinary_host_wake_origin_delta_sha256": "2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b",
-    "ordinary_host_wake_origin_source_map_sha256": "088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a"
+    "ordinary_host_wake_origin_source_map_sha256": "088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a",
+    "ordinary_alert_delivery_delta_sha256": "e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e",
+    "ordinary_alert_delivery_source_map_sha256": "14af3117060ddcd9294ce8d53308d3f4127f57d2648f547159a70a1ac91764f7"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

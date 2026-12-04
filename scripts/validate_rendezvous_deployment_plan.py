@@ -2723,6 +2723,38 @@ def read_before_ordinary_host_wake_origin(name):
     return restore_pinned_dependency_input(raw, ordinary_host_wake_origin_delta()['changes'][name])
 
 
+ORDINARY_ALERT_DELIVERY_PATH = 'docs/rendezvous/ordinary-alert-delivery-source-delta-v1.json'
+ORDINARY_ALERT_DELIVERY_PIN = 'e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e'
+ORDINARY_ALERT_DELIVERY_MAP = '14af3117060ddcd9294ce8d53308d3f4127f57d2648f547159a70a1ac91764f7'
+ORDINARY_ALERT_DELIVERY_SOURCES = PORTABLE_MOMENTS_RUNTIME_ADDITIONS
+ORDINARY_ALERT_DELIVERY_ADDITIONS = {'src/ordinary-alerts/delivery.ts'}
+SOURCE_PROVENANCE.update(ordinary_alert_delivery_delta_sha256=ORDINARY_ALERT_DELIVERY_PIN,
+                         ordinary_alert_delivery_source_map_sha256=ORDINARY_ALERT_DELIVERY_MAP)
+
+
+def ordinary_alert_delivery_delta():
+    delta = pinned_working_proof(ORDINARY_ALERT_DELIVERY_PATH, ORDINARY_ALERT_DELIVERY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ALERT_DELIVERY_SOURCE_ONLY'
+            and delta['base_source'] == '889423b21717e8a32624e1d7b7eaa50dcf25e0c8'
+            and delta['baseline_source_map_sha256'] == ORDINARY_HOST_WAKE_ORIGIN_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ALERT_DELIVERY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_ALERT_DELIVERY_SOURCES
+            and set(delta['source_additions']) == ORDINARY_ALERT_DELIVERY_ADDITIONS)
+    return delta
+
+
+def read_before_ordinary_alert_delivery(name):
+    raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_ALERT_DELIVERY_SOURCES:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_alert_delivery_delta()['changes'][name])
+
+
 def read_before_neutral_paired_runtime(name):
     raw = read_before_ordinary_activitykit_runtime(name)
     if name != NEUTRAL_PAIRED_RUNTIME_SOURCE:
@@ -3096,7 +3128,7 @@ def baseline():
     sources[name] = change['after']
     for mapping, additions in ((sources, portable_moments['source_additions']), (refs, portable_moments['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_alert_delivery(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == PORTABLE_MOMENTS_RUNTIME_MAP)
     refs[PORTABLE_MOMENTS_RUNTIME_PATH] = PORTABLE_MOMENTS_RUNTIME_PIN
@@ -3131,6 +3163,15 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_HOST_WAKE_ORIGIN_MAP)
     refs[ORDINARY_HOST_WAKE_ORIGIN_PATH] = ORDINARY_HOST_WAKE_ORIGIN_PIN
+    delivery = ordinary_alert_delivery_delta()
+    for name, change in delivery['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_ordinary_alert_delivery(name)))
+        sources[name] = change['after']
+    for name, pin in delivery['source_additions'].items():
+        require(name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        sources[name] = pin
+    require(source_map_digest(sources) == ORDINARY_ALERT_DELIVERY_MAP)
+    refs[ORDINARY_ALERT_DELIVERY_PATH] = ORDINARY_ALERT_DELIVERY_PIN
     return sources, refs
 
 

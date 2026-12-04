@@ -216,6 +216,8 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_ALERT_ROTATION_REFERENCES,
                          v.ORDINARY_HOST_WAKE_ORIGIN_PATH, *v.ORDINARY_HOST_WAKE_ORIGIN_CHANGES,
                          *v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS, *v.ORDINARY_HOST_WAKE_ORIGIN_REFERENCES,
+                         v.ORDINARY_ALERT_DELIVERY_PATH, *v.ORDINARY_ALERT_DELIVERY_SOURCES,
+                         *v.ORDINARY_ALERT_DELIVERY_ADDITIONS,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -328,6 +330,10 @@ class PreparationTests(unittest.TestCase):
             pinned.update(origin['source_additions'])
             pinned.update(origin['reference_additions'])
             pinned.update({name: change['after'] for name, change in origin['changes'].items()})
+            delivery = v.ordinary_alert_delivery_delta()
+            pinned[v.ORDINARY_ALERT_DELIVERY_PATH] = v.ORDINARY_ALERT_DELIVERY_PIN
+            pinned.update(delivery['source_additions'])
+            pinned.update({name: change['after'] for name, change in delivery['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -423,7 +429,7 @@ class PreparationTests(unittest.TestCase):
             v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
             | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
-            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS
+            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -485,6 +491,22 @@ class PreparationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             candidate = Path(directory) / 'tampered'
             for name in paths:
+                candidate.write_bytes((v.ROOT / name).read_bytes() + b'\n')
+                with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: candidate if path == name else safe_path(path)):
+                    self.rejects(self.plan)
+
+    def test_ordinary_alert_delivery_retains_the_original_portable_moments_sources(self):
+        delta = v.ordinary_alert_delivery_delta()
+        portable_inputs = v.portable_moments_runtime_delta()['source_additions']
+        for name in v.ORDINARY_ALERT_DELIVERY_SOURCES:
+            previous = v.read_before_ordinary_alert_delivery(name)
+            self.assertEqual(v.digest(previous), delta['changes'][name]['before'])
+            self.assertEqual(v.digest(previous), portable_inputs[name])
+        self.assertIs(delta['production_effect_authorized'], False)
+        safe_path = v.safe_path
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / 'tampered'
+            for name in {v.ORDINARY_ALERT_DELIVERY_PATH} | v.ORDINARY_ALERT_DELIVERY_SOURCES | v.ORDINARY_ALERT_DELIVERY_ADDITIONS:
                 candidate.write_bytes((v.ROOT / name).read_bytes() + b'\n')
                 with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: candidate if path == name else safe_path(path)):
                     self.rejects(self.plan)
@@ -757,7 +779,7 @@ class PreparationTests(unittest.TestCase):
             v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
             | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
-            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS
+            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
