@@ -11,9 +11,11 @@ import receiptSchema from "../migrations/0025_ordinary_push_receipt_capability.s
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import challengeSchema from "../migrations/0030_portable_moment_outbound_challenges.sql?raw";
+import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?raw";
 import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import worker from "../src/index";
 import { pairedTransportSigningBytes } from "../src/native-push/paired-transport";
+import { createOrdinaryAlertConsentRegistry, ordinaryAlertConsentSigningBytes } from "../src/ordinary-alerts/consent";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import type { ApnsEnvironment } from "../src/types";
 import { momentProducerTranscript } from "../src/watch-moment/producer-proof";
@@ -127,10 +129,33 @@ function beforeFinalRead(effect: () => Promise<unknown>) {
  } });
 }
 
+type AlertOriginal = Parameters<typeof ordinaryAlertConsentSigningBytes>[1];
+type AlertReceipt = Awaited<ReturnType<ReturnType<typeof createOrdinaryAlertConsentRegistry>["apply"]>>;
+const alertToken = "e".repeat(64);
+const signal = () => new AbortController().signal;
+const receiptRef = ({registration_id,consent_generation}:AlertReceipt) => ({registration_id,consent_generation});
+async function alertOriginal(channel:AlertOriginal["channel"], action:AlertOriginal["action"]="register",
+ previous:AlertOriginal["previous"]=null):Promise<AlertOriginal> {
+ return {version:1,action,operation_id:crypto.randomUUID(),channel,transport_operation_id:op,apns_environment:apnsEnvironment,
+  previous,apns_token_sha256:action==="register" ? await sha256Hex(alertToken) : null,
+  private_reply_readback:action==="register" && channel==="ask_dj",ha_install_id:installation,
+  install_credential_id:credential.id,pairing_generation:generation,device_id:device,client_type:"ios",profile_binding:owner};
+}
+
+async function alertProof(registry:ReturnType<typeof createOrdinaryAlertConsentRegistry>, original:AlertOriginal) {
+ const challenge=await registry.issue(credential.token,original,signal());
+ const coreWire=Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-ORDINARY-ALERT-CONSENT-V1","POST","/v1/push/native/installation/alerts/consent",challenge,original,
+ ])));
+ expect(ordinaryAlertConsentSigningBytes(challenge,original)).toEqual(coreWire);
+ const raw=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,coreWire);
+ return {version:1,original,challenge,core_signature_b64url:base64Url(raw)};
+}
+
 describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
-   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema]) {
+   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
@@ -140,7 +165,8 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  });
  beforeEach(async () => {
   await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "ordinary_host_wake_distributions",
-   "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens"]
+   "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens",
+   "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts"]
    .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
   fetcher.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
@@ -236,5 +262,97 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect(legacy.status).toBe(401);
   expect(await legacy.json()).toMatchObject({error: "moment_install_auth"});
   expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it.each(["sandbox","production"] as const)("commits exact mobile preferences in %s and isolates same-token re-opt-in", async realm => {
+  await (await pair(realm))();
+  const registry=createOrdinaryAlertConsentRegistry(env.DB);
+  const ask=await registry.apply(credential.token,await alertProof(registry,await alertOriginal("ask_dj")),alertToken,signal());
+  const moment=await registry.apply(credential.token,await alertProof(registry,await alertOriginal(CATEGORY)),alertToken,signal());
+  expect(ask.registration_id).toBe(moment.registration_id);
+  expect(ask.consent_generation).not.toBe(moment.consent_generation);
+  const previous=receiptRef(ask);
+  const stale=await alertProof(registry,await alertOriginal("ask_dj","withdraw",previous));
+  const reopt=await alertProof(registry,await alertOriginal("ask_dj","register",previous));
+  const [fresh]=await Promise.allSettled([
+   registry.apply(credential.token,reopt,alertToken,signal()),
+   registry.apply(credential.token,stale,undefined,signal()),
+  ]);
+  expect(fresh.status).toBe("fulfilled");
+  if (fresh.status!=="fulfilled") throw fresh.reason;
+  expect(fresh.value).toMatchObject({state:"registered",registration_id:ask.registration_id});
+  expect(fresh.value.consent_generation).not.toBe(ask.consent_generation);
+  await expect(registry.apply(credential.token,stale,undefined,signal())).rejects.toMatchObject({status:409});
+  expect(await env.DB.prepare("SELECT channel,state,consent_generation FROM ordinary_alert_consent_receipts WHERE "
+   +"sequence IN (SELECT max(sequence) FROM ordinary_alert_consent_receipts GROUP BY channel) ORDER BY channel").all())
+   .toMatchObject({results:[
+    {channel:"ask_dj",state:"registered",consent_generation:fresh.value.consent_generation},
+    {channel:CATEGORY,state:"registered",consent_generation:moment.consent_generation},
+   ]});
+  expect(await env.DB.prepare("SELECT categories_json,apns_token FROM registrations").first())
+   .toEqual({categories_json:'["ask_dj","dj_moments_v1"]',apns_token:null});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("recovers an exact lost acknowledgement while spending both nonce and operation once", async () => {
+  await (await pair())();
+  const registry=createOrdinaryAlertConsentRegistry(env.DB);
+  const proof=await alertProof(registry,await alertOriginal("ask_dj"));
+  const attempts=await Promise.allSettled([1,2].map(()=>registry.apply(credential.token,proof,alertToken,signal())));
+  expect(attempts.map(({status})=>status).sort()).toEqual(["fulfilled","rejected"]);
+  const result=attempts.find(attempt=>attempt.status==="fulfilled");
+  expect(await registry.readback(credential.token,proof,signal())).toEqual(result?.value);
+  await expect(registry.issue(credential.token,proof.original,signal())).rejects.toMatchObject({status:409});
+  const ref=receiptRef(result!.value);
+  const withdrawal=await alertProof(registry,await alertOriginal("ask_dj","withdraw",ref));
+  await expect(registry.apply(credential.token,withdrawal,alertToken,signal())).rejects.toMatchObject({status:403});
+  const removed=await registry.apply(credential.token,withdrawal,undefined,signal());
+  expect(removed).toMatchObject({...ref,state:"withdrawn",channel:"ask_dj"});
+  expect(await registry.readback(credential.token,withdrawal,signal())).toEqual(removed);
+  await expect(registry.readback(credential.token,proof,signal())).rejects.toMatchObject({status:403});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:2});
+  const closed=await post("native/installation/alerts/consent",withdrawal);
+  expect(closed.status).toBe(404);
+ });
+
+ it("requires the signed Profile and APNs realm of the exact registration and rejects other owners", async () => {
+  await (await pair())();
+  const registry=createOrdinaryAlertConsentRegistry(env.DB);
+  const original=await alertOriginal("ask_dj");
+  const sibling=await issueInstallToken(env.DB,{ha_install_id:installation});
+  for (const items of [
+   {profile_binding:"8".repeat(64)},{device_id:"djconnect-ios-MNOPQRSTUVWX"},
+   {apns_environment:"production"},{ha_install_id:"different-install"},
+   {client_type:"macos"},{client_type:"watchos"},{install_credential_id:sibling.id},
+  ]) await expect(registry.issue(credential.token,{...original,...items},signal())).rejects.toBeDefined();
+  await expect(registry.issue(sibling.token,original,signal())).rejects.toMatchObject({status:403});
+  const proof=await alertProof(registry,original);
+  await expect(registry.apply(credential.token,proof,"different-token",signal())).rejects.toMatchObject({status:403});
+  await env.DB.prepare("UPDATE registrations SET moment_owner_hash=NULL").run();
+  await expect(registry.apply(credential.token,proof,alertToken,signal())).rejects.toMatchObject({status:403});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:0});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it.each([
+  "UPDATE native_paired_transport_originals SET retired=1",
+  "UPDATE ordinary_host_wake_distributions SET retired=1",
+  "UPDATE registrations SET moment_owner_hash=NULL",
+  "UPDATE registrations SET apns_token_key_version='different-provider-key-version'",
+ ])("rechecks the retained grant inside the durable consent write if %s", async mutation => {
+  await (await pair())();
+  const registry=createOrdinaryAlertConsentRegistry(env.DB);
+  const proof=await alertProof(registry,await alertOriginal("ask_dj"));
+  const db=new Proxy(env.DB,{get(target,key) {
+   if (key==="batch") return async (batch:D1PreparedStatement[])=>{
+    await target.prepare(mutation).run();
+    return target.batch(batch);
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  await expect(createOrdinaryAlertConsentRegistry(db).apply(credential.token,proof,alertToken,signal()))
+   .rejects.toMatchObject({status:409});
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_consent_receipts").first()).toEqual({n:0});
  });
 });
