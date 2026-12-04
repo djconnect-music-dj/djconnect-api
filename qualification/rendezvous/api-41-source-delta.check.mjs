@@ -36,6 +36,9 @@ test('JS source transition rejects each tampered pinned file', {timeout: 90000},
     const alertPath='docs/rendezvous/ordinary-alert-runtime-source-delta-v1.json';
     const alert=JSON.parse(readFileSync(join(checkout,alertPath),'utf8'));
     const alertFiles=[alertPath,...Object.keys(alert.changes),...Object.keys(alert.source_additions),...Object.keys(alert.reference_additions)];
+    const rotationPath='docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json';
+    const rotation=JSON.parse(readFileSync(join(checkout,rotationPath),'utf8'));
+    alertFiles.push(rotationPath,...Object.keys(rotation.changes),...Object.keys(rotation.reference_additions));
     for(const file of new Set([...Object.keys(delta.workflow_changes),...Object.keys(delta.version_source_changes),...Object.keys(manifests.manifest_changes),deltaPath,manifestPath,'docs/rendezvous/api-canonical-workflow-pin-reset-v1.json',...Object.keys(native.changes),...Object.keys(native.additions),...Object.keys(native.reference_changes),...Object.keys(native.reference_additions),nativePath,'docs/rendezvous/native-widget-counter-integrity-source-delta-v1.json','docs/rendezvous/native-ack-key-bounds-source-delta-v1.json','docs/rendezvous/native-apple-identity-uniqueness-source-delta-v1.json','migrations/0018_native_installation_unique_apple_identity.sql','docs/rendezvous/native-ios40533-policy-source-delta-v1.json','docs/native-push/signed-ios-40533-policy-evidence.json',toolchainPath,...Object.keys(toolchain.reference_additions),...alertFiles])){
       const path=join(checkout,file),original=readFileSync(path);
       git(['update-index','--assume-unchanged','--',file]);

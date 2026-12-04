@@ -1,0 +1,219 @@
+{
+  "base_source": "d44050b42c230b3462f5caa1fe365259eeb5a99b",
+  "baseline_source_map_sha256": "65e5f9b66e1e18415ec2038ce8f25d212b94c4387bd61e76223effdc1acfb8c9",
+  "changes": {
+    "src/ordinary-alerts/consent.ts": {
+      "after": "4c020496c6b9b999f7db8225fbb749fff70d95a6618990e95251766c9bd4c9ef",
+      "before": "6143941cf6217baf0d8577eef5c1e30d92c2b9e7e9ce03be6a0d1feeaa826c69",
+      "revert": [
+        {
+          "offset": 753,
+          "remove": 166,
+          "restore": "const originalFields = [\"version\",\"action\",\"operation_id\",\"channel\",\"transport_operation_id\",\"apns_environment\",\n \"previous\",\"apns_token_sha256\",\"private_reply_readback\",\"ha_install_id\",\"install_credential_id\",\n"
+        },
+        {
+          "offset": 996,
+          "remove": 181,
+          "restore": ""
+        },
+        {
+          "offset": 1412,
+          "remove": 22,
+          "restore": "interface Original {\n"
+        },
+        {
+          "offset": 1447,
+          "remove": 0,
+          "restore": " action: \"register\" | \"withdraw\";\n"
+        },
+        {
+          "offset": 1470,
+          "remove": 0,
+          "restore": " channel: \"ask_dj\" | \"dj_moments_v1\";\n"
+        },
+        {
+          "offset": 1548,
+          "remove": 0,
+          "restore": " previous: ReceiptRef | null;\n"
+        },
+        {
+          "offset": 1583,
+          "remove": 0,
+          "restore": " private_reply_readback: boolean;\n"
+        },
+        {
+          "offset": 1737,
+          "remove": 365,
+          "restore": ""
+        },
+        {
+          "offset": 2688,
+          "remove": 103,
+          "restore": " version: 1; state: \"registered\" | \"withdrawn\"; operation_id:string; channel:Original[\"channel\"];\n"
+        },
+        {
+          "offset": 2820,
+          "remove": 490,
+          "restore": ""
+        },
+        {
+          "offset": 3560,
+          "remove": 71,
+          "restore": ""
+        },
+        {
+          "offset": 3682,
+          "remove": 209,
+          "restore": " closed(value,originalFields);\n need(value.version===1 && (value.action===\"register\" || value.action===\"withdraw\")\n  && (value.channel===\"ask_dj\" || value.channel===\"dj_moments_v1\")\n"
+        },
+        {
+          "offset": 4411,
+          "remove": 290,
+          "restore": ""
+        },
+        {
+          "offset": 5251,
+          "remove": 138,
+          "restore": " return Object.freeze({...value,previous:value.previous===null ? null : Object.freeze({...value.previous})}) as unknown as Original;\n"
+        },
+        {
+          "offset": 7058,
+          "remove": 122,
+          "restore": ""
+        },
+        {
+          "offset": 8254,
+          "remove": 244,
+          "restore": ""
+        },
+        {
+          "offset": 9256,
+          "remove": 413,
+          "restore": "function createConsentRegistry(db:D1Database, now:()=>number, bindProfile:boolean, current:()=>boolean) {\n"
+        },
+        {
+          "offset": 9862,
+          "remove": 95,
+          "restore": " async function authorize(bearer:string,original:Original,signal:AbortSignal) {\n"
+        },
+        {
+          "offset": 9973,
+          "remove": 61,
+          "restore": ""
+        },
+        {
+          "offset": 12245,
+          "remove": 225,
+          "restore": ""
+        },
+        {
+          "offset": 12671,
+          "remove": 364,
+          "restore": "  const lookup=original.action===\"register\" ? \"apns_token_hash=?\" : \"id=?\";\n"
+        },
+        {
+          "offset": 13246,
+          "remove": 55,
+          "restore": "   .bind(...recipientKey,original.apns_token_sha256??original.previous!.registration_id).all<Recipient>();\n"
+        },
+        {
+          "offset": 13572,
+          "remove": 51,
+          "restore": ""
+        },
+        {
+          "offset": 14598,
+          "remove": 918,
+          "restore": "   const bindingValues=bindingFields.map(field=>binding[field]);\n   const current=await db.prepare(\"SELECT \"+bindingFields.join(\",\")+\" FROM ordinary_alert_profile_bindings WHERE \"+bindingWhere)\n    .bind(...receiver).first<ProfileBinding>();\n   if (current) {\n    need(bindingFields.every(field=>current[field]===binding[field]),error,403);\n    gates.push(\"EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE \"+bindingWhere\n     +\" AND \"+bindingFields.map(field=>field+\"=?\").join(\" AND \")+\")\");\n    values.push(...receiver,...bindingValues);\n"
+        },
+        {
+          "offset": 15606,
+          "remove": 76,
+          "restore": "    firstBinding=[...receiver,...bindingValues];\n"
+        },
+        {
+          "offset": 15987,
+          "remove": 321,
+          "restore": "  const recipientDigest=bindProfile ? await sha256Hex(canonical([\"DJC-ORDINARY-ALERT-RECIPIENT-V1\",...opaqueRecipient])) : null;\n  return {credential,pair,spki,row,scope:[...receiver,original.profile_binding,original.channel],\n   exact:gates.join(\" AND \"),values,firstBinding,recipientDigest};\n"
+        },
+        {
+          "offset": 16311,
+          "remove": 90,
+          "restore": " async function verified(bearer:string,proof:unknown,signal:AbortSignal) {\n"
+        },
+        {
+          "offset": 17279,
+          "remove": 63,
+          "restore": "  const auth=await authorize(bearer,original,signal);\n"
+        },
+        {
+          "offset": 18362,
+          "remove": 96,
+          "restore": "   const [,,write]=await db.batch([\n"
+        },
+        {
+          "offset": 18952,
+          "remove": 341,
+          "restore": ""
+        },
+        {
+          "offset": 19516,
+          "remove": 59,
+          "restore": "     +\" AND NOT EXISTS(SELECT 1 FROM ordinary_alert_consent_receipts WHERE credential_id=? AND operation_id=?)\"\n"
+        },
+        {
+          "offset": 19869,
+          "remove": 174,
+          "restore": "      request_sha256,deadline_ms,...(bindProfile?[auth.recipientDigest]:[]),deadline_ms,...auth.values,auth.credential.id,\n      original.operation_id,auth.credential.id),\n"
+        },
+        {
+          "offset": 20050,
+          "remove": 31,
+          "restore": ""
+        },
+        {
+          "offset": 20387,
+          "remove": 122,
+          "restore": "  async apply(bearer:string,proof:unknown,ephemeralToken:unknown,signal:AbortSignal):Promise<Receipt> {\n"
+        },
+        {
+          "offset": 20598,
+          "remove": 39,
+          "restore": "   const registering=original.action===\"register\";\n   if (registering) {\n"
+        },
+        {
+          "offset": 21129,
+          "remove": 2212,
+          "restore": ""
+        },
+        {
+          "offset": 23764,
+          "remove": 186,
+          "restore": "   const expected=previous===null ? auth.scope : [...auth.scope,previous.registration_id,previous.consent_generation];\n   const challengeKey=[nonceHash,auth.credential.id,original.operation_id,original.transport_operation_id,\n    original.pairing_generation,digest,challenge.deadline_ms];\n   const matchedChallenge=exactChallenge+(bindProfile?\" AND recipient_sha256=?\":\"\");\n   if (bindProfile) challengeKey.push(auth.recipientDigest!);\n"
+        },
+        {
+          "offset": 24359,
+          "remove": 105,
+          "restore": "     +'WHERE '+auth.exact+' AND EXISTS(SELECT 1 FROM ordinary_alert_consent_challenges WHERE '\n     +matchedChallenge+' AND deadline_ms>'+nowSQL+') AND '+previousSQL)\n"
+        },
+        {
+          "offset": 24777,
+          "remove": 81,
+          "restore": "      ...auth.values,...challengeKey,...expected),\n"
+        },
+        {
+          "offset": 25956,
+          "remove": 1001,
+          "restore": "  async readback(bearer:string,proof:unknown,signal:AbortSignal):Promise<Receipt> {\n   const {original,digest,nonceHash,auth}=await verified(bearer,proof,signal);\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "f3499cb64995d6cd006f4d2d772eb8bbd35c696512819d6ed8225f5b8521deae",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0033_ordinary_alert_recipient_rotations.sql": "e79857e67dc749ab934b747b2edd7d6eb30825c28b57fd25da0e900d1a531e86"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ALERT_RECIPIENT_ROTATION_SOURCE_ONLY"
+}

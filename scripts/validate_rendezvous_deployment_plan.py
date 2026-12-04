@@ -2657,6 +2657,38 @@ def read_before_ordinary_alert_runtime(name):
     return restore_pinned_dependency_input(raw, ordinary_alert_runtime_delta()['changes'][name])
 
 
+ORDINARY_ALERT_ROTATION_PATH = 'docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json'
+ORDINARY_ALERT_ROTATION_PIN = '5e7d11ea8fab1d4f4a2c26490596d50f5899fe249d03f94f9d665b836223f452'
+ORDINARY_ALERT_ROTATION_MAP = 'f3499cb64995d6cd006f4d2d772eb8bbd35c696512819d6ed8225f5b8521deae'
+ORDINARY_ALERT_ROTATION_SOURCE = 'src/ordinary-alerts/consent.ts'
+ORDINARY_ALERT_ROTATION_REFERENCES = {'migrations/0033_ordinary_alert_recipient_rotations.sql'}
+SOURCE_PROVENANCE.update(ordinary_alert_rotation_delta_sha256=ORDINARY_ALERT_ROTATION_PIN,
+                         ordinary_alert_rotation_source_map_sha256=ORDINARY_ALERT_ROTATION_MAP)
+
+
+def ordinary_alert_rotation_delta():
+    delta = pinned_working_proof(ORDINARY_ALERT_ROTATION_PATH, ORDINARY_ALERT_ROTATION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_additions',
+                           'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ALERT_RECIPIENT_ROTATION_SOURCE_ONLY'
+            and delta['base_source'] == 'd44050b42c230b3462f5caa1fe365259eeb5a99b'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ALERT_RUNTIME_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ALERT_ROTATION_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {ORDINARY_ALERT_ROTATION_SOURCE}
+            and set(delta['reference_additions']) == ORDINARY_ALERT_ROTATION_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_alert_rotation(name):
+    raw = safe_path(name).read_bytes()
+    if name != ORDINARY_ALERT_ROTATION_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_alert_rotation_delta()['changes'][name])
+
+
 def read_before_neutral_paired_runtime(name):
     raw = read_before_ordinary_activitykit_runtime(name)
     if name != NEUTRAL_PAIRED_RUNTIME_SOURCE:
@@ -3041,10 +3073,20 @@ def baseline():
     sources[name] = change['after']
     for mapping, additions in ((sources, ordinary_alerts['source_additions']), (refs, ordinary_alerts['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_alert_rotation(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_ALERT_RUNTIME_MAP)
     refs[ORDINARY_ALERT_RUNTIME_PATH] = ORDINARY_ALERT_RUNTIME_PIN
+    rotation = ordinary_alert_rotation_delta()
+    name = ORDINARY_ALERT_ROTATION_SOURCE
+    change = rotation['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_ordinary_alert_rotation(name)))
+    sources[name] = change['after']
+    for name, pin in rotation['reference_additions'].items():
+        require(name not in refs and digest(safe_path(name).read_bytes()) == pin)
+        refs[name] = pin
+    require(source_map_digest(sources) == ORDINARY_ALERT_ROTATION_MAP)
+    refs[ORDINARY_ALERT_ROTATION_PATH] = ORDINARY_ALERT_ROTATION_PIN
     return sources, refs
 
 
