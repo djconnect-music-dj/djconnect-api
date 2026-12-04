@@ -581,7 +581,7 @@ const ordinaryAlertRotationSource='src/ordinary-alerts/consent.ts';
 const ordinaryAlertRotationReferences=['migrations/0033_ordinary_alert_recipient_rotations.sql'];
 
 const ordinaryOriginPath='docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json';
-const ordinaryOriginPin='963ca1f2a29c69f7f7c6b45205b7845373bc8ce1cd015e09de6a319026ae1d8a';
+const ordinaryOriginPin='2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b';
 const ordinaryOriginChanges=["src/host-wake-receiving/ordinary-runtime.ts", "src/host-wake-receiving/ordinary-target.ts", "src/host-wake-receiving/ordinary-wake.ts"];
 const ordinaryOriginAdditions=["src/host-wake-receiving/ordinary-origin.ts", "src/host-wake-receiving/ordinary-origin-wire.ts"];
 const ordinaryOriginReferences=["migrations/0034_ordinary_host_wake_origin.sql"];
@@ -593,7 +593,7 @@ async function ordinaryHostWakeOriginLayer(){
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
       'changes','source_additions','reference_additions','production_effect_authorized']) &&
       delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_HOST_WAKE_ORIGIN_SOURCE_ONLY' &&
-      delta.base_source==='6d22346265b25dbe77af3bbddf59c608bfe76b3d' && delta.production_effect_authorized===false &&
+      delta.base_source==='371f4b60fe1f9f293d1af74f080cd64800180be7' && delta.production_effect_authorized===false &&
       sameKeys(delta.changes,ordinaryOriginChanges) && sameKeys(delta.source_additions,ordinaryOriginAdditions) &&
       sameKeys(delta.reference_additions,ordinaryOriginReferences));
  return delta;

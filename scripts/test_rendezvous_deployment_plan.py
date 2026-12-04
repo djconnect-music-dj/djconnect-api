@@ -423,6 +423,7 @@ class PreparationTests(unittest.TestCase):
             v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
             | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
+            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -756,6 +757,7 @@ class PreparationTests(unittest.TestCase):
             v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
             | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
+            | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:

@@ -2690,7 +2690,7 @@ def read_before_ordinary_alert_rotation(name):
 
 
 ORDINARY_HOST_WAKE_ORIGIN_PATH = 'docs/rendezvous/ordinary-host-wake-origin-source-delta-v1.json'
-ORDINARY_HOST_WAKE_ORIGIN_PIN = '963ca1f2a29c69f7f7c6b45205b7845373bc8ce1cd015e09de6a319026ae1d8a'
+ORDINARY_HOST_WAKE_ORIGIN_PIN = '2d2e51303af0020de89e802c07ac7477dedf3601272aa1a7a1ddea9f0c776a8b'
 ORDINARY_HOST_WAKE_ORIGIN_MAP = '088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a'
 ORDINARY_HOST_WAKE_ORIGIN_CHANGES = {'src/host-wake-receiving/ordinary-wake.ts', 'src/host-wake-receiving/ordinary-runtime.ts', 'src/host-wake-receiving/ordinary-target.ts'}
 ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS = {'src/host-wake-receiving/ordinary-origin-wire.ts', 'src/host-wake-receiving/ordinary-origin.ts'}
@@ -2706,7 +2706,7 @@ def ordinary_host_wake_origin_delta():
                            'reference_additions', 'production_effect_authorized'}
             and type(delta['schema_version']) is int and delta['schema_version'] == 1
             and delta['scope'] == 'EXACT_ORDINARY_HOST_WAKE_ORIGIN_SOURCE_ONLY'
-            and delta['base_source'] == '6d22346265b25dbe77af3bbddf59c608bfe76b3d'
+            and delta['base_source'] == '371f4b60fe1f9f293d1af74f080cd64800180be7'
             and delta['baseline_source_map_sha256'] == ORDINARY_ALERT_ROTATION_MAP
             and delta['effective_source_map_sha256'] == ORDINARY_HOST_WAKE_ORIGIN_MAP
             and delta['production_effect_authorized'] is False
