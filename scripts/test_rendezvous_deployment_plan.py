@@ -202,6 +202,8 @@ class PreparationTests(unittest.TestCase):
                          v.ASK_DJ_CREDENTIAL_FENCE_PATH, *v.APPLE_PUSH_ROUTING_FILES,
                          v.HOST_WAKE_DISPATCH_CONSENT_PATH, *v.HOST_WAKE_DISPATCH_CONSENT_SOURCES,
                          *v.HOST_WAKE_DISPATCH_CONSENT_REFERENCES,
+                         v.NEUTRAL_PAIRED_RUNTIME_PATH, v.NEUTRAL_PAIRED_RUNTIME_SOURCE,
+                         *v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS, *v.NEUTRAL_PAIRED_RUNTIME_REFERENCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -289,6 +291,8 @@ class PreparationTests(unittest.TestCase):
             pinned[v.HOST_WAKE_DISPATCH_CONSENT_PATH] = v.HOST_WAKE_DISPATCH_CONSENT_PIN
             for layer in (dispatch_consent['changes'], dispatch_consent['reference_changes']):
                 pinned.update({name: change['after'] for name, change in layer.items()})
+            neutral = v.neutral_paired_runtime_delta()
+            pinned.update({name: change['after'] for name, change in neutral['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -380,7 +384,7 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse(proof['public_activation_allowed'])
         self.assertFalse(proof['production_effect_authorized'])
         self.assertEqual(len(v.baseline_before_dependency_refresh()[0]), 144)
-        self.assertEqual(len(v.baseline()[0]) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS), 148)
+        self.assertEqual(len(v.baseline()[0]) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS) - len(v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS), 148)
 
     def test_dependency_refresh_rejects_scope_history_and_source_forgery(self):
         original = v.pinned_working_proof(v.DEPENDENCY_DELTA_PATH, v.DEPENDENCY_DELTA_SHA256)
@@ -646,7 +650,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(len(v.baseline_before_receiving_root()[0]), 119)
         self.assertEqual(len(v.baseline_before_ci_retention()[0]), 142)
         self.assertEqual(len(v.baseline_before_dependency_refresh()[0]), 144)
-        self.assertEqual(len(self.plan['source_hashes']) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS), 148)
+        self.assertEqual(len(self.plan['source_hashes']) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS) - len(v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS), 148)
         for name in v.DELTA_SOURCES:
             changed = copy.deepcopy(delta)
             changed['changes'][name]['before'] = None

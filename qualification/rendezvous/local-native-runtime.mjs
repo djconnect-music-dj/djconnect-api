@@ -466,7 +466,30 @@ async function dispatchConsentLayer(){
  return delta;
 }
 
+const neutralPairedRuntimePath='docs/rendezvous/neutral-paired-runtime-source-delta-v1.json';
+const neutralPairedRuntimePin='9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089';
+const neutralPairedRuntimeSource='src/native-push/installation-dispatch.ts';
+const neutralPairedRuntimeAdditions=['src/native-push/paired-transport.ts','src/host-wake-receiving/ordinary-distribution.ts'];
+const neutralPairedRuntimeReferences=['migrations/0026_ordinary_host_wake_distributions.sql','migrations/0027_native_paired_transport.sql'];
+
+async function neutralPairedRuntimeLayer(){
+ const raw=await readFile(join(repo,neutralPairedRuntimePath));
+ need(sha(raw)===neutralPairedRuntimePin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_NEUTRAL_PAIRED_RUNTIME_SOURCE_ONLY' &&
+      delta.base_source==='2bd421bac7284025750dbcad79d388cab972d1f7' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[neutralPairedRuntimeSource]) && sameKeys(delta.source_additions,neutralPairedRuntimeAdditions) &&
+      sameKeys(delta.reference_additions,neutralPairedRuntimeReferences));
+ return delta;
+}
+
+async function readBeforeNeutralPairedRuntime(name,raw){
+ if(name!==neutralPairedRuntimeSource) return raw;
+ return wrangler4164Previous(name,raw,await neutralPairedRuntimeLayer());
+}
+
 async function readBeforeDispatchConsent(name,raw){
+ raw=await readBeforeNeutralPairedRuntime(name,raw);
  if(!dispatchConsentSources.includes(name)&&!dispatchConsentReferences.includes(name)) return raw;
  return wrangler4164Previous(name,raw,await dispatchConsentLayer());
 }
@@ -599,6 +622,23 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const neutral=await neutralPairedRuntimeLayer();
+ need(plan.reference_hashes[neutralPairedRuntimePath]===neutralPairedRuntimePin &&
+      plan.source_provenance.neutral_paired_runtime_delta_sha256===neutralPairedRuntimePin &&
+      plan.source_provenance.neutral_paired_runtime_source_map_sha256===neutral.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===neutral.effective_source_map_sha256);
+ const neutralEntry=neutral.changes[neutralPairedRuntimeSource];
+ need(plan.source_hashes[neutralPairedRuntimeSource]===neutralEntry.after);
+ await readBeforeNeutralPairedRuntime(neutralPairedRuntimeSource,await readFile(join(repo,neutralPairedRuntimeSource)));
+ plan.source_hashes[neutralPairedRuntimeSource]=neutralEntry.before;
+ for(const [target,additions] of [[plan.source_hashes,neutral.source_additions],[plan.reference_hashes,neutral.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[neutralPairedRuntimePath];
+ need(mapHash(plan.source_hashes)===neutral.baseline_source_map_sha256);
  const dispatchConsent=await dispatchConsentLayer();
  need(plan.reference_hashes[dispatchConsentPath]===dispatchConsentPin &&
       plan.source_provenance.host_wake_dispatch_consent_delta_sha256===dispatchConsentPin &&

@@ -1,4 +1,5 @@
 import { createInstallationSurfaceEnrol, installationEnrolPath } from "./installation-surface-enrol";
+import { createPairedTransportEnrollment, pairedTransportPrefix } from "./paired-transport";
 import type { AppEnv } from "../types";
 import { createInstallationPublisher, installationPrefix } from "./installation-publisher";
 import { createInstallationFirstKey } from "./installation-first-key";
@@ -7,6 +8,7 @@ import { isWidgetFirstKeyRoute } from "./first-key-service";
 import { createInstallationReauthorization, reauthorizationPrefix } from "./installation-reauthorization";
 
 const origin = "https://api.djconnect.dev";
+type NativeInstallationEnvironment = AppEnv & { NATIVE_PAIRED_TRANSPORT_ENABLED?: string };
 /** Authenticated own-installation publication, with separate native first trust.
  * No request/config flag selects a principal, signing policy or native grant.
  */
@@ -14,9 +16,12 @@ export function dispatchNativeInstallationRequest(request: Request, env: unknown
  const path = new URL(request.url).pathname;
  const installation = path === installationPrefix.slice(0, -1) || path.startsWith(installationPrefix);
  if (!installation && !isWidgetFirstKeyRoute(path) && path !== "/v1/push/native/key/retire") return undefined;
- const selected = env as AppEnv;
+ const selected = env as NativeInstallationEnvironment;
  const db = selected.DB;
  const current = () => selected.DB === db;
+ if (path === pairedTransportPrefix.slice(0, -1) || path.startsWith(pairedTransportPrefix)) {
+  return createPairedTransportEnrollment(db, () => current() && selected.NATIVE_PAIRED_TRANSPORT_ENABLED === "1")(request);
+ }
  if (path === installationEnrolPath) return createInstallationSurfaceEnrol(selected, current)(request);
  if (path === reauthorizationPrefix+"challenge" || path === reauthorizationPrefix+"register")
   return createInstallationReauthorization(selected, current)(request);

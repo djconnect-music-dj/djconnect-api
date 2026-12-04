@@ -1,7 +1,6 @@
 import type { Fetcher } from "../apns";
 import { sha256Hex } from "../crypto";
 import { readFirstKeyBody } from "../native-push/first-key-service";
-import { createPairedTransportEnrollment, pairedTransportPrefix } from "../native-push/paired-transport";
 import { SurfaceError } from "../surface-push/wire";
 import type { AppEnv } from "../types";
 import { createMomentOutboundProofStore } from "./outbound-proof";
@@ -15,15 +14,13 @@ const prefix = "/v1/push/moments/outbound/";
 const limits = Object.freeze({capacity: 4096, installationCapacity: 512, recipientBurst: 10});
 const headers = {"cache-control": "no-store", "x-content-type-options": "nosniff"};
 
-/** A single source-selectable ingress for paired transport and outbound Moments.
+/** Outbound Moments use the independently enrolled neutral pair.
  * Shipping composition must also select the approved schema and real emitters. */
 export function createPortablePairedMomentsHttp(env: AppEnv, now = Date.now, fetcher: Fetcher = fetch) {
  const db = env.DB;
- const enrollment = createPairedTransportEnrollment(db, () => env.DB === db);
  const sender = existingRelaySender(env, now, fetcher);
  return async (request: Request): Promise<Response | undefined> => {
   const path = new URL(request.url).pathname;
-  if (path.startsWith(pairedTransportPrefix)) return enrollment(request);
   if (!path.startsWith(prefix)) return undefined;
   try {
    const [, clientType, action] = /^([a-z]+)\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];

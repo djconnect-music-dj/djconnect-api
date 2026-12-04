@@ -1,7 +1,9 @@
-import { env } from "cloudflare:test";
+import { createExecutionContext, env } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
-import pairedSchema from "../src/native-push/paired-transport.sql?raw";
+import worker from "../src/index";
+import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
+import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import { canonical } from "../src/surface-push/wire";
@@ -29,19 +31,50 @@ async function signedRegister(challenge: unknown, supplied = original) {
 
 describe("Neutral paired transport enrollment, without Widget state", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema, pairedSchema]) {
+  for (const sql of [installSchema, distributionSchema, pairedSchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(";").map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
  });
  beforeEach(async () => {
   await env.DB.batch([env.DB.prepare("DELETE FROM native_paired_transport_originals"), env.DB.prepare("DELETE FROM install_tokens")]);
+  await env.DB.prepare("DELETE FROM ordinary_host_wake_distributions").run();
+  for (const [run,environment,distribution,entitlement] of [["101","sandbox","development","development"],
+   ["102","production","testflight","production"]]) {
+   const receipt=canonical({schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
+    signed_team_id:"ZEML4LPXH4",signed_bundle_build:"90111",candidate_sha:"c".repeat(40),signed_artifact_sha256:"d".repeat(64),
+    distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2]});
+   await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+    .bind(run,"1","c".repeat(40),"dev.djconnect.ios","90111","ZEML4LPXH4",distribution,environment,"d".repeat(64),await sha256Hex(receipt),receipt,1,1).run();
+  }
   credential = await issueInstallToken(env.DB, {ha_install_id: "fixture-install"});
   core = await crypto.subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, true, ["sign", "verify"]);
   const spki = await crypto.subtle.exportKey("spki", core.publicKey);
   const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256", spki)).toHex();
   original = {version: 1, operation_id: "fixture-operation", pairing_generation: "fixture-generation",
    pair_binding: "a".repeat(64), owner_binding: "b".repeat(64), device_binding: "c".repeat(64), core_key_thumbprint: fingerprint, client_type: "ios", apns_environment: "sandbox"};
+ });
+
+ it("uses the actual Worker entrypoint only with the selected machine gate and applicable official catalog", async () => {
+  const request = (action: string, value: unknown, token = credential.token) => new Request("https://api.djconnect.dev" + pairedTransportPrefix + action, {
+   method: "POST", headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value),
+  });
+  const selected = {...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1"};
+  const root = (action: string, value: unknown, bindings: Env = selected, token = credential.token) =>
+   worker.fetch(request(action,value,token),bindings,createExecutionContext());
+  const disabled = await root("challenge",original,env);
+  expect(disabled.status).toBe(503);
+  expect(disabled.headers.get("cache-control")).toBe("no-store");
+  expect((await root("challenge",original,selected,"invalid")).status).toBe(401);
+  expect((await root("challenge",{...original,client_type:"macos"})).status).toBe(503);
+  await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=1 WHERE apns_environment='sandbox'").run();
+  expect((await root("challenge",original)).status).toBe(503);
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM native_paired_transport_originals").first()).toEqual({n:0});
+  await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=0 WHERE apns_environment='sandbox'").run();
+  const response = await root("challenge",original);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({audience:"djconnect-installation-paired-transport",install_credential_id:credential.id});
+  expect(await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first()).toEqual({receipt_json:null});
  });
 
  it("issues only one challenge for the exact owning original without writing role or receipt", async () => {

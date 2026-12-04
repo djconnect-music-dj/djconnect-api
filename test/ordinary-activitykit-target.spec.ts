@@ -4,7 +4,7 @@ import {env} from "cloudflare:test";
 import {beforeAll,expect,it} from "vitest";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
-import pairSchema from "../src/native-push/paired-transport.sql?raw";
+import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import targetSchema from "../src/live-activity/ordinary-target.sql?raw";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
