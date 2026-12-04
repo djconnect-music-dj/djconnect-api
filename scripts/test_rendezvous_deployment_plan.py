@@ -208,6 +208,8 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS, *v.ORDINARY_ACTIVITYKIT_RUNTIME_REFERENCES,
                          v.ORDINARY_HOST_WAKE_RUNTIME_PATH, v.ORDINARY_HOST_WAKE_RUNTIME_SOURCE,
                          *v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS, *v.ORDINARY_HOST_WAKE_RUNTIME_REFERENCES,
+                         v.PORTABLE_MOMENTS_RUNTIME_PATH, v.PORTABLE_MOMENTS_RUNTIME_SOURCE,
+                         *v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS, *v.PORTABLE_MOMENTS_RUNTIME_REFERENCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -301,6 +303,11 @@ class PreparationTests(unittest.TestCase):
             pinned.update({name: change['after'] for name, change in activity['changes'].items()})
             host_wake = v.ordinary_host_wake_runtime_delta()
             pinned.update({name: change['after'] for name, change in host_wake['changes'].items()})
+            portable = v.portable_moments_runtime_delta()
+            pinned[v.PORTABLE_MOMENTS_RUNTIME_PATH] = v.PORTABLE_MOMENTS_RUNTIME_PIN
+            pinned.update(portable['source_additions'])
+            pinned.update(portable['reference_additions'])
+            pinned.update({name: change['after'] for name, change in portable['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -392,7 +399,28 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse(proof['public_activation_allowed'])
         self.assertFalse(proof['production_effect_authorized'])
         self.assertEqual(len(v.baseline_before_dependency_refresh()[0]), 144)
-        self.assertEqual(len(v.baseline()[0]) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS) - len(v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS) - len(v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS) - len(v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS), 148)
+        later_sources = (
+            v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
+            | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
+            | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS
+        )
+        self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
+
+    def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
+        delta = v.portable_moments_runtime_delta()
+        name = v.PORTABLE_MOMENTS_RUNTIME_SOURCE
+        previous = v.read_before_portable_moments_runtime(name)
+        self.assertEqual(v.digest(previous), delta['changes'][name]['before'])
+        self.assertEqual(v.digest(previous), v.ordinary_activitykit_runtime_delta()['changes'][name]['after'])
+        self.assertEqual(delta['baseline_source_map_sha256'], v.ORDINARY_HOST_WAKE_RUNTIME_MAP)
+        self.assertIs(delta['production_effect_authorized'], False)
+        safe_path = v.safe_path
+        with tempfile.TemporaryDirectory() as directory:
+            candidate = Path(directory) / 'tampered'
+            for name in {name, v.PORTABLE_MOMENTS_RUNTIME_PATH} | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.PORTABLE_MOMENTS_RUNTIME_REFERENCES:
+                candidate.write_bytes((v.ROOT / name).read_bytes() + b'\n')
+                with self.subTest(source=name), patch.object(v, 'safe_path', side_effect=lambda path: candidate if path == name else safe_path(path)):
+                    self.rejects(self.plan)
 
     def test_dependency_refresh_rejects_scope_history_and_source_forgery(self):
         original = v.pinned_working_proof(v.DEPENDENCY_DELTA_PATH, v.DEPENDENCY_DELTA_SHA256)
@@ -658,7 +686,12 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(len(v.baseline_before_receiving_root()[0]), 119)
         self.assertEqual(len(v.baseline_before_ci_retention()[0]), 142)
         self.assertEqual(len(v.baseline_before_dependency_refresh()[0]), 144)
-        self.assertEqual(len(self.plan['source_hashes']) - len(v.NATIVE_WIDGET_ADDITIONS) - len(v.UNIQUE_APPLE_ADDITIONS) - len(v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS) - len(v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS) - len(v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS), 148)
+        later_sources = (
+            v.NATIVE_WIDGET_ADDITIONS | v.UNIQUE_APPLE_ADDITIONS | v.NEUTRAL_PAIRED_RUNTIME_ADDITIONS
+            | v.ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS | v.ORDINARY_HOST_WAKE_RUNTIME_ADDITIONS
+            | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS
+        )
+        self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
             changed = copy.deepcopy(delta)
             changed['changes'][name]['before'] = None

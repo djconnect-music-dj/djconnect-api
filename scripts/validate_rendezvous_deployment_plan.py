@@ -2582,10 +2582,44 @@ def ordinary_host_wake_runtime_delta():
 
 
 def read_before_ordinary_host_wake_runtime(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_portable_moments_runtime(name)
     if name != ORDINARY_HOST_WAKE_RUNTIME_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_host_wake_runtime_delta()['changes'][name])
+
+
+PORTABLE_MOMENTS_RUNTIME_PATH = 'docs/rendezvous/portable-moments-runtime-source-delta-v1.json'
+PORTABLE_MOMENTS_RUNTIME_PIN = 'a2ef093b7f592b549f25eba225056b0a754038d2b8b05a348c100008cdb99fec'
+PORTABLE_MOMENTS_RUNTIME_MAP = '067108e6aea6007cd5dcc8dc4874ee63ba7d009f28f265759260d66cce641a53'
+PORTABLE_MOMENTS_RUNTIME_SOURCE = 'src/index.ts'
+PORTABLE_MOMENTS_RUNTIME_ADDITIONS = {'src/watch-moment/outbound-proof.ts', 'src/watch-moment/portable-composition.ts'}
+PORTABLE_MOMENTS_RUNTIME_REFERENCES = {'migrations/0030_portable_moment_outbound_challenges.sql'}
+SOURCE_PROVENANCE.update(portable_moments_runtime_delta_sha256=PORTABLE_MOMENTS_RUNTIME_PIN,
+                         portable_moments_runtime_source_map_sha256=PORTABLE_MOMENTS_RUNTIME_MAP)
+
+
+def portable_moments_runtime_delta():
+    delta = pinned_working_proof(PORTABLE_MOMENTS_RUNTIME_PATH, PORTABLE_MOMENTS_RUNTIME_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PORTABLE_MOMENTS_RUNTIME_SOURCE_ONLY'
+            and delta['base_source'] == '7421332de4e6d0321376ffc2f470a4ac1dbc706d'
+            and delta['baseline_source_map_sha256'] == ORDINARY_HOST_WAKE_RUNTIME_MAP
+            and delta['effective_source_map_sha256'] == PORTABLE_MOMENTS_RUNTIME_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {PORTABLE_MOMENTS_RUNTIME_SOURCE}
+            and set(delta['source_additions']) == PORTABLE_MOMENTS_RUNTIME_ADDITIONS
+            and set(delta['reference_additions']) == PORTABLE_MOMENTS_RUNTIME_REFERENCES)
+    return delta
+
+
+def read_before_portable_moments_runtime(name):
+    raw = safe_path(name).read_bytes()
+    if name != PORTABLE_MOMENTS_RUNTIME_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, portable_moments_runtime_delta()['changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -2954,6 +2988,17 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_HOST_WAKE_RUNTIME_MAP)
     refs[ORDINARY_HOST_WAKE_RUNTIME_PATH] = ORDINARY_HOST_WAKE_RUNTIME_PIN
+    portable_moments = portable_moments_runtime_delta()
+    name = PORTABLE_MOMENTS_RUNTIME_SOURCE
+    change = portable_moments['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_portable_moments_runtime(name)))
+    sources[name] = change['after']
+    for mapping, additions in ((sources, portable_moments['source_additions']), (refs, portable_moments['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == PORTABLE_MOMENTS_RUNTIME_MAP)
+    refs[PORTABLE_MOMENTS_RUNTIME_PATH] = PORTABLE_MOMENTS_RUNTIME_PIN
     return sources, refs
 
 
