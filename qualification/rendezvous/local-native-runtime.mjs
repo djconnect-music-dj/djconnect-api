@@ -451,7 +451,28 @@ async function askDJCredentialFenceLayer(){
  return delta;
 }
 
+const dispatchConsentPath='docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json';
+const dispatchConsentPin='b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff';
+const dispatchConsentSources=['coordinator/host-app-wake-receiving/source-backend.ts','coordinator/host-app-wake-receiving/target-transport.ts'];
+const dispatchConsentReferences=['coordinator/host-app-wake-receiving/runtime/source-inputs.json'];
+
+async function dispatchConsentLayer(){
+ const raw=await readFile(join(repo,dispatchConsentPath));
+ need(sha(raw)===dispatchConsentPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_HOST_WAKE_DISPATCH_CONSENT_SOURCE_ONLY' &&
+      delta.base_source==='05bd9c4bd88e113271cf8f44951326f5f949a038' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,dispatchConsentSources) && sameKeys(delta.reference_changes,dispatchConsentReferences));
+ return delta;
+}
+
+async function readBeforeDispatchConsent(name,raw){
+ if(!dispatchConsentSources.includes(name)&&!dispatchConsentReferences.includes(name)) return raw;
+ return wrangler4164Previous(name,raw,await dispatchConsentLayer());
+}
+
 async function readBeforeAskDJCredentialFence(name,raw){
+ raw=await readBeforeDispatchConsent(name,raw);
  if(!askDJCredentialFenceSources.includes(name)) return raw;
  return wrangler4164Previous(name,raw,await askDJCredentialFenceLayer());
 }
@@ -578,6 +599,20 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const dispatchConsent=await dispatchConsentLayer();
+ need(plan.reference_hashes[dispatchConsentPath]===dispatchConsentPin &&
+      plan.source_provenance.host_wake_dispatch_consent_delta_sha256===dispatchConsentPin &&
+      plan.source_provenance.host_wake_dispatch_consent_source_map_sha256===dispatchConsent.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===dispatchConsent.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,dispatchConsent.changes],[plan.reference_hashes,dispatchConsent.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after);
+   await readBeforeDispatchConsent(name,await readFile(join(repo,name)));
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[dispatchConsentPath];
+ need(mapHash(plan.source_hashes)===dispatchConsent.baseline_source_map_sha256);
  const askDJCredentialFence=await askDJCredentialFenceLayer();
  need(plan.reference_hashes[askDJCredentialFencePath]===askDJCredentialFencePin &&
       plan.source_provenance.ask_dj_install_credential_fence_delta_sha256===askDJCredentialFencePin &&
