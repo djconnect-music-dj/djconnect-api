@@ -200,7 +200,9 @@
     "docs/rendezvous/host-wake-dispatch-consent-source-delta-v1.json": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff",
     "docs/rendezvous/neutral-paired-runtime-source-delta-v1.json": "9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089",
     "migrations/0026_ordinary_host_wake_distributions.sql": "2ec258bab1df927201700ca6f78288c7528153420c38cc94b1b6382eb9b7f3e7",
-    "migrations/0027_native_paired_transport.sql": "16bcdc48aa21f6d9e221f1d40fb4b0df24888b91d8263371d0421da4b78c7b1c"
+    "migrations/0027_native_paired_transport.sql": "16bcdc48aa21f6d9e221f1d40fb4b0df24888b91d8263371d0421da4b78c7b1c",
+    "migrations/0028_ordinary_activity_targets.sql": "b5cffaf013f0b5ca0fd96a7c4f509e29c6a944dbecfa84b5d99f7592f0cb56b0",
+    "docs/rendezvous/ordinary-activitykit-runtime-source-delta-v1.json": "4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3"
   },
   "schema_version": 1,
   "secret_names": [
@@ -280,7 +282,7 @@
     "qualification/rendezvous/product-composition.check.ts": "6290b7dc15e08bf280fae495a1f06eeac5a561d66d35ec01f5bdafecc3984445",
     "qualification/rendezvous/vitest.product-composition.config.mts": "45bb989c43d3122128753cd0ec107aefdc42d34d1866b2b1a618180dc3ec5f2d",
     "qualification/rendezvous/tsconfig.product-composition.json": "bce6f6a2c178917c31576224f39194576a9fc745efb55625611161f253ae386c",
-    "src/index.ts": "81790431e3f4e16840e4202cf87851791740fdde8fa1583f6d07ad364c5c9112",
+    "src/index.ts": "55e4d36067b9f1cb8af24b9eb6e1e6243377372462fdb8b81e634945282d2d0f",
     "src/rendezvous/coordinators.ts": "642a8811d53dd14de5f640b965b2bf38d5a64bf4e5292f21f6900f0dd2843d83",
     "src/rendezvous/perimeter.ts": "4dadedd8e4f9de9ad1b63ab384a53f59b6959e2fd9d9724e3b7faba0d7f54454",
     "rendezvous-build-inputs.json": "2e31846e59912b8b52898f0dff32b8927d004c3c47aea95372c3dd0cdfc5da8e",
@@ -375,7 +377,12 @@
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
     "src/host-wake-receiving/ordinary-distribution.ts": "3519f702637e55a7c9cfea084bf9fd28ffcb30dfb7da33f7448ad134862ff571",
-    "src/native-push/paired-transport.ts": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763"
+    "src/native-push/paired-transport.ts": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763",
+    "src/live-activity/ordinary-runtime.ts": "d7427ea5e1a649042175ad63d26988b43d5d507bf91306a54719172bc9886686",
+    "src/live-activity/ordinary-target.ts": "f5bff1d2d72cbf5f4b8ec08114ad7deafd1c4d9d4ed735c0b4e535928e8bddda",
+    "src/live-activity/ordinary-end.ts": "71bb1a158603d0fc3fa830d1e843e975d2832d8915483d3d480d3fd4d5b7c92d",
+    "src/live-activity/ordinary-target-wire.ts": "47c23d4526bc72e9136d8b0287b8c8464063c577e80f7dffde6fe816404fe606",
+    "src/surface-push/rich-activity-fragments.ts": "568373d6fc4ce6a8714b0b7ff4001be1466b661b44fe1911366114dd3550d946"
   },
   "source_provenance": {
     "host_wake_intent_dispatch_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
@@ -489,7 +496,9 @@
     "host_wake_dispatch_consent_delta_sha256": "b072cb9d3c44fea45b7d4b3e7ec3772401a1efc4ba5e3a28a8f03a5c85a9edff",
     "host_wake_dispatch_consent_source_map_sha256": "f5ffa053fcdb72c44c05d8c581f2d87b4645d6d5263289f30e1574cda07f6a05",
     "neutral_paired_runtime_delta_sha256": "9a729397b291f4cb3cf255adb60ff93c77f00d83079f1f1824e321eb20e01089",
-    "neutral_paired_runtime_source_map_sha256": "ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9"
+    "neutral_paired_runtime_source_map_sha256": "ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9",
+    "ordinary_activitykit_runtime_delta_sha256": "4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3",
+    "ordinary_activitykit_runtime_source_map_sha256": "20a57e6018712bc4736dd1064fcd4da4d8c82afcd4f8b79f19f77e7fd03d2b30"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

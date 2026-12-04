@@ -483,7 +483,31 @@ async function neutralPairedRuntimeLayer(){
  return delta;
 }
 
+const ordinaryActivityKitRuntimePath='docs/rendezvous/ordinary-activitykit-runtime-source-delta-v1.json';
+const ordinaryActivityKitRuntimePin='4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3';
+const ordinaryActivityKitRuntimeSource='src/index.ts';
+const ordinaryActivityKitRuntimeAdditions=['src/live-activity/ordinary-runtime.ts','src/live-activity/ordinary-target.ts',
+ 'src/live-activity/ordinary-end.ts','src/live-activity/ordinary-target-wire.ts','src/surface-push/rich-activity-fragments.ts'];
+const ordinaryActivityKitRuntimeReferences=['migrations/0028_ordinary_activity_targets.sql'];
+
+async function ordinaryActivityKitRuntimeLayer(){
+ const raw=await readFile(join(repo,ordinaryActivityKitRuntimePath));
+ need(sha(raw)===ordinaryActivityKitRuntimePin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE_ONLY' &&
+      delta.base_source==='bfb816377c11281f5aa6a93521f56ad21c6fe9ff' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[ordinaryActivityKitRuntimeSource]) && sameKeys(delta.source_additions,ordinaryActivityKitRuntimeAdditions) &&
+      sameKeys(delta.reference_additions,ordinaryActivityKitRuntimeReferences));
+ return delta;
+}
+
+async function readBeforeOrdinaryActivityKitRuntime(name,raw){
+ if(name!==ordinaryActivityKitRuntimeSource) return raw;
+ return wrangler4164Previous(name,raw,await ordinaryActivityKitRuntimeLayer());
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
+ raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
  return wrangler4164Previous(name,raw,await neutralPairedRuntimeLayer());
 }
@@ -622,6 +646,23 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const activity=await ordinaryActivityKitRuntimeLayer();
+ need(plan.reference_hashes[ordinaryActivityKitRuntimePath]===ordinaryActivityKitRuntimePin &&
+      plan.source_provenance.ordinary_activitykit_runtime_delta_sha256===ordinaryActivityKitRuntimePin &&
+      plan.source_provenance.ordinary_activitykit_runtime_source_map_sha256===activity.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===activity.effective_source_map_sha256);
+ const activityEntry=activity.changes[ordinaryActivityKitRuntimeSource];
+ need(plan.source_hashes[ordinaryActivityKitRuntimeSource]===activityEntry.after);
+ await readBeforeOrdinaryActivityKitRuntime(ordinaryActivityKitRuntimeSource,await readFile(join(repo,ordinaryActivityKitRuntimeSource)));
+ plan.source_hashes[ordinaryActivityKitRuntimeSource]=activityEntry.before;
+ for(const [target,additions] of [[plan.source_hashes,activity.source_additions],[plan.reference_hashes,activity.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryActivityKitRuntimePath];
+ need(mapHash(plan.source_hashes)===activity.baseline_source_map_sha256);
  const neutral=await neutralPairedRuntimeLayer();
  need(plan.reference_hashes[neutralPairedRuntimePath]===neutralPairedRuntimePin &&
       plan.source_provenance.neutral_paired_runtime_delta_sha256===neutralPairedRuntimePin &&

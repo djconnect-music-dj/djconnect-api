@@ -2508,8 +2508,47 @@ def neutral_paired_runtime_delta():
     return delta
 
 
-def read_before_neutral_paired_runtime(name):
+
+ORDINARY_ACTIVITYKIT_RUNTIME_PATH = 'docs/rendezvous/ordinary-activitykit-runtime-source-delta-v1.json'
+ORDINARY_ACTIVITYKIT_RUNTIME_PIN = '4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3'
+ORDINARY_ACTIVITYKIT_RUNTIME_MAP = '20a57e6018712bc4736dd1064fcd4da4d8c82afcd4f8b79f19f77e7fd03d2b30'
+ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE = 'src/index.ts'
+ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS = {
+    'src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-target.ts',
+    'src/live-activity/ordinary-end.ts', 'src/live-activity/ordinary-target-wire.ts',
+    'src/surface-push/rich-activity-fragments.ts',
+}
+ORDINARY_ACTIVITYKIT_RUNTIME_REFERENCES = {'migrations/0028_ordinary_activity_targets.sql'}
+SOURCE_PROVENANCE.update(ordinary_activitykit_runtime_delta_sha256=ORDINARY_ACTIVITYKIT_RUNTIME_PIN,
+                         ordinary_activitykit_runtime_source_map_sha256=ORDINARY_ACTIVITYKIT_RUNTIME_MAP)
+
+
+def ordinary_activitykit_runtime_delta():
+    delta = pinned_working_proof(ORDINARY_ACTIVITYKIT_RUNTIME_PATH, ORDINARY_ACTIVITYKIT_RUNTIME_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'source_additions',
+                           'reference_additions', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE_ONLY'
+            and delta['base_source'] == 'bfb816377c11281f5aa6a93521f56ad21c6fe9ff'
+            and delta['baseline_source_map_sha256'] == NEUTRAL_PAIRED_RUNTIME_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_ACTIVITYKIT_RUNTIME_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE}
+            and set(delta['source_additions']) == ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS
+            and set(delta['reference_additions']) == ORDINARY_ACTIVITYKIT_RUNTIME_REFERENCES)
+    return delta
+
+
+def read_before_ordinary_activitykit_runtime(name):
     raw = safe_path(name).read_bytes()
+    if name != ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE:
+        return raw
+    return restore_pinned_dependency_input(raw, ordinary_activitykit_runtime_delta()['changes'][name])
+
+
+def read_before_neutral_paired_runtime(name):
+    raw = read_before_ordinary_activitykit_runtime(name)
     if name != NEUTRAL_PAIRED_RUNTIME_SOURCE:
         return raw
     return restore_pinned_dependency_input(raw, neutral_paired_runtime_delta()['changes'][name])
@@ -2852,6 +2891,17 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == NEUTRAL_PAIRED_RUNTIME_MAP)
     refs[NEUTRAL_PAIRED_RUNTIME_PATH] = NEUTRAL_PAIRED_RUNTIME_PIN
+    activity = ordinary_activitykit_runtime_delta()
+    name = ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE
+    change = activity['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_ordinary_activitykit_runtime(name)))
+    sources[name] = change['after']
+    for mapping, additions in ((sources, activity['source_additions']), (refs, activity['reference_additions'])):
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_ACTIVITYKIT_RUNTIME_MAP)
+    refs[ORDINARY_ACTIVITYKIT_RUNTIME_PATH] = ORDINARY_ACTIVITYKIT_RUNTIME_PIN
     return sources, refs
 
 
