@@ -52,7 +52,7 @@ export async function selectOrdinarySignedDistribution(db: D1Database, witness: 
   signedEnvironmentReceiptSha256: found.signed_receipt_sha256});
 }
 
-interface ProviderFamily extends ProviderConfiguration {
+export interface ProviderFamily extends ProviderConfiguration {
  readonly environment: ApnsEnvironment;
  readonly topic: string;
 }
