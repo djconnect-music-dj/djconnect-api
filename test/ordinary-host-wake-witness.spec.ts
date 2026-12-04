@@ -6,6 +6,9 @@ import worker from "../src/index";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import hostWakeSchema from "../migrations/0029_ordinary_host_wake.sql?raw";
+import originSchema from "../migrations/0034_ordinary_host_wake_origin.sql?raw";
+import {createOrdinaryOriginHttp,ordinaryOriginPrefix} from "../src/host-wake-receiving/ordinary-origin";
+import {ordinaryOriginSigningBytes,type OrdinaryOriginChallenge,type OrdinaryOriginOriginal} from "../src/host-wake-receiving/ordinary-origin-wire";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import {ordinaryOutboundWakeSigningBytes} from "../src/host-wake-receiving/ordinary-wake";
 import {SERVER_PREFIX} from "../coordinator/host-app-wake-receiving/server-wire";
@@ -106,12 +109,12 @@ async function makeProof(source = original("ordinary-original"), options: {
 
 describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or provider effect", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema])
+  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,originSchema])
    for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
  });
  beforeEach(async () => {
-  for (const table of ["ordinary_host_wake_attempts","ordinary_host_wake_targets","ordinary_host_wake_role_jobs","ordinary_host_wake_enrollment_offers","ordinary_host_wake_distributions","host_wake_ordinary_withdrawals","host_wake_ordinary_counters","host_wake_ordinary_witnesses",
+  for (const table of ["ordinary_host_wake_attempts","ordinary_host_wake_targets","ordinary_host_wake_origin_challenges","ordinary_host_wake_origin_counters","ordinary_host_wake_role_jobs","ordinary_host_wake_enrollment_offers","ordinary_host_wake_distributions","host_wake_ordinary_withdrawals","host_wake_ordinary_counters","host_wake_ordinary_witnesses",
    "native_paired_transport_originals","install_tokens"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
   credential = await issueInstallToken(env.DB,{ha_install_id:installation});
   core = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
@@ -131,6 +134,79 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    .toEqual({state:"verified",assertion_counter:1});
   const endpoint = createOrdinaryHostWakeWitnessHttp(env.DB,() => true);
   expect(await endpoint(new Request("https://api.djconnect.dev/v1/push/host-app-wake/enrollment/readiness"))).toBeUndefined();
+ });
+
+ it("verifies exactly one paired origin using both enrolled keys and current consent",async () => {
+  await pair();
+  const witness = original("origin-original");
+  expect((await post("confirm",await makeProof(witness))).status).toBe(200);
+  const release = {schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
+   signed_bundle_build:"90101",signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
+   distribution:"development",aps_environment_entitlement:"development",app_attest_environment_entitlement:"development",device_families:[1,2]};
+  const signedRelease = canonical(release);
+  const releaseDigest = await sha256Hex(signedRelease);
+  await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+   .bind("1001","1",release.candidate_sha,release.signed_bundle_id,release.signed_bundle_build,release.signed_team_id,
+    "development","sandbox",release.signed_artifact_sha256,releaseDigest,signedRelease,1,1).run();
+
+  const roleID = "verified-role";
+  const request: OrdinaryOriginOriginal = {
+   version:1,ha_install_id:installation,transport_operation_id:transport,pairing_generation:"pair-generation",
+   role_operation_id:roleID,selected_ha_origin_sha256:"e".repeat(64),session_binding_sha256:witness.session_binding_sha256,
+   consent_generation:witness.consent_generation,original_authorize_request_sha256:witness.original_authorize_request_sha256,
+   issued_at_ms:Date.now(),expires_at_ms:witness.expires_at_ms,
+  };
+  const originHandler = createOrdinaryOriginHttp(env.DB,() => true);
+  const send = async (action: string, value: Record<string,unknown>, token = credential.token) => (await originHandler(
+   new Request("https://api.djconnect.dev" + ordinaryOriginPrefix + action, {
+    method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+    body:canonical({version:1,original:request,current_witness:witness,...value}),
+   })))!;
+  expect((await send("challenge",{})).status).toBe(503);
+
+  const native = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  await env.DB.prepare(`INSERT INTO ordinary_host_wake_role_jobs
+   (credential_id,credential_hash,ha_install_id,offer_id,role_operation_id,transport_operation_id,pairing_generation,
+    native_key_sha256,consent_json,challenge_json,distribution_receipt_sha256,expires_at_ms,state,
+    native_public_key_spki_b64,native_evidence_expires_at_ms,role_core_public_key_spki_b64)
+   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'verified',?,?,?)`)
+   .bind(credential.id,credential.tokenHash,installation,"origin-offer",roleID,transport,request.pairing_generation,
+    await sha256Hex(await keyId(native.publicKey)),canonical(witness),"{}",releaseDigest,witness.expires_at_ms,
+    await spki(native.publicKey),witness.expires_at_ms+5000,await spki(roleCore.publicKey)).run();
+
+  expect((await send("challenge",{original:{...request,session_binding_sha256:"c".repeat(64)}})).status).toBe(503);
+  const wrongCredential = await issueInstallToken(env.DB,{ha_install_id:"different-installation"});
+  expect((await send("challenge",{},wrongCredential.token)).status).toBe(503);
+  const issue = async () => {
+   const reply = await send("challenge",{});
+   expect(reply.status).toBe(200);
+   return await reply.json<OrdinaryOriginChallenge>();
+  };
+  const makeOriginProof = async (challenge: OrdinaryOriginChallenge, counter: number, appleKey = apple, coreKey = roleCore) => {
+   const transcript = ordinaryOriginSigningBytes(challenge,request);
+   return {challenge,core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,coreKey.privateKey,transcript)),
+    apple_proof:{key_id_b64:await keyId(appleKey.publicKey),public_key_spki_b64:await spki(appleKey.publicKey),
+     assertion_b64:await appAttestAssertion(appleKey,transcript,counter,"90101")}};
+  };
+  const challenge = await issue();
+  expect((await send("confirm",await makeOriginProof(challenge,2,apple,core))).status).toBe(403);
+  expect((await send("confirm",await makeOriginProof(challenge,2,native))).status).toBe(403);
+  const proof = await makeOriginProof(challenge,2);
+  expect((await send("confirm",{...proof,original:{...request,selected_ha_origin_sha256:"c".repeat(64)}})).status).toBe(503);
+  const concurrent = await Promise.all([send("confirm",proof),send("confirm",proof)]);
+  expect(concurrent.filter(response => response.status === 200)).toHaveLength(1);
+  expect(concurrent.filter(response => !response.ok)).toHaveLength(1);
+  expect(await concurrent.find(response => response.status === 200)!.json()).toEqual({
+   version:1,state:"verified",challenge_id:challenge.challenge_id,selected_ha_origin_sha256:request.selected_ha_origin_sha256,
+   expires_at_ms:request.expires_at_ms,
+  });
+  const next = await issue();
+  expect((await send("confirm",await makeOriginProof(next,2))).status).toBe(403);
+  await env.DB.prepare("UPDATE install_tokens SET disabled=1 WHERE id=?").bind(credential.id).run();
+  expect((await send("confirm",await makeOriginProof(next,3))).status).not.toBe(200);
+  expect(await env.DB.prepare("SELECT count(*) AS verified FROM ordinary_host_wake_origin_challenges WHERE proof_counter IS NOT NULL").first())
+   .toEqual({verified:1});
+  expect(await env.DB.prepare("SELECT count(*) AS targets FROM ordinary_host_wake_targets").first()).toEqual({targets:0});
  });
 
  it("resolves only the latest signed original for an internal issuer and no ready response",async () => {
