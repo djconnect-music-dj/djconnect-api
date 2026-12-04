@@ -10,6 +10,7 @@ import { dispatchRendezvousRequest } from "./rendezvous/dispatch";
 import { dispatchSurfaceRequest } from "./surface-push/dispatch";
 import { dispatchInstallationSurfaceRequest } from "./native-push/installation-surface-dispatch";
 import { dispatchNativeInstallationRequest } from "./native-push/installation-dispatch";
+import { dispatchOrdinaryActivityKitRequest } from "./live-activity/ordinary-runtime";
 import { dispatchPrivateReceivingRequest } from "./host-wake-receiving/dispatch";
 import { dispatchAppMoment } from "./watch-moment/dispatch";
 export { AppMomentCoreAuthority } from "./watch-moment/core-authority";
@@ -84,6 +85,8 @@ export default {
 		if (nativeSurface) return await nativeSurface;
 		const nativeInstallation = dispatchNativeInstallationRequest(request, env);
 		if (nativeInstallation) return await nativeInstallation;
+		const ordinaryActivity = dispatchOrdinaryActivityKitRequest(request, env);
+		if (ordinaryActivity) return await ordinaryActivity;
 		const privateReceiving = dispatchPrivateReceivingRequest(request, env, Date.now, fetch);
 		if (privateReceiving) return await privateReceiving;
 		const moment = dispatchAppMoment(request, env);

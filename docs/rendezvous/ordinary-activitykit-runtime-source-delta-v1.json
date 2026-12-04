@@ -1,0 +1,36 @@
+{
+  "base_source": "bfb816377c11281f5aa6a93521f56ad21c6fe9ff",
+  "baseline_source_map_sha256": "ca394fa1fc4b028c1366db7fda8ac36a6726d1a58dc03af6d6f5b35d6bd04ed9",
+  "changes": {
+    "src/index.ts": {
+      "after": "55e4d36067b9f1cb8af24b9eb6e1e6243377372462fdb8b81e634945282d2d0f",
+      "before": "81790431e3f4e16840e4202cf87851791740fdde8fa1583f6d07ad364c5c9112",
+      "revert": [
+        {
+          "offset": 957,
+          "remove": 87,
+          "restore": ""
+        },
+        {
+          "offset": 3369,
+          "remove": 132,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "5e1834aadfeb74000bb5e6c4a333e9febb8a556766a63bd3ac7d7c357df4709c",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0028_ordinary_activity_targets.sql": "b5cffaf013f0b5ca0fd96a7c4f509e29c6a944dbecfa84b5d99f7592f0cb56b0"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE_ONLY",
+  "source_additions": {
+    "src/live-activity/ordinary-end.ts": "71bb1a158603d0fc3fa830d1e843e975d2832d8915483d3d480d3fd4d5b7c92d",
+    "src/live-activity/ordinary-runtime.ts": "d7427ea5e1a649042175ad63d26988b43d5d507bf91306a54719172bc9886686",
+    "src/live-activity/ordinary-target-wire.ts": "a00c2de03c205ee5d750583279f40a22a9296c3d8751406fb02bfc9e0ba9ae25",
+    "src/live-activity/ordinary-target.ts": "9856d0f66c4397730d526ce1198e332c44df524e6008f5eab5bd69d264c9716f",
+    "src/surface-push/rich-activity-fragments.ts": "568373d6fc4ce6a8714b0b7ff4001be1466b661b44fe1911366114dd3550d946"
+  }
+}

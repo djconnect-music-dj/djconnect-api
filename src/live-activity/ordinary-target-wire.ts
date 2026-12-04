@@ -73,3 +73,14 @@ export function activityTargetSigningBytes(challenge:ActivityTargetChallenge,ori
   "POST",confirmPath,challenge,original,
  ])));
 }
+
+/** A negative-only assertion about exactly one already issued first challenge. */
+export function activityTargetFirstWithdrawalSigningBytes(challenge:ActivityTargetChallenge,original:ActivityTargetOriginal,
+ purpose:"candidate_role"|"paired_transport"):Uint8Array<ArrayBuffer> {
+ need(challenge.first_role);
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  purpose==="candidate_role" ? "DJC-ORDINARY-ACTIVITY-FIRST-TARGET-WITHDRAW-ROLE-V1" :
+   "DJC-ORDINARY-ACTIVITY-FIRST-TARGET-WITHDRAW-PAIR-V1",
+  "POST",ACTIVITY_TARGET_PREFIX+"withdraw-first",challenge,original,
+ ])));
+}
