@@ -27,3 +27,9 @@ CREATE TABLE ordinary_host_wake_origin_counters (
  retain_until_ms INTEGER NOT NULL
 );
 CREATE INDEX ordinary_host_wake_origin_counter_expiration ON ordinary_host_wake_origin_counters(retain_until_ms);
+
+-- Retain the origin proof reference with the native target. Existing
+-- unqualified rows are never silently upgraded into verified targets.
+ALTER TABLE ordinary_host_wake_targets ADD COLUMN paired_origin_challenge_id TEXT;
+CREATE UNIQUE INDEX ordinary_host_wake_target_paired_origin
+ ON ordinary_host_wake_targets(paired_origin_challenge_id) WHERE paired_origin_challenge_id IS NOT NULL;

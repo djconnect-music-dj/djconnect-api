@@ -32,6 +32,7 @@ const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_
  WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
  AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
  AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND d.retired=0
+ AND a.paired_origin_challenge_id IS NOT NULL
  AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
   WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
   AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;

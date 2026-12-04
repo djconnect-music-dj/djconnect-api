@@ -334,6 +334,34 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   const send = (action:string,value:unknown) => handler(new Request("https://api.djconnect.dev"+ordinaryTargetPrefix+action,
    {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(value)}));
   const input = {version:1,role_operation_id:roleID,current_witness:witness,native_original:native};
+  expect((await send("challenge",input))?.status).toBe(503);
+  const pairedOrigin: OrdinaryOriginOriginal = {
+   version:1,ha_install_id:installation,transport_operation_id:transport,pairing_generation:"pair-generation",
+   role_operation_id:roleID,selected_ha_origin_sha256:native.selected_ha_origin_sha256,
+   session_binding_sha256:witness.session_binding_sha256,consent_generation:witness.consent_generation,
+   original_authorize_request_sha256:witness.original_authorize_request_sha256,issued_at_ms:Date.now(),expires_at_ms:witness.expires_at_ms,
+  };
+  const providerKey=await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  const pem=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
+  const selected={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
+   ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY:encryption,ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID:"ABCDEFGHIJ",
+   ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`};
+  const sendOrigin = (action: string, value: Record<string,unknown>, bindings: Env = selected) => worker.fetch(
+   new Request("https://api.djconnect.dev" + ordinaryOriginPrefix + action, {
+    method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},
+    body:canonical({version:1,original:pairedOrigin,current_witness:witness,...value}),
+   }),bindings,createExecutionContext());
+  expect((await sendOrigin("challenge",{},env)).status).toBe(503);
+  const issued = await sendOrigin("challenge",{});
+  expect(issued.status).toBe(200);
+  const originChallenge = await issued.json<OrdinaryOriginChallenge>();
+  const pairedOriginTranscript = ordinaryOriginSigningBytes(originChallenge,pairedOrigin);
+  expect((await sendOrigin("confirm",{challenge:originChallenge,
+   core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,pairedOriginTranscript)),
+   apple_proof:{key_id_b64:await keyId(apple.publicKey),public_key_spki_b64:await spki(apple.publicKey),
+    assertion_b64:await appAttestAssertion(apple,pairedOriginTranscript,2,"90101")},
+  }))?.status).toBe(200);
+  expect((await send("challenge",{...input,native_original:{...native,selected_ha_origin_sha256:"6".repeat(64)}}))?.status).toBe(503);
   const missing = await send("challenge",{...input,role_operation_id:"missing"});
   expect(missing?.status).toBe(503);
   const response = (await send("challenge",input))!;
@@ -357,12 +385,9 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(encrypted.token_ciphertext).not.toContain(token);
   expect(await unseal(encrypted.token_ciphertext,encrypted.token_nonce,encryption,ordinaryTargetAAD(credential.id,roleID,encrypted.original_json))).toBe(token);
   expect(await env.DB.prepare("SELECT native_assertion_counter FROM ordinary_host_wake_role_jobs").first()).toEqual({native_assertion_counter:1});
+  expect(await env.DB.prepare("SELECT paired_origin_challenge_id FROM ordinary_host_wake_targets WHERE state='registered'").first())
+   .toEqual({paired_origin_challenge_id:originChallenge.challenge_id});
 
-  const providerKey=await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-  const pem=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
-  const selected={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
-   ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY:encryption,ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID:"ABCDEFGHIJ",
-   ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`};
   const observations:{url:string;init:RequestInit}[]=[];
   vi.spyOn(globalThis,"fetch").mockImplementation(async (url,init)=>{
    observations.push({url:String(url),init:init!});
@@ -386,6 +411,12 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    return {...scoped,command,role_core_signature_b64url:base64Url(
     await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,ordinaryOutboundWakeSigningBytes(scoped,command)))};
   }
+  const unqualified = await wakeProof("stale-unqualified-target");
+  await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=NULL").run();
+  expect((await wakeCall("dispatch",unqualified)).status).toBe(503);
+  expect(observations).toHaveLength(0);
+  await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=?")
+   .bind(originChallenge.challenge_id).run();
   const wakeRequest=await wakeProof("single-ordinary-wake");
   expect((await wakeCall("dispatch",{...wakeRequest,command:{...wakeRequest.command,generation:"wrong"}}))?.status).toBe(503);
   const responses=await Promise.all([wakeCall("dispatch",wakeRequest),wakeCall("dispatch",wakeRequest)]);
