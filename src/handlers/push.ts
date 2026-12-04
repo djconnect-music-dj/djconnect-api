@@ -74,8 +74,8 @@ export async function sendPushEvent(request: Request, env: AppEnv, ctx: Executio
 		!input.target_device_id.startsWith("djconnect-" + input.client_types[0] + "-"))) {
 		throw new HttpError(400, "unsafe_payload");
 	}
-	await requireInstallAuth(request, env, input.ha_install_id);
-	const result = await deliverPushEvent(env, input, targeted ? input.target_device_id : undefined);
+	const credentialId = await requireInstallAuth(request, env, input.ha_install_id);
+	const result = await deliverPushEvent(env, input, credentialId, targeted ? input.target_device_id : undefined);
 	ctx.waitUntil(result.audit);
 	return json({ ok: true, matched: result.matched, delivered: result.delivered, failed: result.failed });
 }

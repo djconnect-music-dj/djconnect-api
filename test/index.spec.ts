@@ -802,6 +802,13 @@ describe("DJConnect API worker", () => {
 			apns_token: "example-ask-dj-only-token",
 			categories: ["ask_dj"],
 		});
+		await registerDevice(authorization, {
+			device_id: "djconnect-watchos-ABCDEFGHIJKL",
+			client_type: "watchos",
+			app_bundle_id: "dev.djconnect.ios.watch",
+			apns_token: "example-watch-no-ask-dj-token",
+			categories: [],
+		});
 		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
 		const result = await dispatch("/v1/push/event", {
 			ha_install_id: "example-ha-install",
@@ -818,10 +825,11 @@ describe("DJConnect API worker", () => {
 		await registerDevice(authorization);
 		const original = await env.DB.prepare("SELECT * FROM registrations").first<Registration>();
 		expect(original).not.toBeNull();
-		expect(await isAlertRecipientCurrent(env.DB, original!)).toBe(true);
+		const credential = await env.DB.prepare("SELECT id FROM install_tokens").first<{ id: string }>();
+		expect(await isAlertRecipientCurrent(env.DB, original!, credential!.id)).toBe(true);
 		await env.DB.prepare("UPDATE registrations SET categories_json=? WHERE id=?")
 			.bind('["dj_moments_v1"]', original!.id).run();
-		expect(await isAlertRecipientCurrent(env.DB, original!)).toBe(false);
+		expect(await isAlertRecipientCurrent(env.DB, original!, credential!.id)).toBe(false);
 	});
 
 	it("rejects push event payloads with raw prompt, response, history, memory or token fields", async () => {
@@ -1098,6 +1106,30 @@ describe("DJConnect API worker", () => {
 		const event = await dispatch("/v1/push/event", { ha_install_id: "example-ha-install", event_type: "ask_dj_response" }, authorization);
 		expect(await event.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0 });
 		expect(provider).toHaveBeenCalledOnce();
+	});
+
+	it.each(["revoke", "rotate"] as const)("stops queued Ask DJ sends after the original credential changes: %s", async (change) => {
+		const ha_install_id = "example-ha-install";
+		const authorization = await issueInstallAuth(ha_install_id);
+		await registerDevice(authorization, { device_id: "first", apns_token: "example-queued-first-token" });
+		await registerDevice(authorization, { device_id: "second", apns_token: "example-queued-second-token" });
+		const credential = await env.DB.prepare("SELECT id FROM install_tokens WHERE ha_install_id=?")
+			.bind(ha_install_id).first<{ id: string }>();
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
+		provider.mockImplementationOnce(async () => {
+			const changeResult = change === "rotate" ?
+				await dispatch("/v1/install/rotate", { ha_install_id }, authorization) :
+				await dispatch("/v1/operator/install-token/revoke", { ha_install_id, token_id: credential!.id },
+					`Bearer ${EXAMPLE_RELAY_SECRET}`);
+			expect(changeResult.status).toBe(200);
+			return new Response("{}", { status: 200 });
+		});
+		const result = await dispatch("/v1/push/event", { ha_install_id, event_type: "ask_dj_response" }, authorization);
+		expect(await result.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0 });
+		expect(provider).toHaveBeenCalledOnce();
+		const rows = await env.DB.prepare("SELECT COUNT(*) AS count FROM registrations WHERE disabled=0 AND invalid=0")
+			.first<{ count: number }>();
+		expect(rows?.count).toBe(2);
 	});
 
 	it("erases a registration when APNs reports an invalid token", async () => {

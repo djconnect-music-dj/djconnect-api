@@ -437,7 +437,27 @@ async function liveActivityRelayLayer(){
  return delta;
 }
 
+const askDJCredentialFencePath='docs/rendezvous/ask-dj-install-credential-fence-source-delta-v1.json';
+const askDJCredentialFencePin='7860257a8b459676de6d07110b0abad259a1f349b0849a02b1f6edb8b8aaff31';
+const askDJCredentialFenceSources=['src/handlers/push.ts','src/services/pushDelivery.ts'];
+
+async function askDJCredentialFenceLayer(){
+ const raw=await readFile(join(repo,askDJCredentialFencePath));
+ need(sha(raw)===askDJCredentialFencePin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ASK_DJ_INSTALL_CREDENTIAL_FENCE_SOURCE_ONLY' &&
+      delta.base_source==='3ef84225736e5eac9d60e4e001733ec1128b3c6f' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,askDJCredentialFenceSources));
+ return delta;
+}
+
+async function readBeforeAskDJCredentialFence(name,raw){
+ if(!askDJCredentialFenceSources.includes(name)) return raw;
+ return wrangler4164Previous(name,raw,await askDJCredentialFenceLayer());
+}
+
 async function readBeforeLiveActivityRelay(name,raw){
+ raw=await readBeforeAskDJCredentialFence(name,raw);
  if(name!==liveActivityRelaySource) return raw;
  return wrangler4164Previous(name,raw,await liveActivityRelayLayer());
 }
@@ -558,6 +578,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const askDJCredentialFence=await askDJCredentialFenceLayer();
+ need(plan.reference_hashes[askDJCredentialFencePath]===askDJCredentialFencePin &&
+      plan.source_provenance.ask_dj_install_credential_fence_delta_sha256===askDJCredentialFencePin &&
+      plan.source_provenance.ask_dj_install_credential_fence_source_map_sha256===askDJCredentialFence.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===askDJCredentialFence.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(askDJCredentialFence.changes)){
+  need(plan.source_hashes[name]===change.after);
+  await readBeforeAskDJCredentialFence(name,await readFile(join(repo,name)));
+  plan.source_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[askDJCredentialFencePath];
+ need(mapHash(plan.source_hashes)===askDJCredentialFence.baseline_source_map_sha256);
  const liveActivityRelay=await liveActivityRelayLayer();
  need(plan.reference_hashes[liveActivityRelayPath]===liveActivityRelayPin &&
       plan.source_provenance.live_activity_relay_delta_sha256===liveActivityRelayPin &&

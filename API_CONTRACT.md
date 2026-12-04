@@ -391,6 +391,10 @@ Allowed `event_type` values:
 - `ask_dj_response`: sends a concise localized "Ask DJ has replied" alert.
 - `ask_dj_confirm`: sends a concise localized "Ask DJ is waiting" alert.
 
+The original installation credential and current device opt-in must still be
+valid immediately before each APNs submission. Revoking or rotating that
+credential stops any remaining submissions in the same request.
+
 Push policy is strict: central APNs events are only for Ask DJ replies after an
 explicit user Ask DJ request and Ask DJ confirmations waiting for a user choice.
 Do not send APNs for track, playback, queue, volume, mood, idle suggestion,
