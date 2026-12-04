@@ -866,6 +866,99 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect(fetcher).not.toHaveBeenCalled();
  });
 
+ it("recognizes an authenticated unclaimed device without issuing a challenge", async () => {
+  const finishPair=await pair("sandbox",false);
+  const original=askDJOriginal({kind:"history",history_revision:9,needs_confirmation:false,client_message_id:null});
+  expect((await postAskDJ("/challenge",original)).status).toBe(403);
+  await finishPair();
+  await commitAlertChoice(CATEGORY);
+  const unclaimed=await postAskDJ("/challenge",original);
+  expect(unclaimed.status).toBe(404);
+  expect(await unclaimed.json()).toEqual({error:"ordinary_ask_dj_unclaimed"});
+  const unreadable=new Proxy(env.DB,{get(target,key) {
+   if (key==="prepare") return (sql:string)=>{
+    if (sql.startsWith("SELECT 1 WHERE") && sql.includes("ordinary_alert_consent_receipts")) throw new Error("unavailable");
+    return target.prepare(sql);
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  expect((await postAskDJ("/challenge",original,credential.token,unreadable)).status).toBe(503);
+  expect((await postAskDJ("/challenge",{...original,profile_binding:"8".repeat(64)})).status).toBe(403);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_ask_dj_deliveries").first()).toEqual({n:0});
+  const ask=await commitAlertChoice("ask_dj");
+  await commitAlertChoice("ask_dj","withdraw",receiptRef(ask));
+  const withheld=await postAskDJ("/challenge",original);
+  expect(withheld.status).toBe(403);
+  expect(await withheld.json()).toEqual({error:"ordinary_ask_dj_recipient_unavailable"});
+  const retired=await post("native/installation/transport/retire",{version:1,operation_id:op,pair_binding:"b".repeat(64)});
+  expect(retired.status).toBe(200);
+  const rebound={operation:"different-paired-operation",generation:"different-paired-generation",profile:"8".repeat(64),pair:"9".repeat(64)};
+  await (await pair("sandbox",false,rebound))();
+  const differentPair={...original,transport_operation_id:rebound.operation,
+   pairing_generation:rebound.generation,profile_binding:rebound.profile};
+  const stillClaimed=await postAskDJ("/challenge",differentPair);
+  expect(stillClaimed.status).toBe(403);
+  expect(await stillClaimed.json()).toEqual({error:"ordinary_ask_dj_recipient_unavailable"});
+ });
+
+ it("excludes a claimed iOS device from unsigned legacy Ask DJ, including OFF and provider rollback", async () => {
+  await (await pair("sandbox",false))();
+  const sibling="djconnect-ios-SIBLING12345";
+  const siblingToken="f".repeat(64);
+  const siblingReg=await post("register",{ha_install_id:installation,ha_user_hash:owner,device_id:sibling,
+   client_type:"ios",apns_environment:apnsEnvironment,app_bundle_id:appTopic,apns_token:siblingToken,categories:["ask_dj"]});
+  expect(siblingReg.status).toBe(200);
+  const broad={ha_install_id:installation,ha_user_hash:owner,client_types:["ios"],event_type:"ask_dj_response"};
+  const targeted={...broad,target_device_id:device,event_type:"ask_dj_device_confirm",history_revision:21};
+  const postLegacy=(body:unknown,flags:Record<string,string>=askDJFlags)=>post("event",body,credential.token,env.DB,flags);
+  expect(await (await postLegacy(targeted)).json()).toMatchObject({matched:1,delivered:1});
+  fetcher.mockClear();
+  const ask=await commitAlertChoice("ask_dj");
+  expect(await (await postLegacy(targeted)).json()).toMatchObject({matched:0,delivered:0});
+  expect(await (await postLegacy(broad)).json()).toMatchObject({matched:1,delivered:1});
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(String(fetcher.mock.calls[0]![0])).toBe("https://api.sandbox.push.apple.com/3/device/"+siblingToken);
+  fetcher.mockClear();
+  await commitAlertChoice("ask_dj","withdraw",receiptRef(ask));
+  const reRegister=await post("register",{ha_install_id:installation,ha_user_hash:owner,device_id:device,
+   client_type:"ios",apns_environment:apnsEnvironment,app_bundle_id:appTopic,apns_token:alertToken,
+   categories:["ask_dj","ask_dj_private_reply_v1"]});
+  expect(reRegister.status).toBe(200);
+  const personal={...broad,target_device_id:device,event_type:"ask_dj_private_device_response",client_message_id:askDJMessageID,
+   private_reply_expires_at:Math.floor(Date.now()/1000)+60};
+  expect(await (await postLegacy(personal)).json()).toMatchObject({matched:0,delivered:0});
+  const rollback={ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED:"1"};
+  expect((await post(askDJOutboundPath+"/challenge",askDJOriginal({kind:"history",history_revision:9,
+   needs_confirmation:false,client_message_id:null}),credential.token,env.DB,rollback)).status).toBe(503);
+  expect(await (await postLegacy(targeted,rollback)).json()).toMatchObject({matched:0,delivered:0});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("rechecks a late signed Ask DJ claim in the legacy provider dispatch predicate", async () => {
+  await (await pair("sandbox",false))();
+  const claiming=vi.fn(async()=>commitAlertChoice("ask_dj"));
+  const db=new Proxy(env.DB,{get(target,key) {
+   if (key==="prepare") return (sql:string)=>{
+    const statement=target.prepare(sql);
+    if (!sql.includes("SELECT 1 FROM registrations") || !sql.includes("AND NOT EXISTS (SELECT 1 FROM ordinary_alert_consent_receipts")) return statement;
+    return {bind(...values:unknown[]) {
+     const bound=statement.bind(...values);
+     return {async first(){await claiming();return bound.first();}};
+    }};
+   };
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  const event={ha_install_id:installation,ha_user_hash:owner,client_types:["ios"],target_device_id:device,
+   event_type:"ask_dj_device_response",history_revision:21};
+  const result=await post("event",event,credential.token,db,askDJFlags);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({matched:0,delivered:0,failed:0});
+  expect(claiming).toHaveBeenCalledOnce();
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
  it("refreshes only an untouched exact Ask DJ challenge and rejects its old signed challenge", async () => {
   await (await pair())();
   await commitAlertChoice("ask_dj");

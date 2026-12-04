@@ -83,11 +83,29 @@ export async function admitOrdinaryAlertDelivery(db:D1Database,producer:Ordinary
  })});
 }
 
-/** Source-only compatibility gate for the unsigned legacy Ask DJ sender. An
- * ordinary positive or negative decision reserves this device for signed delivery. */
+export interface OrdinaryAskDJFlags {
+ readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
+ readonly ORDINARY_ALERT_CONSENT_ENABLED?:string;
+ readonly ORDINARY_ASK_DJ_ENABLED?:string;
+ readonly ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED?:string;
+}
+
+export function ordinaryAskDJEnabled(env:OrdinaryAskDJFlags) {
+ return env.NATIVE_PAIRED_TRANSPORT_ENABLED==="1" && env.ORDINARY_ALERT_CONSENT_ENABLED==="1"
+  && env.ORDINARY_ASK_DJ_ENABLED==="1";
+}
+
+export function ordinaryAskDJLegacyFenceEnabled(env:OrdinaryAskDJFlags) {
+ // A production rollback can disable sending while preserving signed OFF.
+ return ordinaryAskDJEnabled(env) || env.ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED==="1";
+}
+
+/** A durable ON or OFF reserves an iOS device for signed delivery. A different
+ * registration or profile must never regain unsigned delivery through fallback. */
+export const ordinaryAskDJDecisionSQL="SELECT 1 FROM ordinary_alert_consent_receipts WHERE ha_install_id=? AND device_id=? AND channel='ask_dj'";
+
 export async function hasOrdinaryAskDJDecision(db:D1Database,r:Pick<Registration,"ha_install_id"|"device_id"|"client_type">) {
  if (r.client_type!=="ios") return false;
- const row=await db.prepare("SELECT 1 FROM ordinary_alert_consent_receipts WHERE ha_install_id=? AND device_id=? AND channel='ask_dj' LIMIT 1")
-  .bind(r.ha_install_id,r.device_id).first();
+ const row=await db.prepare(ordinaryAskDJDecisionSQL).bind(r.ha_install_id,r.device_id).first();
  return row!==null;
 }

@@ -6,7 +6,7 @@ import {canonical, need, SurfaceError} from "../surface-push/wire";
 import type {AppEnv, Registration} from "../types";
 import {existingRelaySender} from "../watch-moment/relay";
 import {boundedWork} from "../watch-moment/service";
-import {admitOrdinaryAlertDelivery} from "./delivery";
+import {admitOrdinaryAlertDelivery, ordinaryAskDJDecisionSQL, ordinaryAskDJEnabled, type OrdinaryAskDJFlags} from "./delivery";
 import {
  askDJPublicationKey, decodeAskDJOriginal, decodeAskDJProof, ordinaryAskDJSigningBytes,
  outboundAskDJAudience, outboundAskDJChallengeMs, outboundAskDJExpiryMs, outboundAskDJPath, outboundAskDJUnavailable,
@@ -14,11 +14,6 @@ import {
 } from "./ask-dj-wire";
 import {ordinaryAlertNowSQL as nowSQL, resolveOrdinaryPairedAlertIdentity} from "./paired-authority";
 
-type Environment=AppEnv & {
- readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
- readonly ORDINARY_ALERT_CONSENT_ENABLED?:string;
- readonly ORDINARY_ASK_DJ_ENABLED?:string;
-};
 type State="pending"|"reserved"|"dispatching"|"provider_accepted"|"provider_rejected"|"withheld";
 type ReceiptRow={state:Exclude<State,"pending">;provider_status:number|null};
 const origin="https://api.djconnect.dev";
@@ -40,9 +35,8 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
  if (![outboundAskDJPath+"/challenge",outboundAskDJPath+"/dispatch",outboundAskDJPath+"/status"].includes(resource)) return undefined;
  return (async()=>{
   try {
-   const env=environment as Environment, db=env.DB;
-   const current=()=>env.DB===db && env.NATIVE_PAIRED_TRANSPORT_ENABLED==="1"
-    && env.ORDINARY_ALERT_CONSENT_ENABLED==="1" && env.ORDINARY_ASK_DJ_ENABLED==="1";
+   const env=environment as AppEnv & OrdinaryAskDJFlags, db=env.DB;
+   const current=()=>env.DB===db && ordinaryAskDJEnabled(env);
    need(current(),outboundAskDJUnavailable,503);
    need(request.method==="POST" && request.url===origin+resource && !request.headers.has("origin")
     && !request.headers.has("cookie"),"ordinary_ask_dj_route",404);
@@ -89,6 +83,10 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    }
 
    if (issuing) {
+    const unclaimed=await db.prepare(`SELECT 1 WHERE ${authoritySQL} AND NOT EXISTS(${ordinaryAskDJDecisionSQL})`)
+     .bind(...authorityValues,original.ha_install_id,original.device_id).first();
+    time();
+    need(!unclaimed,"ordinary_ask_dj_unclaimed",404);
     const {fence}=await currentRecipient(original);
     const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
     const nonceHash=await sha256Hex(nonce);
