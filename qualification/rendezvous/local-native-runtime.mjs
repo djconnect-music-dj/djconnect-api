@@ -666,7 +666,8 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,locale.changes],[plan.reference_hashes,locale.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   wrangler4164Previous(name,await readFile(join(repo,name)),locale);
+   const raw=await readBeforeHostWakeIntentDispatch(name,await readFile(join(repo,name)));
+   wrangler4164Previous(name,raw,locale);
    hashes[name]=change.before;
   }
  }
