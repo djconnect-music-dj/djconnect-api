@@ -18,8 +18,9 @@ import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import worker from "../src/index";
 import { pairedTransportSigningBytes } from "../src/native-push/paired-transport";
 import { createOrdinaryAlertConsentRegistry, ordinaryAlertConsentSigningBytes } from "../src/ordinary-alerts/consent";
+import { admitOrdinaryAlertDelivery, hasOrdinaryAskDJDecision } from "../src/ordinary-alerts/delivery";
 import { issueInstallToken } from "../src/repositories/installTokens";
-import type { ApnsEnvironment } from "../src/types";
+import type { ApnsEnvironment, Registration } from "../src/types";
 import { momentProducerTranscript } from "../src/watch-moment/producer-proof";
 import { canonical, CATEGORY, VERSION, type MomentEvent } from "../src/watch-moment/wire";
 
@@ -105,7 +106,9 @@ async function pair(realm: ApnsEnvironment = "sandbox", withConsent = true,
  };
 }
 
-const challenge = (clientType = "ios", original = event, bearer = credential.token) => post(
+const portableFlags = {NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_MOMENTS_ENABLED:"1",ORDINARY_ALERT_CONSENT_ENABLED:"1"};
+const postPortable = (path:string,value:unknown,bearer=credential.token,db=env.DB) => post(path,value,bearer,db,portableFlags);
+const challenge = (clientType = "ios", original = event, bearer = credential.token) => postPortable(
  `moments/outbound/${clientType}/challenge`, {version: 1, event: original, transport_operation_id: op}, bearer);
 async function consume(clientType = "ios") {
  const issued = await challenge(clientType);
@@ -185,6 +188,14 @@ async function commitAlertChoice(channel:AlertOriginal["channel"],action:AlertOr
  return response.json<AlertReceipt>();
 }
 
+async function preparePortable(realm:ApnsEnvironment="sandbox") {
+ await (await pair(realm))();
+ const optedIn=await commitAlertChoice(CATEGORY);
+ const published=Date.now();
+ event={...event,created_at_ms:published,expires_at_ms:published+60_000};
+ return optedIn;
+}
+
 describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
@@ -210,10 +221,10 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  afterEach(() => vi.restoreAllMocks());
 
  it.each(["sandbox", "production"] as const)("accepts one exact mobile alert in %s and denies exact replay", async realm => {
-  await (await pair(realm))();
+  await preparePortable(realm);
   const proof = await consume();
   const path = "moments/outbound/ios/dispatch";
-  const responses = await Promise.all([post(path, proof), post(path, proof)]);
+  const responses = await Promise.all([postPortable(path, proof), postPortable(path, proof)]);
   expect(responses.map(response => response.status).sort()).toEqual([200,403]);
   const accepted = responses.find(response => response.status === 200)!;
   expect(await accepted.json()).toMatchObject({state: "provider_accepted", provider_status: 200});
@@ -230,15 +241,15 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect((await challenge()).status).toBe(403);
   await finishPair();
   const proof = await consume();
-  expect((await post("moments/outbound/ios/dispatch", proof)).status).toBe(403);
+  expect((await postPortable("moments/outbound/ios/dispatch", proof)).status).toBe(403);
   expect(fetcher).not.toHaveBeenCalled();
  });
 
  it("does not send to a registration in a different APNs environment", async () => {
-  await (await pair())();
+  await preparePortable();
   const proof = await consume();
   await env.DB.prepare("UPDATE registrations SET apns_environment='production'").run();
-  const result = await post("moments/outbound/ios/dispatch", proof);
+  const result = await postPortable("moments/outbound/ios/dispatch", proof);
   expect(result.status).toBe(403);
   expect(fetcher).not.toHaveBeenCalled();
  });
@@ -259,24 +270,82 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   "UPDATE ordinary_host_wake_distributions SET retired=1",
   "UPDATE install_tokens SET disabled=1",
   "UPDATE registrations SET categories_json='[]'",
+  "UPDATE registrations SET apns_token_nonce='changed-after-decryption'",
   "UPDATE registrations SET moment_opt_in_at_ms=moment_opt_in_at_ms+1",
+  "UPDATE ordinary_alert_profile_bindings SET recipient_generation=recipient_generation+1",
  ])("rechecks pairing, credential and channel together immediately before fetch: %s", async mutation => {
-  await (await pair())();
+  await preparePortable();
   const proof = await consume();
   const mutate = vi.fn(async () => env.DB.prepare(mutation).run());
-  const result = await post("moments/outbound/ios/dispatch", proof, credential.token, beforeFinalRead(mutate));
+  const result = await postPortable("moments/outbound/ios/dispatch", proof, credential.token, beforeFinalRead(mutate));
   expect(mutate).toHaveBeenCalledOnce();
   expect(await result.json()).toMatchObject({state:"unknown", provider_status:null});
   expect(fetcher).not.toHaveBeenCalled();
  });
 
  it("preserves Ask DJ and withholds an already challenged Moment after the owner withdraws consent", async () => {
-  await (await pair())();
+  const moment=await preparePortable();
+  const ask=await commitAlertChoice("ask_dj");
   const proof = await consume();
-  await registerConsent(false);
-  expect(await env.DB.prepare("SELECT categories_json,moment_opt_in_id FROM registrations").first())
-   .toEqual({categories_json: '["ask_dj"]', moment_opt_in_id: null});
-  expect((await post("moments/outbound/ios/dispatch", proof)).status).toBe(403);
+  await commitAlertChoice(CATEGORY,"withdraw",receiptRef(moment));
+  expect(await env.DB.prepare("SELECT state,consent_generation FROM ordinary_alert_consent_receipts WHERE channel='ask_dj'").first())
+   .toEqual({state:"registered",consent_generation:ask.consent_generation});
+  expect((await postPortable("moments/outbound/ios/dispatch", proof)).status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it.each([false,true])("fences an ordinary Moment withdrawal at the final provider read, re-opt-in=%s", async reopt => {
+  const moment=await preparePortable();
+  const proof=await consume();
+  const mutate=vi.fn(async()=>{
+   const off=await commitAlertChoice(CATEGORY,"withdraw",receiptRef(moment));
+   if(reopt) await commitAlertChoice(CATEGORY,"register",receiptRef(off));
+  });
+  const result=await postPortable("moments/outbound/ios/dispatch",proof,credential.token,beforeFinalRead(mutate));
+  expect(mutate).toHaveBeenCalledOnce();
+  expect(await result.json()).toMatchObject({state:"unknown",provider_status:null});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("does not deliver a legacy Moment or a historical publication using a new ordinary decision", async () => {
+  await (await pair())();
+  const old=await consume();
+  expect((await postPortable("moments/outbound/ios/dispatch",old)).status).toBe(403);
+  await commitAlertChoice(CATEGORY);
+  event={...event,event_id:"historical-moment"};
+  const historical=await consume();
+  const rejected=await postPortable("moments/outbound/ios/dispatch",historical);
+  expect(rejected.status).toBe(409);
+  expect(await rejected.json()).toMatchObject({error:"moment_historical"});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("requires independent ordinary Ask DJ and private-readback choices without claiming unrelated legacy channels", async () => {
+  await preparePortable("production");
+  const registration=(await env.DB.prepare("SELECT * FROM registrations").first<Registration>())!;
+  const producer={credentialId:credential.id,transportOperationId:op,pairingGeneration:generation,profileBinding:owner};
+  const publicAsk={channel:"ask_dj",privateReply:false} as const;
+  const privateAsk={channel:"ask_dj",privateReply:true} as const;
+  expect(await hasOrdinaryAskDJDecision(env.DB,registration)).toBe(false);
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,publicAsk,registration)).toBeNull();
+  const ordinary=await issueAlertHttp({...await alertOriginal("ask_dj"),private_reply_readback:false});
+  const outcome=await postAlert("",{proof:ordinary,apns_token:alertToken});
+  expect(outcome.status).toBe(200);
+  const previous=await outcome.json<AlertReceipt>();
+  expect(await hasOrdinaryAskDJDecision(env.DB,registration)).toBe(true);
+  expect(await hasOrdinaryAskDJDecision(env.DB,{...registration,client_type:"macos"})).toBe(false);
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,publicAsk,registration)).not.toBeNull();
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,privateAsk,registration)).toBeNull();
+  const permitted=await commitAlertChoice("ask_dj","register",receiptRef(previous));
+  const admitted=await admitOrdinaryAlertDelivery(env.DB,producer,privateAsk,registration);
+  expect(admitted).not.toBeNull();
+  expect(await admitOrdinaryAlertDelivery(env.DB,{...producer,profileBinding:"5".repeat(64)},privateAsk,registration)).toBeNull();
+  const {sql,values}=admitted!.providerFence;
+  expect(await env.DB.prepare("SELECT 1 WHERE "+sql).bind(...values).first()).not.toBeNull();
+  await commitAlertChoice("ask_dj","withdraw",receiptRef(permitted));
+  expect(await env.DB.prepare("SELECT 1 WHERE "+sql).bind(...values).first()).toBeNull();
+  expect(await hasOrdinaryAskDJDecision(env.DB,registration)).toBe(true);
+  expect(await admitOrdinaryAlertDelivery(env.DB,producer,{channel:CATEGORY},registration)).not.toBeNull();
   expect(fetcher).not.toHaveBeenCalled();
  });
 
@@ -287,6 +356,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    {NATIVE_PAIRED_TRANSPORT_ENABLED: "", ORDINARY_MOMENTS_ENABLED: ""},
    {NATIVE_PAIRED_TRANSPORT_ENABLED: "1", ORDINARY_MOMENTS_ENABLED: ""},
    {NATIVE_PAIRED_TRANSPORT_ENABLED: "", ORDINARY_MOMENTS_ENABLED: "1"},
+   {NATIVE_PAIRED_TRANSPORT_ENABLED:"1", ORDINARY_MOMENTS_ENABLED:"1", ORDINARY_ALERT_CONSENT_ENABLED:""},
   ]) {
    const result = await post("moments/outbound/ios/challenge", body, credential.token, env.DB, flags);
    expect(result.status).toBe(503);

@@ -145,7 +145,9 @@ export function createMomentOutboundProofStore(db: D1Database, now = Date.now) {
    need(result.meta.changes === 1 && time(signal) < deadline, "moment_outbound_proof", 403);
    const dispatchFence = Object.freeze({sql: `${active} AND EXISTS(SELECT 1 FROM app_moment_outbound_challenges
     WHERE ${exact} AND consumed_at_ms=?)`, values: Object.freeze([...authority, ...scope, at])});
-   return Object.freeze({event, eventHash, deadline, environment, dispatchFence,
+   const alertProducer=Object.freeze({credentialId:credential.id,transportOperationId:operation,
+    pairingGeneration:producer.pairing_generation,profileBinding:event.ha_user_hash});
+   return Object.freeze({event, eventHash, deadline, environment, dispatchFence, alertProducer,
     assertCurrent() { need(time(signal) < deadline, "moment_outbound_proof", 403); },
     async requireCurrent() {
      const row = await db.prepare(`SELECT 1 WHERE ${dispatchFence.sql}`).bind(...dispatchFence.values).first();

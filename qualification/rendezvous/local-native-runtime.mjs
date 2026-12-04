@@ -614,6 +614,26 @@ function readBeforeOrdinaryAlertRotation(name,raw,delta){
  return wrangler4164Previous(name,raw,delta);
 }
 
+const ordinaryAlertDeliveryPath='docs/rendezvous/ordinary-alert-delivery-source-delta-v1.json';
+const ordinaryAlertDeliveryPin='e4dcbf410defeeda605cb4b32e551a42a380d50d8d47a151c2d67c89916cbe3e';
+const ordinaryAlertDeliverySources=portableMomentsRuntimeAdditions;
+const ordinaryAlertDeliveryAdditions=['src/ordinary-alerts/delivery.ts'];
+
+async function ordinaryAlertDeliveryLayer(){
+ const raw=await readFile(join(repo,ordinaryAlertDeliveryPath));
+ need(sha(raw)===ordinaryAlertDeliveryPin);
+ const delta=JSON.parse(raw);
+ need(delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_ALERT_DELIVERY_SOURCE_ONLY' &&
+      delta.base_source==='889423b21717e8a32624e1d7b7eaa50dcf25e0c8' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryAlertDeliverySources) && sameKeys(delta.source_additions,ordinaryAlertDeliveryAdditions));
+ return delta;
+}
+
+function readBeforeOrdinaryAlertDelivery(name,raw,delta){
+ if(!ordinaryAlertDeliverySources.includes(name)) return raw;
+ return wrangler4164Previous(name,raw,delta);
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -754,6 +774,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryDelivery=await ordinaryAlertDeliveryLayer();
+ need(plan.reference_hashes[ordinaryAlertDeliveryPath]===ordinaryAlertDeliveryPin &&
+      plan.source_provenance.ordinary_alert_delivery_delta_sha256===ordinaryAlertDeliveryPin &&
+      plan.source_provenance.ordinary_alert_delivery_source_map_sha256===ordinaryDelivery.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryDelivery.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(ordinaryDelivery.changes)){
+  need(plan.source_hashes[name]===change.after);
+  readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+  plan.source_hashes[name]=change.before;
+ }
+ for(const [name,pin] of Object.entries(ordinaryDelivery.source_additions)){
+  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.source_hashes[name];
+ }
+ delete plan.reference_hashes[ordinaryAlertDeliveryPath];
+ need(mapHash(plan.source_hashes)===ordinaryDelivery.baseline_source_map_sha256);
  const ordinaryOrigin=await ordinaryHostWakeOriginLayer();
  need(plan.reference_hashes[ordinaryOriginPath]===ordinaryOriginPin &&
       plan.source_provenance.ordinary_host_wake_origin_delta_sha256===ordinaryOriginPin &&
@@ -817,7 +853,8 @@ export async function sourceSnapshot(){
  plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
  for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   const raw=readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+   need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
  }
