@@ -576,7 +576,7 @@ async function readBeforeOrdinaryAlertRuntime(name,raw){
 }
 
 const ordinaryAlertRotationPath='docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json';
-const ordinaryAlertRotationPin='5e7d11ea8fab1d4f4a2c26490596d50f5899fe249d03f94f9d665b836223f452';
+const ordinaryAlertRotationPin='b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577';
 const ordinaryAlertRotationSource='src/ordinary-alerts/consent.ts';
 const ordinaryAlertRotationReferences=['migrations/0033_ordinary_alert_recipient_rotations.sql'];
 

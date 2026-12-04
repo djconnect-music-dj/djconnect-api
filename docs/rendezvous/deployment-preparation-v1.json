@@ -210,7 +210,7 @@
     "docs/rendezvous/ordinary-alert-runtime-source-delta-v1.json": "343a757d267c781c596fdd0050a57c89eb58dfab8766f13d1c1afde6341e6413",
     "migrations/0031_ordinary_alert_consent.sql": "c969de536d899ddcd28dab671c992e04867dbf522282f2cec4cf08b04d0ac87a",
     "migrations/0032_ordinary_alert_profile_bindings.sql": "5eb13449864e4c07d0f4b527cf7d9710ceb7982acb0d9dd2ccc99555175b9ba8",
-    "docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json": "5e7d11ea8fab1d4f4a2c26490596d50f5899fe249d03f94f9d665b836223f452",
+    "docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json": "b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577",
     "migrations/0033_ordinary_alert_recipient_rotations.sql": "e79857e67dc749ab934b747b2edd7d6eb30825c28b57fd25da0e900d1a531e86"
   },
   "schema_version": 1,
@@ -400,7 +400,7 @@
     "src/host-wake-receiving/ordinary-wake.ts": "0db263138a95605e9811b10e1bcd6c309d2f88bc673bd9887119e08782ce2c54",
     "src/watch-moment/outbound-proof.ts": "8a0dedae16cdc1653993ee728d7813c71883a5c451f447ca9d6a82454a9d1541",
     "src/watch-moment/portable-composition.ts": "c409554a9e2ee15f2fc94e50d6a34d0aa0f9caa9d9974d37809f2a9e206f1798",
-    "src/ordinary-alerts/consent.ts": "4c020496c6b9b999f7db8225fbb749fff70d95a6618990e95251766c9bd4c9ef",
+    "src/ordinary-alerts/consent.ts": "422b777759db8614f788b942f7219a7f133956f4090c9b910e37fb01b4810ae4",
     "src/ordinary-alerts/runtime.ts": "1dc1fda5f6c04783de0a9cedc19c21dcb82009ec0eaf9052240d299069472f91"
   },
   "source_provenance": {
@@ -524,8 +524,8 @@
     "portable_moments_runtime_source_map_sha256": "067108e6aea6007cd5dcc8dc4874ee63ba7d009f28f265759260d66cce641a53",
     "ordinary_alert_runtime_delta_sha256": "343a757d267c781c596fdd0050a57c89eb58dfab8766f13d1c1afde6341e6413",
     "ordinary_alert_runtime_source_map_sha256": "65e5f9b66e1e18415ec2038ce8f25d212b94c4387bd61e76223effdc1acfb8c9",
-    "ordinary_alert_rotation_delta_sha256": "5e7d11ea8fab1d4f4a2c26490596d50f5899fe249d03f94f9d665b836223f452",
-    "ordinary_alert_rotation_source_map_sha256": "f3499cb64995d6cd006f4d2d772eb8bbd35c696512819d6ed8225f5b8521deae"
+    "ordinary_alert_rotation_delta_sha256": "b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577",
+    "ordinary_alert_rotation_source_map_sha256": "2e2e2d90a70d91ad1c2d4a2365eb817aae79298857657425f380fd9baeaf88d3"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

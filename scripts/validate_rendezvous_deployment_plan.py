@@ -2658,8 +2658,8 @@ def read_before_ordinary_alert_runtime(name):
 
 
 ORDINARY_ALERT_ROTATION_PATH = 'docs/rendezvous/ordinary-alert-recipient-rotation-source-delta-v1.json'
-ORDINARY_ALERT_ROTATION_PIN = '5e7d11ea8fab1d4f4a2c26490596d50f5899fe249d03f94f9d665b836223f452'
-ORDINARY_ALERT_ROTATION_MAP = 'f3499cb64995d6cd006f4d2d772eb8bbd35c696512819d6ed8225f5b8521deae'
+ORDINARY_ALERT_ROTATION_PIN = 'b5e5c51a189ceb3f628973eedeb09099f32883db6b66d736b532f733d0b65577'
+ORDINARY_ALERT_ROTATION_MAP = '2e2e2d90a70d91ad1c2d4a2365eb817aae79298857657425f380fd9baeaf88d3'
 ORDINARY_ALERT_ROTATION_SOURCE = 'src/ordinary-alerts/consent.ts'
 ORDINARY_ALERT_ROTATION_REFERENCES = {'migrations/0033_ordinary_alert_recipient_rotations.sql'}
 SOURCE_PROVENANCE.update(ordinary_alert_rotation_delta_sha256=ORDINARY_ALERT_ROTATION_PIN,

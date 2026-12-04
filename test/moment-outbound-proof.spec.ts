@@ -492,13 +492,48 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect(committed.registration_id).not.toBe(ask.registration_id);
   expect(newRow).toMatchObject({apns_token_hash:await sha256Hex(replacement),apns_token:null});
   expect(await (await postAlert("/status",proof)).json()).toEqual(committed);
-  expect((await postAlert("",{proof:oldWithdrawal})).status).toBe(409);
   expect((await decisions()).results).toEqual(before.results);
-  const askWithdrawal=await commitAlertChoice("ask_dj","withdraw",receiptRef(ask));
-  expect(askWithdrawal).toMatchObject({registration_id:committed.registration_id,state:"withdrawn",consent_generation:ask.consent_generation});
+  const askWithdrawal=await postAlert("",{proof:oldWithdrawal});
+  expect(askWithdrawal.status).toBe(200);
+  expect(await askWithdrawal.json()).toMatchObject({registration_id:ask.registration_id,state:"withdrawn",consent_generation:ask.consent_generation});
   expect(await env.DB.prepare("SELECT state,consent_generation FROM ordinary_alert_consent_receipts WHERE channel=? ORDER BY sequence DESC LIMIT 1")
    .bind(CATEGORY).first()).toEqual({state:"withdrawn",consent_generation:removed.consent_generation});
   expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_alert_recipient_rotations").first()).toEqual({n:1});
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("recovers lost A-to-B rotation and OFF receipts after ordinary registration has already moved to C", async () => {
+  await (await pair("production",false))();
+  const register=await issueAlertHttp(await alertOriginal("ask_dj"));
+  expect((await postAlert("",{proof:register,apns_token:alertToken})).status).toBe(200);
+  const tokenB="f".repeat(64),tokenC="c".repeat(64);
+  await registerConsent(false,tokenB);
+  const statusA=await postAlert("/status",register);
+  expect(statusA.status).toBe(200);
+  const receiptA=await statusA.json<AlertReceipt>();
+  expect(await env.DB.prepare("SELECT 1 FROM registrations WHERE id=?").bind(receiptA.registration_id).first()).toBeNull();
+  const off=await issueAlertHttp(await alertOriginal("ask_dj","withdraw",receiptRef(receiptA)));
+  expect((await postAlert("",{proof:off})).status).toBe(200);
+  const unreadyOptIn={...await alertOriginal("ask_dj","register",receiptRef(receiptA)),apns_token_sha256:await sha256Hex(tokenB)};
+  expect((await postAlert("/challenge",unreadyOptIn)).status).toBe(403);
+
+  const rotateB=await issueAlertHttp(await rotationOriginal(receiptA.registration_id,tokenB));
+  expect((await postAlert("",{proof:rotateB,apns_token:tokenB})).status).toBe(200);
+  await registerConsent(false,tokenC);
+  const statusB=await postAlert("/status",rotateB);
+  expect(statusB.status).toBe(200);
+  const receiptB=await statusB.json<{state:string,registration_id:string,recipient_generation:number}>();
+  expect(receiptB).toMatchObject({state:"rotated",recipient_generation:2});
+  expect(await env.DB.prepare("SELECT 1 FROM registrations WHERE id=?").bind(receiptB.registration_id).first()).toBeNull();
+  const rotateC=await issueAlertHttp(await rotationOriginal(receiptB.registration_id,tokenC));
+  const statusC=await postAlert("",{proof:rotateC,apns_token:tokenC});
+  expect(statusC.status).toBe(200);
+  expect(await statusC.json()).toMatchObject({state:"rotated",recipient_generation:3});
+  expect((await postAlert("/status",rotateB)).status).toBe(403);
+  expect((await postAlert("/status",register)).status).toBe(403);
+  const offStatus=await postAlert("/status",off);
+  expect(offStatus.status).toBe(200);
+  expect(await offStatus.json()).toMatchObject({...receiptRef(receiptA),state:"withdrawn"});
   expect(fetcher).not.toHaveBeenCalled();
  });
 

@@ -133,6 +133,8 @@ const bindingWhere="ha_install_id=? AND device_id=?";
 const bindingFields=["profile_binding","registration_id","credential_id","pair_binding","pairing_generation",
  "core_key_thumbprint","apns_environment","apns_token_hash","ha_user_hash"] as const;
 const bindingMatch=bindingWhere+" AND "+bindingFields.map(field=>field+"=?").join(" AND ")+" AND recipient_generation=?";
+const bindingOwnerFields=bindingFields.filter(field=>field!=="registration_id" && field!=="apns_token_hash");
+const bindingOwnerMatch=bindingWhere+" AND "+bindingOwnerFields.map(field=>field+"=?").join(" AND ");
 const uniqueReceiver="(SELECT count(*) FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type='ios'"
  +" AND disabled=0 AND invalid=0)=1";
 const noCompetingPair="NOT EXISTS(SELECT 1 FROM native_paired_transport_originals other JOIN install_tokens t2"
@@ -200,13 +202,44 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   const receiver=[original.ha_install_id,original.device_id];
   const savedBinding=bindProfile ? await db.prepare("SELECT "+bindingFields.join(",")+",recipient_generation"
    +" FROM ordinary_alert_profile_bindings WHERE "+bindingWhere).bind(...receiver).first<CurrentBinding>() : null;
+  const gates=[activePair];
+  const values=[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,pair.evidence_expires_at_ms,
+   pair.distribution_receipt_sha256];
+  let bindingValues:readonly (string|number)[]=[];
+  if (bindProfile) {
+   hex(saved.pair_binding);
+   gates.push(noCompetingPair);
+   values.push(original.ha_install_id,saved.device_binding,credential.id,original.transport_operation_id);
+   if (savedBinding) {
+    need(savedBinding.profile_binding===original.profile_binding && savedBinding.credential_id===credential.id
+     && savedBinding.pair_binding===saved.pair_binding && savedBinding.pairing_generation===original.pairing_generation
+     && savedBinding.core_key_thumbprint===thumbprint && savedBinding.apns_environment===original.apns_environment
+     && Number.isSafeInteger(savedBinding.recipient_generation) && savedBinding.recipient_generation>0,error,403);
+    bindingValues=[...receiver,...bindingFields.map(field=>savedBinding[field]),savedBinding.recipient_generation];
+   }
+   if (readback || original.action==="withdraw") {
+    need(savedBinding,error,403);
+    // History and OFF depend on the still-paired owner. A newer APNs row
+    // can arrive before the signed recipient transition, or retire mid-read.
+    const ownerValues=[...receiver,...bindingOwnerFields.map(field=>savedBinding[field])];
+    if (original.action==="rotate") {
+     need(savedBinding.apns_token_hash===original.apns_token_sha256,error,403);
+     gates.push("EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingMatch+")");
+     values.push(...bindingValues);
+    } else {
+     gates.push("EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingOwnerMatch+")");
+     values.push(...ownerValues);
+    }
+    const recipientDigest=readback ? null : await sha256Hex(canonical(["DJC-ORDINARY-ALERT-WITHDRAWAL-V1",...ownerValues]));
+    return {credential,pair,spki,row:null,receiver,exact:gates.join(" AND "),values,firstBinding:null,
+     recipientDigest,savedBinding,bindingValues};
+   }
+  }
   const recipientFilter=recipientWhere+(bindProfile ? "" : " AND moment_owner_hash=?");
   const recipientKey=[...receiver,original.apns_environment,...(bindProfile ? [] : [original.profile_binding])];
   const lookup=original.action==="withdraw" ? "id=?" : "apns_token_hash=?";
-  // The old row remains an immutable consent reference. A withdrawal after
-  // rotation still validates the currently bound recipient.
   const coordinate=original.action==="withdraw"
-   ? savedBinding?.registration_id ?? original.previous!.registration_id : original.apns_token_sha256;
+   ? original.previous!.registration_id : original.apns_token_sha256;
   const result=await db.prepare("SELECT id,apns_token_hash,apns_token_ciphertext,apns_token_nonce,apns_token_key_version,ha_user_hash "
    +"FROM registrations WHERE "+recipientFilter+" AND "+lookup+" LIMIT 2")
    .bind(...recipientKey,coordinate).all<Recipient>();
@@ -214,28 +247,23 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   need(row && typeof row.ha_user_hash==="string" && /^[a-f0-9]{64}$/.test(row.ha_user_hash)
    && time(signal)<pair.evidence_expires_at_ms,error,403);
   let firstBinding:readonly unknown[]|null=null;
-  let bindingValues:readonly (string|number)[]=[];
-  const gates=[activePair,'EXISTS(SELECT 1 FROM registrations WHERE '+recipientFilter
-   +' AND id=? AND apns_token_hash=? AND apns_token_ciphertext=? AND apns_token_nonce=? AND apns_token_key_version=? AND ha_user_hash=?)'];
+  gates.push('EXISTS(SELECT 1 FROM registrations WHERE '+recipientFilter
+   +' AND id=? AND apns_token_hash=? AND apns_token_ciphertext=? AND apns_token_nonce=? AND apns_token_key_version=? AND ha_user_hash=?)');
   const opaqueRecipient=[...recipientKey,row.id,row.apns_token_hash,row.apns_token_ciphertext,
    row.apns_token_nonce,row.apns_token_key_version,row.ha_user_hash];
-  const values=[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,pair.evidence_expires_at_ms,
-   pair.distribution_receipt_sha256,...opaqueRecipient];
+  values.push(...opaqueRecipient);
   if (bindProfile) {
-   hex(saved.pair_binding);
    const binding:ProfileBinding={profile_binding:original.profile_binding,registration_id:row.id,
     credential_id:credential.id,pair_binding:saved.pair_binding,pairing_generation:original.pairing_generation,
     core_key_thumbprint:thumbprint,apns_environment:original.apns_environment,apns_token_hash:row.apns_token_hash,
     ha_user_hash:row.ha_user_hash};
    if (savedBinding) {
-    need(Number.isSafeInteger(savedBinding.recipient_generation) && savedBinding.recipient_generation>0,error,403);
-    if (original.action==="rotate" && !readback) {
+    if (original.action==="rotate") {
      need(original.previous_registration_id===savedBinding.registration_id && row.id!==savedBinding.registration_id
       && row.apns_token_hash!==savedBinding.apns_token_hash && savedBinding.recipient_generation<Number.MAX_SAFE_INTEGER
-      && bindingFields.every(field=>field==="registration_id" || field==="apns_token_hash"
-       || savedBinding[field]===binding[field]),error,403);
-    } else need(bindingFields.every(field=>savedBinding[field]===binding[field]),error,403);
-    bindingValues=[...receiver,...bindingFields.map(field=>savedBinding[field]),savedBinding.recipient_generation];
+      && savedBinding.ha_user_hash===row.ha_user_hash,error,403);
+    } else need(savedBinding.registration_id===row.id && savedBinding.apns_token_hash===row.apns_token_hash
+      && savedBinding.ha_user_hash===row.ha_user_hash,error,403);
     gates.push("EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingMatch+")");
     values.push(...bindingValues);
    } else {
@@ -244,8 +272,8 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
     gates.push("NOT EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingWhere+")");
     values.push(...receiver);
    }
-   gates.push(uniqueReceiver,noCompetingPair);
-   values.push(...receiver,original.ha_install_id,saved.device_binding,credential.id,original.transport_operation_id);
+   gates.push(uniqueReceiver);
+   values.push(...receiver);
   }
   const recipientDigest=bindProfile ? await sha256Hex(canonical(["DJC-ORDINARY-ALERT-RECIPIENT-V1",
    ...opaqueRecipient,...(original.action==="rotate" ? bindingValues : [])])) : null;
@@ -311,7 +339,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   async apply(bearer:string,proof:unknown,ephemeralToken:unknown,signal:AbortSignal):Promise<Receipt | RotationReceipt> {
    const {original,challenge,digest,nonceHash,auth}=await verified(bearer,proof,signal);
    if (original.action!=="withdraw") {
-    need(typeof ephemeralToken==="string" && ephemeralToken.length>0 && ephemeralToken.length<=4096
+    need(auth.row && typeof ephemeralToken==="string" && ephemeralToken.length>0 && ephemeralToken.length<=4096
      && /^[!-~]+$/.test(ephemeralToken) && !/[<>]/.test(ephemeralToken)
      && await sha256Hex(ephemeralToken)===auth.row.apns_token_hash,error,403);
    } else need(ephemeralToken===undefined,error,403);
@@ -326,7 +354,8 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
     +" AND deadline_ms>"+nowSQL+")";
    const operation=[auth.credential.id,original.operation_id];
    if (original.action==="rotate") {
-    const recipientGeneration=auth.savedBinding!.recipient_generation+1;
+    need(auth.row && auth.savedBinding,error,403);
+    const recipientGeneration=auth.savedBinding.recipient_generation+1;
     const receipt=[...operation,digest,nonceHash,original.previous_registration_id,auth.row.id,recipientGeneration];
     const exactReceipt="EXISTS(SELECT 1 FROM ordinary_alert_recipient_rotations WHERE credential_id=? AND operation_id=?"
      +" AND request_sha256=? AND nonce_sha256=? AND previous_registration_id=? AND registration_id=? AND recipient_generation=?)";
@@ -350,6 +379,8 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
    const next=registering ? toHex(crypto.getRandomValues(new Uint8Array(16))) : original.previous!.consent_generation;
    const state=registering ? "registered" : "withdrawn";
    const previous=original.previous;
+   const registration=registering ? auth.row?.id : previous?.registration_id;
+   need(registration,error,403);
    const previousSQL=previous===null ? 'NOT EXISTS('+latest+')' :
     'EXISTS(SELECT 1 FROM ('+latest+') WHERE registration_id=? AND consent_generation=?'
     +(registering ? ')' : " AND state='registered')");
@@ -362,7 +393,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
      +"WHERE "+auth.exact+" AND "+liveChallenge+" AND "+previousSQL+(bindProfile?" AND "+noRotation:""))
      .bind(auth.credential.id,original.operation_id,original.transport_operation_id,original.pairing_generation,
       original.ha_install_id,original.device_id,original.profile_binding,original.apns_environment,original.channel,
-      digest,nonceHash,auth.row.id,next,state,+original.private_reply_readback,at,
+      digest,nonceHash,registration,next,state,+original.private_reply_readback,at,
       ...auth.values,...challengeKey,...expected,...(bindProfile?operation:[])),
     ...(auth.firstBinding ? [db.prepare("INSERT INTO ordinary_alert_profile_bindings (ha_install_id,device_id,"
      +bindingFields.join(",")+") SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM ordinary_alert_consent_receipts"
@@ -375,28 +406,30 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
    ]);
    need(created.meta.changes===1,conflict,409);
    time(signal);
-   return {version:1,state,registration_id:auth.row.id,consent_generation:next,channel:original.channel,
+   return {version:1,state,registration_id:registration,consent_generation:next,channel:original.channel,
     operation_id:original.operation_id,pairing_generation:original.pairing_generation};
   },
   async readback(bearer:string,proof:unknown,signal:AbortSignal):Promise<Receipt | RotationReceipt> {
    const {original,digest,nonceHash,auth}=await verified(bearer,proof,signal,true);
    if (original.action==="rotate") {
+    need(auth.savedBinding,error,403);
     const row=await db.prepare("SELECT registration_id,recipient_generation FROM ordinary_alert_recipient_rotations WHERE"
      +" credential_id=? AND operation_id=? AND request_sha256=? AND nonce_sha256=? AND previous_registration_id=?"
      +" AND registration_id=? AND recipient_generation=? AND "+auth.exact)
      .bind(auth.credential.id,original.operation_id,digest,nonceHash,original.previous_registration_id,
-      auth.row.id,auth.savedBinding!.recipient_generation,...auth.values)
+      auth.savedBinding.registration_id,auth.savedBinding.recipient_generation,...auth.values)
      .first<Pick<RotationReceipt,"registration_id"|"recipient_generation">>();
     need(row && time(signal)<auth.pair.evidence_expires_at_ms,error,403);
     return {version:1,state:"rotated",...row,operation_id:original.operation_id,pairing_generation:original.pairing_generation};
    }
    const row=await db.prepare("SELECT registration_id,consent_generation,state FROM ordinary_alert_consent_receipts AS selected "
-    +"WHERE credential_id=? AND operation_id=? AND request_sha256=? AND nonce_sha256=? AND registration_id=? AND "
+    +"WHERE credential_id=? AND operation_id=? AND request_sha256=? AND nonce_sha256=? AND "
+    +(auth.row?"registration_id=? AND ":"")
     +auth.exact
     +" AND NOT EXISTS(SELECT 1 FROM ordinary_alert_consent_receipts newer WHERE newer.ha_install_id=selected.ha_install_id"
     +" AND newer.device_id=selected.device_id AND newer.profile_binding=selected.profile_binding"
     +" AND newer.channel=selected.channel AND newer.sequence>selected.sequence)")
-    .bind(auth.credential.id,original.operation_id,digest,nonceHash,auth.row.id,...auth.values)
+    .bind(auth.credential.id,original.operation_id,digest,nonceHash,...(auth.row?[auth.row.id]:[]),...auth.values)
     .first<ReceiptRef & Pick<Receipt,"state">>();
    need(row && time(signal)<auth.pair.evidence_expires_at_ms,error,403);
    return {version:1,...row,channel:original.channel,operation_id:original.operation_id,pairing_generation:original.pairing_generation};
