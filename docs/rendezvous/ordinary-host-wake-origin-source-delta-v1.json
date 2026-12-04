@@ -1,0 +1,155 @@
+{
+  "base_source": "6d22346265b25dbe77af3bbddf59c608bfe76b3d",
+  "baseline_source_map_sha256": "2e2e2d90a70d91ad1c2d4a2365eb817aae79298857657425f380fd9baeaf88d3",
+  "changes": {
+    "src/host-wake-receiving/ordinary-runtime.ts": {
+      "after": "af3451d8e34ae7f74b5ecd521b88e70840bc6d570e80841722d4f9482012d98f",
+      "before": "4990846a86cdec87f948549e9a42f4e40bd1a6d7377fb7ecfb256acbb166baba",
+      "revert": [
+        {
+          "offset": 541,
+          "remove": 81,
+          "restore": ""
+        },
+        {
+          "offset": 4493,
+          "remove": 127,
+          "restore": ""
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-target.ts": {
+      "after": "09495e8dbafae71bae83ed06a6eda87ce275a4abe19b16a7995c1de59df525ef",
+      "before": "d8114678ff56bf9937696ab4fd96528d5960e0f6430256cb1462cfd8204a43a7",
+      "revert": [
+        {
+          "offset": 2662,
+          "remove": 341,
+          "restore": ""
+        },
+        {
+          "offset": 3280,
+          "remove": 202,
+          "restore": "interface TargetRow { challenge_json:string; challenge_expires_at_ms:number; original_json:string; witness_json:string; distribution_receipt_sha256:string }\n"
+        },
+        {
+          "offset": 6348,
+          "remove": 173,
+          "restore": ""
+        },
+        {
+          "offset": 7648,
+          "remove": 268,
+          "restore": ""
+        },
+        {
+          "offset": 8047,
+          "remove": 153,
+          "restore": "     captured_at_ms:at,expires_at_ms:Math.min(witness.expiresAt,purposeEnd,role.native_evidence_expires_at_ms,at+5000)};\n"
+        },
+        {
+          "offset": 8492,
+          "remove": 201,
+          "restore": "      distribution_receipt_sha256,challenge_expires_at_ms,purpose_expires_at_ms,state)\n     SELECT ?,?,?,?,?,?,?,?,?,?,'pending' WHERE ${currentWitness}\n"
+        },
+        {
+          "offset": 9144,
+          "remove": 200,
+          "restore": "      challenge.expires_at_ms,purposeEnd,...witnessGuard,...roleIdentity,challenge.expires_at_ms,credential.id,roleOperationID)\n"
+        },
+        {
+          "offset": 9621,
+          "remove": 172,
+          "restore": "    distribution_receipt_sha256 FROM ordinary_host_wake_targets WHERE ${targetScope} AND state='pending' AND challenge_expires_at_ms>${sqlNow}`)\n"
+        },
+        {
+          "offset": 9843,
+          "remove": 117,
+          "restore": "   need(job && job.original_json===nativeJson && job.witness_json===witnessJson &&\n"
+        },
+        {
+          "offset": 10044,
+          "remove": 121,
+          "restore": ""
+        },
+        {
+          "offset": 12044,
+          "remove": 158,
+          "restore": "   const sealed = await w.run(() => seal(command.apns_token!,encryptionKey(),ordinaryTargetAAD(credential.id,roleOperationID,nativeJson)));\n"
+        },
+        {
+          "offset": 12365,
+          "remove": 246,
+          "restore": "    AND challenge_json=? AND original_json=? AND witness_json=? AND challenge_expires_at_ms>${sqlNow})`;\n   const targetGuard = [...targetIdentity,job.challenge_json,nativeJson,witnessJson];\n"
+        },
+        {
+          "offset": 12986,
+          "remove": 214,
+          "restore": "     AND native_assertion_counter=? AND ${currentWitness} AND ${pending}`)\n     .bind(counter,claim,...roleIdentity,role.native_assertion_counter,...witnessGuard,...targetGuard),\n"
+        },
+        {
+          "offset": 13306,
+          "remove": 223,
+          "restore": "     WHERE ${targetScope} AND state='pending' AND challenge_json=? AND original_json=? AND witness_json=?\n     AND challenge_expires_at_ms>${sqlNow} AND ${currentWitness}\n"
+        },
+        {
+          "offset": 13699,
+          "remove": 121,
+          "restore": "     .bind(sealed.ciphertext,sealed.nonce,...targetGuard,...witnessGuard,...roleIdentity,counter,claim),\n"
+        },
+        {
+          "offset": 14388,
+          "remove": 255,
+          "restore": "export function ordinaryTargetAAD(credentialID:string,roleOperationID:string,originalJSON:string):string {\n return canonical([\"DJC-HOST-WAKE-ORDINARY-TARGET-TOKEN-V1\",credentialID,roleOperationID,originalJSON]);\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-wake.ts": {
+      "after": "74e7d00a72e8bb3b6b0ed16a8709c69fc6efaa5cf1ffec08dddec5d7b712cd1c",
+      "before": "0db263138a95605e9811b10e1bcd6c309d2f88bc673bd9887119e08782ce2c54",
+      "revert": [
+        {
+          "offset": 3028,
+          "remove": 46,
+          "restore": ""
+        },
+        {
+          "offset": 3552,
+          "remove": 171,
+          "restore": "interface Target {original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string}\n"
+        },
+        {
+          "offset": 8334,
+          "remove": 180,
+          "restore": "   const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,d.build ${targetSQL}\n"
+        },
+        {
+          "offset": 9740,
+          "remove": 106,
+          "restore": "    ordinaryTargetAAD(credential.id,attempt[1],target.original_json)));\n"
+        },
+        {
+          "offset": 10540,
+          "remove": 118,
+          "restore": "      AND a.distribution_receipt_sha256=? AND r.role_core_public_key_spki_b64=?)`)\n"
+        },
+        {
+          "offset": 10791,
+          "remove": 167,
+          "restore": "     target.token_ciphertext,target.token_nonce,target.distribution_receipt_sha256,role.role_core_public_key_spki_b64).run());\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "088b24c5980704419a485217900a8b90d0e2c6cd0751779025ab8364363e471a",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "migrations/0034_ordinary_host_wake_origin.sql": "5f709be8e367fa6c1970014f6bc6f410cacb1d0c5425010bdc9fd14507caddb7"
+  },
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_HOST_WAKE_ORIGIN_SOURCE_ONLY",
+  "source_additions": {
+    "src/host-wake-receiving/ordinary-origin-wire.ts": "742317ec31e3f05c8df91e4160aa822e51eb360103c515bf43766a723e381577",
+    "src/host-wake-receiving/ordinary-origin.ts": "aef5a6c15caf465d2170e11e05138bee078d6e1f0721c9babeba81ef5b828590"
+  }
+}
