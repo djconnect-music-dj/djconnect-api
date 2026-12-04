@@ -9,7 +9,7 @@ import { canonical, need, parseStrictJson } from "../surface-push/wire";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 import { verifyNativeAssertionCrypto } from "../../coordinator/host-app-wake-receiving/native-assertion-crypto";
 import { nativeTokenSha256 } from "../../coordinator/host-app-wake-receiving/wire";
-import { ACTIVITY_ROLE, ACTIVITY_TARGET_PREFIX, activityTargetSigningBytes, decodeActivityTargetOriginal,
+import { ACTIVITY_ROLE, ACTIVITY_TARGET_PREFIX, activityTargetFirstWithdrawalSigningBytes, activityTargetSigningBytes, decodeActivityTargetOriginal,
  type ActivityTargetChallenge, type ActivityTargetOriginal } from "./ordinary-target-wire";
 
 const origin = "https://api.djconnect.dev";
@@ -84,7 +84,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
   const action = path.slice(ACTIVITY_TARGET_PREFIX.length);
   let window:RequestWindow|undefined;
   try {
-   need(request.method==="POST" && (action==="challenge" || action==="confirm") && request.url===origin+path &&
+   need(request.method==="POST" && (action==="challenge" || action==="confirm" || action==="withdraw-first") && request.url===origin+path &&
     !request.headers.has("origin") && !request.headers.has("cookie"));
    const w = new RequestWindow(now,request.signal);
    window = w;
@@ -117,6 +117,35 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
     FROM ordinary_activity_roles WHERE ${roleScope}`).bind(...identity).first<RoleRow>());
    need(!role || (role.role_core_key_thumbprint===original.role_core_key_thumbprint && role.apple_key_sha256===pair.apple_key_sha256));
    const originalHash = await w.run(()=>sha256Hex(originalJSON));
+   if (action==="withdraw-first") {
+    closed(input,["version","original","challenge_id","role_core_public_key_spki_b64","role_core_signature_b64url","neutral_core_signature_b64url"]);
+    need(input.version===1);
+    const pending = await w.run(()=>db.prepare(`SELECT original_json,challenge_json,deadline_ms FROM ordinary_activity_target_attempts
+     WHERE ${attemptScope} AND deadline_ms>${sqlNow}`).bind(...attempt).first<Attempt>());
+    need(pending?.original_json===originalJSON && live());
+    const challenge = JSON.parse(pending.challenge_json) as ActivityTargetChallenge;
+    need(challenge.first_role===true && challenge.challenge_id===input.challenge_id && challenge.original_sha256===originalHash &&
+     challenge.deadline_ms===pending.deadline_ms && w.check()<challenge.deadline_ms);
+    const candidateKey=canonicalStandardBase64(input.role_core_public_key_spki_b64,91);
+    const pairedKey=canonicalStandardBase64(pair.core_public_spki,91);
+    need(await w.run(()=>spkiDigest(candidateKey))===original.role_core_key_thumbprint &&
+     await w.run(()=>spkiDigest(pairedKey))===paired.core_key_thumbprint);
+    await proveCore(candidateKey,input.role_core_signature_b64url,activityTargetFirstWithdrawalSigningBytes(challenge,original,"candidate_role"),w);
+    await proveCore(pairedKey,input.neutral_core_signature_b64url,activityTargetFirstWithdrawalSigningBytes(challenge,original,"paired_transport"),w);
+    need(live() && w.check()<pending.deadline_ms);
+    const generation=[...identity,original.consent_generation];
+    const [withdrawn]=await w.run(()=>db.batch([
+     db.prepare(`INSERT INTO ordinary_activity_consent_withdrawals(credential_id,transport_operation_id,consent_generation)
+      SELECT ?,?,? WHERE ${samePair} AND ${openAttempt}
+      ON CONFLICT(credential_id,transport_operation_id,consent_generation) DO UPDATE SET consent_generation=excluded.consent_generation`)
+      .bind(...generation,...pairGuard,...attempt,originalJSON,pending.challenge_json),
+     db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${roleScope} AND consent_generation=?
+      AND EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals WHERE ${roleScope} AND consent_generation=?)`)
+      .bind(...generation,...generation),
+    ]));
+    need(withdrawn.meta.changes===1 && live());
+    return Response.json({version:1,state:"withdrawn",consent_generation:original.consent_generation},{headers});
+   }
    await admitRealm(original.platform,original.apns_environment,w);
    need(live());
 

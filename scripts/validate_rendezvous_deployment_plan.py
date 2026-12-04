@@ -2510,8 +2510,8 @@ def neutral_paired_runtime_delta():
 
 
 ORDINARY_ACTIVITYKIT_RUNTIME_PATH = 'docs/rendezvous/ordinary-activitykit-runtime-source-delta-v1.json'
-ORDINARY_ACTIVITYKIT_RUNTIME_PIN = '4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3'
-ORDINARY_ACTIVITYKIT_RUNTIME_MAP = '20a57e6018712bc4736dd1064fcd4da4d8c82afcd4f8b79f19f77e7fd03d2b30'
+ORDINARY_ACTIVITYKIT_RUNTIME_PIN = 'd9180fb4c4737e8a9fa2fd1bc941feab8cab96b17cac4d07be0053cbacd1f66c'
+ORDINARY_ACTIVITYKIT_RUNTIME_MAP = '5e1834aadfeb74000bb5e6c4a333e9febb8a556766a63bd3ac7d7c357df4709c'
 ORDINARY_ACTIVITYKIT_RUNTIME_SOURCE = 'src/index.ts'
 ORDINARY_ACTIVITYKIT_RUNTIME_ADDITIONS = {
     'src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-target.ts',

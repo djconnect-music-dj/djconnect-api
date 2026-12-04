@@ -484,7 +484,7 @@ async function neutralPairedRuntimeLayer(){
 }
 
 const ordinaryActivityKitRuntimePath='docs/rendezvous/ordinary-activitykit-runtime-source-delta-v1.json';
-const ordinaryActivityKitRuntimePin='4aa5786dcda1bb9a36378c7f9235ed7c2134a06e350f65d609e5dff1e9a393e3';
+const ordinaryActivityKitRuntimePin='d9180fb4c4737e8a9fa2fd1bc941feab8cab96b17cac4d07be0053cbacd1f66c';
 const ordinaryActivityKitRuntimeSource='src/index.ts';
 const ordinaryActivityKitRuntimeAdditions=['src/live-activity/ordinary-runtime.ts','src/live-activity/ordinary-target.ts',
  'src/live-activity/ordinary-end.ts','src/live-activity/ordinary-target-wire.ts','src/surface-push/rich-activity-fragments.ts'];

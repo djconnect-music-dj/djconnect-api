@@ -14,7 +14,7 @@ import {unseal} from "../src/surface-push/crypto";
 import {canonical} from "../src/surface-push/wire";
 import {ACTIVITY_END_PATH,activityEndSigningBytes,activityWithdrawalSigningBytes} from "../src/live-activity/ordinary-end";
 import {activityTargetTokenAAD} from "../src/live-activity/ordinary-target";
-import {ACTIVITY_TARGET_PREFIX,ACTIVITY_ROLE,activityTargetSigningBytes,type ActivityTargetChallenge,
+import {ACTIVITY_TARGET_PREFIX,ACTIVITY_ROLE,activityTargetFirstWithdrawalSigningBytes,activityTargetSigningBytes,type ActivityTargetChallenge,
  type ActivityTargetOriginal} from "../src/live-activity/ordinary-target-wire";
 
 afterEach(()=>vi.restoreAllMocks());
@@ -47,7 +47,8 @@ beforeAll(async ()=>{
   for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(statement).run();
 });
-it.each(["sandbox","production"] as const)("registers and rotates one Activity target across verified %s builds", async environment=>{
+it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"]] as const)(
+ "validates the ordinary Activity target in %s with initial consent case %s", async (environment,mode)=>{
  const entitlement = environment==="sandbox" ? "development" : "production";
  const distribution = environment==="sandbox" ? "development" : "testflight";
  const [core,role,apple] = await Promise.all([issueKey(),issueKey(),issueKey()]);
@@ -69,7 +70,7 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
    signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
    distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2]};
   const body=canonical(evidence);
-  await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+  await env.DB.prepare("INSERT OR IGNORE INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind((environment==="sandbox"?"1":"2")+build,"1",evidence.candidate_sha,evidence.signed_bundle_id,build,evidence.signed_team_id,evidence.distribution,
     environment,evidence.signed_artifact_sha256,await sha256Hex(body),body,1,1).run();
   if (build==="91001") await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
@@ -129,6 +130,36 @@ it.each(["sandbox","production"] as const)("registers and rotates one Activity t
  expect((await send("challenge",{...original,token_role:"host_app_wake"}))?.status).toBe(503);
  expect((await send("challenge",{...original,owner_binding_sha256:"9".repeat(64)}))?.status).toBe(503);
  const first=await makeProof(original,1,"91001","11".repeat(32),true);
+ if (mode!=="register") {
+  const retained=(await env.DB.prepare("SELECT challenge_json FROM ordinary_activity_target_attempts WHERE credential_id=? AND operation_id=?")
+   .bind(credential.id,original.operation_id).first<{challenge_json:string}>())!;
+  const challenge=JSON.parse(retained.challenge_json) as ActivityTargetChallenge;
+  const withdrawal={version:1,original,challenge_id:challenge.challenge_id,role_core_public_key_spki_b64:await spki(role.publicKey),
+   role_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,role.privateKey,
+    activityTargetFirstWithdrawalSigningBytes(challenge,original,"candidate_role"))),
+   neutral_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,core.privateKey,
+    activityTargetFirstWithdrawalSigningBytes(challenge,original,"paired_transport")))};
+  expect((await send("withdraw-first",{...withdrawal,role_core_signature_b64url:first.role_core_signature_b64url},withoutProvider))?.status).toBe(503);
+  expect((await send("withdraw-first",{...withdrawal,challenge_id:crypto.randomUUID()},withoutProvider))?.status).toBe(503);
+  const providerCalls=vi.spyOn(globalThis,"fetch").mockRejectedValue(new Error("a negative path must not use a provider"));
+  const off=()=>send("withdraw-first",withdrawal,withoutProvider);
+  let withdrew:Response, confirmed:Response;
+  if(mode==="before") {
+   withdrew=await off();
+   confirmed=await send("confirm",first);
+  } else [withdrew,confirmed]=await Promise.all([off(),send("confirm",first)]);
+  expect(withdrew.status).toBe(200);
+  expect(await withdrew.json()).toEqual({version:1,state:"withdrawn",consent_generation:original.consent_generation});
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM ordinary_activity_targets WHERE credential_id=?")
+   .bind(credential.id).first()).toEqual({n:0});
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM ordinary_activity_roles WHERE credential_id=?")
+   .bind(credential.id).first()).toEqual({n:confirmed.status===200?1:0});
+  if(mode==="before") expect(confirmed.status).toBe(503);
+  expect((await send("confirm",first)).status).toBe(503);
+  expect((await send("challenge",{...original,operation_id:crypto.randomUUID()})).status).toBe(503);
+  expect(providerCalls).not.toHaveBeenCalled();
+  return;
+ }
  expect((await send("confirm",{...first,neutral_core_signature_b64url:first.role_core_signature_b64url}))?.status).toBe(503);
  expect((await send("confirm",{...first,apns_token:"22".repeat(32)}))?.status).toBe(503);
  const absentRelease = await makeProof({...original,operation_id:crypto.randomUUID()},1,"91999","11".repeat(32),true);
