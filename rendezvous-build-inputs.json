@@ -62,7 +62,7 @@
   },
   "public_activation_allowed": false,
   "base_main_sha": "aab76f7efc3e56faed186369ff7419bea2c96aa2",
-  "base_wrangle_config_sha256": "b08c4e0c772ebfd861892dbcd62e36fa4cb1faaaf2606581cca6a4eccd238701",
+  "base_wrangle_config_sha256": "33a94d8c8a239eb76330b6ffe765c4c16ea05788d8a3caa03c271dc504b43b49",
   "local_test_bindings": {
     "REQUEST_ADMISSION": "RequestAdmission",
     "ADMISSION_STATE": "AllocationBudget",
