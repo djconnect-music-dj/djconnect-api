@@ -715,8 +715,63 @@ async function ordinaryPairedEnrollmentLayer(){
  return delta;
 }
 
-async function readBeforeOrdinaryPairedEnrollment(name){
+const ordinaryApplePushProductionPath='docs/rendezvous/ordinary-apple-push-production-source-delta-v1.json';
+const ordinaryApplePushProductionPin='7ea397f5292e865c4549c2b8916d65360d2bc498f8f144a8292820e392e8e64f';
+const ordinaryApplePushProductionInputs={
+ "changes": [
+  "src/apns.ts",
+  "src/host-wake-receiving/ordinary-distribution.ts",
+  "src/host-wake-receiving/ordinary-paired-witness.ts",
+  "src/host-wake-receiving/ordinary-target.ts",
+  "src/host-wake-receiving/ordinary-wake.ts",
+  "src/live-activity/ordinary-end.ts",
+  "src/live-activity/ordinary-runtime.ts",
+  "src/ordinary-alerts/ask-dj-outbound.ts",
+  "src/surface-push/composition.ts",
+  "src/surface-push/handler.ts",
+  "src/watch-moment/portable-composition.ts"
+ ],
+ "reference_changes": [
+  ".github/workflows/api-release-artifact.yml",
+  ".github/workflows/deploy-api-worker.yml",
+  "qualification/watch-moment/source-manifest.json",
+  "src/types.ts"
+ ],
+ "source_additions": [
+  "src/ordinary-alerts/provider.ts",
+  "src/surface-push/realm-provider.ts"
+ ],
+ "reference_additions": [
+  "deployment/apple-push-production.json"
+ ]
+};
+
+async function ordinaryApplePushProductionLayer(){
+ const raw=await readFile(join(repo,ordinaryApplePushProductionPath));
+ need(sha(raw)===ordinaryApplePushProductionPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(ordinaryApplePushProductionInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_APPLE_PUSH_PRODUCTION_SOURCE_ONLY' &&
+      delta.base_source==='d24d9b330ed5a1f80a8d0f77fc9cd3af961fb268' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(ordinaryApplePushProductionInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeOrdinaryApplePushProduction(name){
  const raw=await readFile(join(repo,name));
+ if(!ordinaryApplePushProductionInputs.changes.includes(name) &&
+    !ordinaryApplePushProductionInputs.reference_changes.includes(name))return raw;
+ const delta=await ordinaryApplePushProductionLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeOrdinaryPairedEnrollment(name){
+ const raw=await readBeforeOrdinaryApplePushProduction(name);
  if(!ordinaryPairedEnrollmentSources.includes(name) && !ordinaryPairedEnrollmentReferences.includes(name))return raw;
  return wrangler4164Previous(name,raw,await ordinaryPairedEnrollmentLayer());
 }
@@ -863,6 +918,24 @@ export async function sourceSnapshot(){
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
  const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
  const enrollment=await ordinaryPairedEnrollmentLayer();
+ const production=await ordinaryApplePushProductionLayer();
+ need(production.baseline_source_map_sha256===enrollment.effective_source_map_sha256 &&
+      plan.reference_hashes[ordinaryApplePushProductionPath]===ordinaryApplePushProductionPin &&
+      plan.source_provenance.ordinary_apple_push_production_delta_sha256===ordinaryApplePushProductionPin &&
+      plan.source_provenance.ordinary_apple_push_production_source_map_sha256===production.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===production.effective_source_map_sha256);
+ for(const [target,changes,additions] of [[plan.source_hashes,production.changes,production.source_additions],
+     [plan.reference_hashes,production.reference_changes,production.reference_additions]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryApplePushProduction(name))===change.before);
+   target[name]=change.before;
+  }
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryApplePushProductionPath];
  need(enrollment.baseline_source_map_sha256===ordinaryAskDJ.effective_source_map_sha256 &&
       plan.reference_hashes[ordinaryPairedEnrollmentPath]===ordinaryPairedEnrollmentPin &&
       plan.source_provenance.ordinary_paired_enrollment_delta_sha256===ordinaryPairedEnrollmentPin &&
@@ -1034,7 +1107,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryActivityKitRuntimeSource]=activityEntry.before;
  for(const [target,additions] of [[plan.source_hashes,activity.source_additions],[plan.reference_hashes,activity.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
    delete target[name];
   }
  }

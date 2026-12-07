@@ -130,7 +130,7 @@ it("blocks a normal relay after revoke wins over a paused D1 observation", async
     await db.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?)")
       .bind(receiver,registration.apns_token_hash,"lab",event.ha_user_hash,receiver,registration.topic,"sandbox","watchos",registration.topic,registration.categories_json,encrypted.ciphertext,encrypted.nonce).run();
     const pause = receiver==="revoked";
-    const send = rpc("send",{pause,event,registration,env:{APNS_TEAM_ID:"lab",APNS_KEY_ID:"lab",APNS_PRIVATE_KEY:pem,APNS_TOKEN_ENCRYPTION_KEY:encryptionKey}});
+    const send = rpc("send",{pause,event,registration,env:{APNS_ENVIRONMENT:"sandbox",APNS_TEAM_ID:"lab",APNS_KEY_ID:"lab",APNS_PRIVATE_KEY:pem,APNS_TOKEN_ENCRYPTION_KEY:encryptionKey}});
     if (pause) {
       await expect.poll(() => Promise.race([rpc("ready"),send.then(()=>{throw Error("provider preparation ended early");})])).toBe(true);
       const t = Math.floor(Date.now()/1000);
