@@ -452,8 +452,20 @@ class PreparationTests(unittest.TestCase):
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
             | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
+            | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
+
+    def test_ordinary_apple_push_production_source_qualifies_without_deployment_authority(self):
+        delta = v.ordinary_apple_push_production_delta()
+        self.assertIs(delta['production_effect_authorized'], False)
+        self.assertEqual(delta['baseline_source_map_sha256'], v.ORDINARY_PAIRED_ENROLLMENT_MAP)
+        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), delta['effective_source_map_sha256'])
+        self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),
+                         delta['changes']['src/apns.ts']['before'])
+        changed = copy.deepcopy(self.plan)
+        changed['reference_hashes']['deployment/apple-push-production.json'] = '0' * 64
+        self.rejects(changed)
 
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()
@@ -845,6 +857,7 @@ class PreparationTests(unittest.TestCase):
             | v.PORTABLE_MOMENTS_RUNTIME_ADDITIONS | v.ORDINARY_ALERT_RUNTIME_ADDITIONS
             | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
+            | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
