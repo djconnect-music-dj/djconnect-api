@@ -5,6 +5,7 @@
   "bundle_inputs": [
     "src/apns.ts",
     "src/crypto.ts",
+    "src/fetch-redirect.ts",
     "src/http.ts",
     "src/messages.ts",
     "src/surface-push/provider.ts",
@@ -36,6 +37,7 @@
     "qualification/watch-moment/tsconfig.json": "2d75bf4d47a042df344e7419df0a0af066dd6ad63eed7ead8dc8fd85959b558a",
     "src/apns.ts": "e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
+    "src/fetch-redirect.ts": "ab4446cc25018bee5d4165efb6b0e693522873c78865fe92c182b0bf7273b8c7",
     "src/http.ts": "3828f75c474dd5dcab4d5804cbcb48b129bfda684a32ff5261123e50914cbc5f",
     "src/messages.ts": "7c662a1a1fabab90974ccfb6de042d4aaf86e142f25f2d98ef56111856175758",
     "src/surface-push/provider.ts": "e7f7abe7bbc5cc2b1875db877a830be16024b8bc1ffd2c4c212a88a9bec23392",
@@ -51,12 +53,12 @@
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
     "src/watch-moment/index.ts": "912a51b86a68d6ba0376874bc8229a75d86caf26253be9821d8bd9aba0b3cccb",
     "src/watch-moment/payload.ts": "1f86511528493ccd9f1472f0192ea6e89d2e139641e9235bb1a3f3978e4dafd8",
-    "src/watch-moment/relay.ts": "28f8da925d3ca90537c3e3917c091895b86db634c62bc61debc713874bc43acd",
+    "src/watch-moment/relay.ts": "b26f6c927cad14d21d0f3cd65bae3b8551d2774447f398ca6daf1bc26dfbffdf",
     "src/watch-moment/schema.sql": "5085069dd97cf0eefc53a8c84272ffb3e089fd88be1b59093c804ff8eb389431",
     "src/watch-moment/service.ts": "687f6890f27979e7d4c297a61d38a8124e81905d114a1ebfcbfd21e16e44f68e",
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
-    "test/watch-moment.spec.ts": "baee8e1dda1c41a4434d3aa5ead95d4f3208e3d6be42c7472d3606f57189c337",
+    "test/watch-moment.spec.ts": "dfaf6ea7a078efbb3dd40107d1aa24616fd67626b1315c223b8c503ed4132abb",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
   }

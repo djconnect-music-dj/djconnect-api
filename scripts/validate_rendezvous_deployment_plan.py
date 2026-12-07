@@ -2935,8 +2935,55 @@ def ordinary_apple_push_production_delta():
     return delta
 
 
-def read_before_ordinary_apple_push_production(name):
+
+APPLE_PUSH_WORKER_REDIRECT_PATH = 'docs/rendezvous/apple-push-worker-redirect-source-delta-v1.json'
+APPLE_PUSH_WORKER_REDIRECT_PIN = '3c4c91d3c6e8dfb7599c8c5dc79e09657d2310c0392fd7828759109529ccdf72'
+APPLE_PUSH_WORKER_REDIRECT_MAP = '595fcc29c2eb69d2f1319b9ea05d5434d2a37b42c58267df1a39ec808891c86c'
+APPLE_PUSH_WORKER_REDIRECT_INPUTS = {
+    'changes': {'coordinator/host-app-wake/service.ts', 'src/host-wake-receiving/ordinary-wake.ts',
+                'src/live-activity/ordinary-end.ts'},
+    'reference_changes': {
+        'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+        'coordinator/host-app-wake/source-manifest.json', 'coordinator/rich-delivery/source-manifest.json',
+        'qualification/watch-moment/source-manifest.json', 'src/watch-moment/core-authority.ts',
+        'src/watch-moment/relay.ts',
+    },
+    'source_additions': {'src/fetch-redirect.ts'},
+}
+SOURCE_PROVENANCE.update(apple_push_worker_redirect_delta_sha256=APPLE_PUSH_WORKER_REDIRECT_PIN,
+                         apple_push_worker_redirect_source_map_sha256=APPLE_PUSH_WORKER_REDIRECT_MAP)
+
+
+def apple_push_worker_redirect_delta():
+    delta = pinned_working_proof(APPLE_PUSH_WORKER_REDIRECT_PATH, APPLE_PUSH_WORKER_REDIRECT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized',
+                           *APPLE_PUSH_WORKER_REDIRECT_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PUSH_WORKER_REDIRECT_SOURCE_ONLY'
+            and delta['base_source'] == '4994125f6f6e2954b0b76c8861c44ea3f9aa2ed4'
+            and delta['baseline_source_map_sha256'] == ORDINARY_APPLE_PUSH_PRODUCTION_MAP
+            and delta['effective_source_map_sha256'] == APPLE_PUSH_WORKER_REDIRECT_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in APPLE_PUSH_WORKER_REDIRECT_INPUTS.items()))
+    return delta
+
+
+def read_before_apple_push_worker_redirect(name):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_WORKER_REDIRECT_INPUTS['changes'] | APPLE_PUSH_WORKER_REDIRECT_INPUTS['reference_changes']:
+        return raw
+    delta = apple_push_worker_redirect_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    import base64
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and digest(previous) == change['before'])
+    return previous
+
+
+def read_before_ordinary_apple_push_production(name):
+    raw = read_before_apple_push_worker_redirect(name)
     if name not in ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['changes'] | ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['reference_changes']:
         return raw
     delta = ordinary_apple_push_production_delta()
@@ -3410,10 +3457,20 @@ def baseline():
             require(mapping[name] == change['before'] == digest(read_before_ordinary_apple_push_production(name)))
             mapping[name] = change['after']
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_apple_push_worker_redirect(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_APPLE_PUSH_PRODUCTION_MAP)
     refs[ORDINARY_APPLE_PUSH_PRODUCTION_PATH] = ORDINARY_APPLE_PUSH_PRODUCTION_PIN
+    redirect = apple_push_worker_redirect_delta()
+    for mapping, changes in ((sources, redirect['changes']), (refs, redirect['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_apple_push_worker_redirect(name)))
+            mapping[name] = change['after']
+    for name, pin in redirect['source_additions'].items():
+        require(name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        sources[name] = pin
+    require(source_map_digest(sources) == APPLE_PUSH_WORKER_REDIRECT_MAP)
+    refs[APPLE_PUSH_WORKER_REDIRECT_PATH] = APPLE_PUSH_WORKER_REDIRECT_PIN
     return sources, refs
 
 
