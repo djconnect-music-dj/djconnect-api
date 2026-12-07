@@ -2811,7 +2811,7 @@ def ordinary_host_wake_target_policy_delta():
 
 
 def read_before_ordinary_host_wake_target_policy(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_paired_enrollment(name)
     if name not in ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_host_wake_target_policy_delta()['changes'][name])
@@ -2847,10 +2847,50 @@ def ordinary_ask_dj_outbound_delta():
 
 
 def read_before_ordinary_ask_dj_outbound(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_paired_enrollment(name)
     if name not in ORDINARY_ASK_DJ_OUTBOUND_CHANGES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_ask_dj_outbound_delta()['changes'][name])
+
+
+ORDINARY_PAIRED_ENROLLMENT_PATH = 'docs/rendezvous/ordinary-paired-enrollment-source-delta-v1.json'
+ORDINARY_PAIRED_ENROLLMENT_PIN = '6817ad0add564265afb7f10eb728347cd77f388b5b43e2c3885ba825f6d1cd0a'
+ORDINARY_PAIRED_ENROLLMENT_MAP = 'e40d32e6833fe2f948241dfb2a4d7bd08987fe636d6f2478273fbed6ab3b0c52'
+ORDINARY_PAIRED_ENROLLMENT_CHANGES = {
+    'rendezvous-build-inputs.json', 'src/host-wake-receiving/ordinary-distribution.ts',
+    'src/native-push/paired-transport.ts', 'src/ordinary-alerts/paired-authority.ts', 'wrangler.jsonc',
+}
+ORDINARY_PAIRED_ENROLLMENT_REFERENCES = {
+    'coordinator/host-app-wake/source-manifest.json', 'coordinator/installation-principal/source-manifest.json',
+    'coordinator/installation-registry/source-manifest.json', 'coordinator/principal-possession/source-manifest.json',
+    'coordinator/rich-session/source-manifest.json', 'qualification/watch-moment/source-manifest.json', 'wrangler.jsonc',
+}
+SOURCE_PROVENANCE.update(ordinary_paired_enrollment_delta_sha256=ORDINARY_PAIRED_ENROLLMENT_PIN,
+                         ordinary_paired_enrollment_source_map_sha256=ORDINARY_PAIRED_ENROLLMENT_MAP)
+
+
+def ordinary_paired_enrollment_delta():
+    delta = pinned_working_proof(ORDINARY_PAIRED_ENROLLMENT_PATH, ORDINARY_PAIRED_ENROLLMENT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'changes', 'reference_changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_PAIRED_ENROLLMENT_SOURCE_ONLY'
+            and delta['base_source'] == '686f20eb25eda781ba0ea6c5a9a74b666633cfc6'
+            and delta['baseline_source_map_sha256'] == ORDINARY_ASK_DJ_OUTBOUND_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_PAIRED_ENROLLMENT_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == ORDINARY_PAIRED_ENROLLMENT_CHANGES
+            and set(delta['reference_changes']) == ORDINARY_PAIRED_ENROLLMENT_REFERENCES
+            and delta['reference_changes']['wrangler.jsonc'] == delta['changes']['wrangler.jsonc'])
+    return delta
+
+
+def read_before_ordinary_paired_enrollment(name):
+    raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_PAIRED_ENROLLMENT_CHANGES | ORDINARY_PAIRED_ENROLLMENT_REFERENCES:
+        return raw
+    delta = ordinary_paired_enrollment_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
 
 
 def read_before_neutral_paired_runtime(name):
@@ -3289,10 +3329,17 @@ def baseline():
         sources[name] = change['after']
     for mapping, additions in ((sources, ask_dj_outbound['source_additions']), (refs, ask_dj_outbound['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_paired_enrollment(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_ASK_DJ_OUTBOUND_MAP)
     refs[ORDINARY_ASK_DJ_OUTBOUND_PATH] = ORDINARY_ASK_DJ_OUTBOUND_PIN
+    enrollment = ordinary_paired_enrollment_delta()
+    for mapping, changes in ((sources, enrollment['changes']), (refs, enrollment['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_ordinary_paired_enrollment(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == ORDINARY_PAIRED_ENROLLMENT_MAP)
+    refs[ORDINARY_PAIRED_ENROLLMENT_PATH] = ORDINARY_PAIRED_ENROLLMENT_PIN
     return sources, refs
 
 

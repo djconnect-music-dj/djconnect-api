@@ -46,7 +46,7 @@
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
     "test/watch-moment.spec.ts": "21e85e632d4bdde2ee5f78d675c70beec98774e1132a2e2289b9e1676bb85d46",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
-    "worker-configuration.d.ts": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0",
+    "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e",
     ".github/workflows/watch-moment-alert-source.yml": "da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007",
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
     "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a",

@@ -31,7 +31,7 @@
     "src/surface-push/issuer-wire.ts": "c46e0a42e03a49321c8934bc49eb88b6589a7d0506784f771b722d0f6a56a2d8",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
-    "worker-configuration.d.ts": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+    "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
   },
   "parent_source_PR": 168,
   "protected_parent_main": "bd746b0602926720a57b518907b60c66289fcc14",

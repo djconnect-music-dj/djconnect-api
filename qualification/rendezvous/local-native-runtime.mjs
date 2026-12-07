@@ -693,6 +693,34 @@ async function readBeforeOrdinaryAskDJOutbound(name,raw){
  return wrangler4164Previous(name,raw,await ordinaryAskDJOutboundLayer());
 }
 
+const ordinaryPairedEnrollmentPath='docs/rendezvous/ordinary-paired-enrollment-source-delta-v1.json';
+const ordinaryPairedEnrollmentPin='6817ad0add564265afb7f10eb728347cd77f388b5b43e2c3885ba825f6d1cd0a';
+const ordinaryPairedEnrollmentSources=['rendezvous-build-inputs.json','src/host-wake-receiving/ordinary-distribution.ts',
+ 'src/native-push/paired-transport.ts','src/ordinary-alerts/paired-authority.ts','wrangler.jsonc'];
+const ordinaryPairedEnrollmentReferences=['coordinator/host-app-wake/source-manifest.json',
+ 'coordinator/installation-principal/source-manifest.json','coordinator/installation-registry/source-manifest.json',
+ 'coordinator/principal-possession/source-manifest.json','coordinator/rich-session/source-manifest.json',
+ 'qualification/watch-moment/source-manifest.json','wrangler.jsonc'];
+
+async function ordinaryPairedEnrollmentLayer(){
+ const raw=await readFile(join(repo,ordinaryPairedEnrollmentPath));
+ need(sha(raw)===ordinaryPairedEnrollmentPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
+      'production_effect_authorized','changes','reference_changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_PAIRED_ENROLLMENT_SOURCE_ONLY' &&
+      delta.base_source==='686f20eb25eda781ba0ea6c5a9a74b666633cfc6' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryPairedEnrollmentSources) && sameKeys(delta.reference_changes,ordinaryPairedEnrollmentReferences) &&
+      JSON.stringify(delta.reference_changes['wrangler.jsonc'])===JSON.stringify(delta.changes['wrangler.jsonc']));
+ return delta;
+}
+
+async function readBeforeOrdinaryPairedEnrollment(name){
+ const raw=await readFile(join(repo,name));
+ if(!ordinaryPairedEnrollmentSources.includes(name) && !ordinaryPairedEnrollmentReferences.includes(name))return raw;
+ return wrangler4164Previous(name,raw,await ordinaryPairedEnrollmentLayer());
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -769,7 +797,7 @@ async function hostWakeConsentEffectLayer(){
 }
 
 async function readBeforeHostWakeConsentEffect(name){
- const raw=await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
+ const raw=await readBeforePrivateMomentBinding(name,await readBeforeOrdinaryPairedEnrollment(name));
  return wrangler4164Previous(name,raw,await hostWakeConsentEffectLayer());
 }
 
@@ -834,6 +862,19 @@ export async function sourceSnapshot(){
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
  const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
+ const enrollment=await ordinaryPairedEnrollmentLayer();
+ need(enrollment.baseline_source_map_sha256===ordinaryAskDJ.effective_source_map_sha256 &&
+      plan.reference_hashes[ordinaryPairedEnrollmentPath]===ordinaryPairedEnrollmentPin &&
+      plan.source_provenance.ordinary_paired_enrollment_delta_sha256===ordinaryPairedEnrollmentPin &&
+      plan.source_provenance.ordinary_paired_enrollment_source_map_sha256===enrollment.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===enrollment.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,enrollment.changes],[plan.reference_hashes,enrollment.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryPairedEnrollment(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[ordinaryPairedEnrollmentPath];
  need(plan.reference_hashes[ordinaryAskDJOutboundPath]===ordinaryAskDJOutboundPin &&
       plan.source_provenance.ordinary_ask_dj_outbound_delta_sha256===ordinaryAskDJOutboundPin &&
       plan.source_provenance.ordinary_ask_dj_outbound_source_map_sha256===ordinaryAskDJ.effective_source_map_sha256 &&
@@ -845,7 +886,7 @@ export async function sourceSnapshot(){
  }
  for(const [target,additions] of [[plan.source_hashes,ordinaryAskDJ.source_additions],[plan.reference_hashes,ordinaryAskDJ.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeOrdinaryPairedEnrollment(name))===pin);
    delete target[name];
   }
  }
@@ -859,7 +900,7 @@ export async function sourceSnapshot(){
  const earlierTargetScopeSources=new Map();
  for(const [name,change] of Object.entries(ordinaryTargetPolicy.changes)){
   need(plan.source_hashes[name]===change.after);
-  earlierTargetScopeSources.set(name,wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryTargetPolicy));
+  earlierTargetScopeSources.set(name,wrangler4164Previous(name,await readBeforeOrdinaryPairedEnrollment(name),ordinaryTargetPolicy));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[ordinaryTargetPolicyPath];
@@ -1010,7 +1051,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[neutralPairedRuntimeSource]=neutralEntry.before;
  for(const [target,additions] of [[plan.source_hashes,neutral.source_additions],[plan.reference_hashes,neutral.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(earlierTargetScopeSources.get(name)??await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(earlierTargetScopeSources.get(name)??await readBeforeOrdinaryPairedEnrollment(name))===pin);
    delete target[name];
   }
  }
@@ -1083,7 +1124,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,locale.changes],[plan.reference_hashes,locale.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   const raw=await readBeforeHostWakeIntentDispatch(name,await readFile(join(repo,name)));
+   const raw=await readBeforeHostWakeIntentDispatch(name,await readBeforeOrdinaryPairedEnrollment(name));
    wrangler4164Previous(name,raw,locale);
    hashes[name]=change.before;
   }
@@ -1098,7 +1139,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,privateMoment.changes],[plan.reference_hashes,privateMoment.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
+   await readBeforePrivateMomentBinding(name,await readBeforeOrdinaryPairedEnrollment(name));
    hashes[name]=change.before;
   }
  }
