@@ -954,7 +954,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryAskDJ.effective_source_map_sha256);
  for(const [name,change] of Object.entries(ordinaryAskDJ.changes)){
   need(plan.source_hashes[name]===change.after);
-  wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryAskDJ);
+  wrangler4164Previous(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryAskDJ);
   plan.source_hashes[name]=change.before;
  }
  for(const [target,additions] of [[plan.source_hashes,ordinaryAskDJ.source_additions],[plan.reference_hashes,ordinaryAskDJ.reference_additions]]){
@@ -1001,7 +1001,7 @@ export async function sourceSnapshot(){
   plan.source_hashes[name]=change.before;
  }
  for(const [name,pin] of Object.entries(ordinaryDelivery.source_additions)){
-  need(plan.source_hashes[name]===pin && sha(await readBeforeOrdinaryAskDJOutbound(name,await readFile(join(repo,name))))===pin);
+  need(plan.source_hashes[name]===pin && sha(await readBeforeOrdinaryAskDJOutbound(name,await readBeforeOrdinaryApplePushProduction(name)))===pin);
   delete plan.source_hashes[name];
  }
  delete plan.reference_hashes[ordinaryAlertDeliveryPath];
@@ -1015,12 +1015,12 @@ export async function sourceSnapshot(){
  for(const [name,change] of Object.entries(ordinaryOrigin.changes)){
   need(plan.source_hashes[name]===change.after);
   earlierOriginSources.set(name,wrangler4164Previous(name,
-   earlierTargetScopeSources.get(name)??await readFile(join(repo,name)),ordinaryOrigin));
+   earlierTargetScopeSources.get(name)??await readBeforeOrdinaryApplePushProduction(name),ordinaryOrigin));
   plan.source_hashes[name]=change.before;
  }
  for(const [target,additions] of [[plan.source_hashes,ordinaryOrigin.source_additions],[plan.reference_hashes,ordinaryOrigin.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
    delete target[name];
   }
  }
@@ -1036,7 +1036,7 @@ export async function sourceSnapshot(){
  readBeforeOrdinaryAlertRotation(ordinaryAlertRotationSource,priorConsent,ordinaryRotation);
  plan.source_hashes[ordinaryAlertRotationSource]=rotationEntry.before;
  for(const [name,pin] of Object.entries(ordinaryRotation.reference_additions)){
-  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.reference_hashes[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
   delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[ordinaryAlertRotationPath];
@@ -1052,7 +1052,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const current=name===ordinaryAlertReacquisitionSource?priorConsent:await readFile(join(repo,name));
+   const current=name===ordinaryAlertReacquisitionSource?priorConsent:await readBeforeOrdinaryApplePushProduction(name);
    const raw=readBeforeOrdinaryAlertRotation(name,current,ordinaryRotation);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
@@ -1089,7 +1089,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const raw=earlierOriginSources.get(name)??earlierTargetScopeSources.get(name)??await readFile(join(repo,name));
+   const raw=earlierOriginSources.get(name)??earlierTargetScopeSources.get(name)??await readBeforeOrdinaryApplePushProduction(name);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
@@ -1138,7 +1138,7 @@ export async function sourceSnapshot(){
  for(const [target,changes] of [[plan.source_hashes,dispatchConsent.changes],[plan.reference_hashes,dispatchConsent.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(target[name]===change.after);
-   await readBeforeDispatchConsent(name,await readFile(join(repo,name)));
+   await readBeforeDispatchConsent(name,await readBeforeOrdinaryApplePushProduction(name));
    target[name]=change.before;
   }
  }
@@ -1151,7 +1151,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===askDJCredentialFence.effective_source_map_sha256);
  for(const [name,change] of Object.entries(askDJCredentialFence.changes)){
   need(plan.source_hashes[name]===change.after);
-  await readBeforeAskDJCredentialFence(name,await readFile(join(repo,name)));
+  await readBeforeAskDJCredentialFence(name,await readBeforeOrdinaryApplePushProduction(name));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[askDJCredentialFencePath];
@@ -1174,7 +1174,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===widgetTestFlight.effective_source_map_sha256);
  for(const [name,change] of Object.entries(widgetTestFlight.changes)){
   need(plan.source_hashes[name]===change.after);
-  await readBeforeWidgetTestFlight(name,await readFile(join(repo,name)));
+  await readBeforeWidgetTestFlight(name,await readBeforeOrdinaryApplePushProduction(name));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[widgetTestFlightPath];
