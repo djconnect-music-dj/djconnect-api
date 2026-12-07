@@ -32,6 +32,7 @@ const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_
  WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
  AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
  AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND d.retired=0
+ AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}
  AND a.paired_origin_challenge_id IS NOT NULL
  AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
   WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
@@ -41,7 +42,7 @@ type Realm="sandbox"|"production";
 interface Role {native_evidence_expires_at_ms:number;evidence_expires_at_ms:number;role_core_public_key_spki_b64:string}
 interface Target {
  original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string;
- paired_origin_challenge_id:string;
+ paired_origin_challenge_id:string; lease_expires_at_ms:number|null;
 }
 interface Attempt {challenge_json:string;deadline_ms:number}
 
@@ -104,12 +105,14 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    const key=await w.run(()=>crypto.subtle.importKey("spki",rawKey,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]));
    const signature=bytes(input.role_core_signature_b64url,64);
    need(await w.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,ordinaryOutboundWakeSigningBytes(challenge,command))));
-   const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,a.paired_origin_challenge_id,d.build ${targetSQL}
+   const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,a.paired_origin_challenge_id,d.build,
+    json_extract(a.challenge_json,'$.lease_expires_at_ms') AS lease_expires_at_ms ${targetSQL}
     AND a.purpose_id=?`).bind(...targetIdentity,command.purpose_id).first<Target>());
    need(target && live());
    const original=decodeNativeOriginal(JSON.parse(target.original_json));
    need(original.core_purpose_id===command.purpose_id && original.generation===command.generation && original.revision===command.revision);
-   const expires=Math.min(pending.deadline_ms,original.original_wake_expires_at_ms,original.original_display_expires_at_ms);
+   const expires=Math.min(pending.deadline_ms,original.original_wake_expires_at_ms,original.original_display_expires_at_ms,
+    target.lease_expires_at_ms ?? original.original_wake_expires_at_ms);
    const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now));
    need(release.signedEnvironmentReceiptSha256===target.distribution_receipt_sha256 && original.target.host_bundle_id===release.bundle);
    const selected=providers[release.environment];

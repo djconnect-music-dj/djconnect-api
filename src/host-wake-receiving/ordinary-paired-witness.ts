@@ -140,6 +140,7 @@ export async function resolveOrdinaryHostWakeWitness(db: D1Database, request: Re
    .first<{expires_at_ms:number;assertion_counter:number;asserted_bundle_version:string;role_core_public_key_spki_b64:string}>());
   need(row && typeof row.role_core_public_key_spki_b64 === "string" && live() && window.check() < row.expires_at_ms, unavailable, 503);
   return Object.freeze({original, expiresAt: row.expires_at_ms, credentialID: credential.id, installationID: credential.ha_install_id,
+   pairedEvidenceExpiresAt: pair.evidence_expires_at_ms,
    pairingGeneration: pair.pairing_generation, assertionCounter: row.assertion_counter, scopeDigest: pairHash,
    assertedBundleVersion: row.asserted_bundle_version, roleCoreSPKI: row.role_core_public_key_spki_b64});
  } finally { window.close(); }

@@ -1,6 +1,6 @@
 /** Server-only APNs authentication. This module performs no fetch or environment lookup. */
 import { base64Url } from "../crypto";
-import type { AppEnv } from "../types";
+import type { ApnsEnvironment, AppEnv } from "../types";
 import { need, SurfaceError } from "./wire";
 
 export type ProviderConfiguration = Pick<AppEnv, "APNS_TEAM_ID" | "APNS_KEY_ID" | "APNS_PRIVATE_KEY">;
@@ -56,5 +56,46 @@ export function createSurfaceProvider(configuration: ProviderConfiguration, cloc
    }
   },
   close() { closed = true; cached = null; key = null; pem = ""; },
+ };
+}
+
+// The Worker uses one APNs endpoint per realm. Keep the signer separate from
+// request guards so a closed request cannot invalidate another request's token.
+const realmSigners = new Map<ApnsEnvironment, {
+ configuration: ProviderConfiguration;
+ provider: SurfaceProvider;
+}>();
+
+export function openRealmProvider(environment: ApnsEnvironment, configuration: ProviderConfiguration,
+ clock: () => number = Date.now): SurfaceProvider {
+ const requested = Object.freeze({
+  APNS_TEAM_ID: configuration.APNS_TEAM_ID,
+  APNS_KEY_ID: configuration.APNS_KEY_ID,
+  APNS_PRIVATE_KEY: configuration.APNS_PRIVATE_KEY,
+ });
+ let closed = false, highWater = 0;
+ const check = () => {
+  const now = clock();
+  need(!closed && Number.isSafeInteger(now) && now >= highWater && now >= 0, "surface_provider_not_admitted", 503);
+  highWater = now;
+ };
+ return {
+  async authorizeProvider() {
+   check();
+   let entry = realmSigners.get(environment);
+   if (!entry || entry.configuration.APNS_TEAM_ID !== requested.APNS_TEAM_ID ||
+       entry.configuration.APNS_KEY_ID !== requested.APNS_KEY_ID ||
+       entry.configuration.APNS_PRIVATE_KEY !== requested.APNS_PRIVATE_KEY) {
+    const next = {configuration: requested, provider: createSurfaceProvider(requested)};
+    entry?.provider.close();
+    realmSigners.set(environment, next);
+    entry = next;
+   }
+   const result = await entry.provider.authorizeProvider();
+   check();
+   need(realmSigners.get(environment) === entry, "surface_provider_not_admitted", 503);
+   return result;
+  },
+  close() { closed = true; },
  };
 }

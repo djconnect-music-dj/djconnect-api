@@ -4,7 +4,7 @@ import {readFirstKeyBody} from "../native-push/first-key-service";
 import {selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
 import {unseal} from "../surface-push/crypto";
 import {bytes,closed,hex,id} from "../surface-push/issuer-wire";
-import {createSurfaceProvider,type ProviderConfiguration} from "../surface-push/provider";
+import {openRealmProvider,type ProviderConfiguration} from "../surface-push/provider";
 import {encodeRichActivityUpdate,RICH_ACTIVITY_PROFILE} from "../surface-push/rich-activity-fragments";
 import {canonical,need} from "../surface-push/wire";
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
@@ -186,7 +186,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
     activityTargetTokenAAD(credential.id,retainedTarget.original_json)));
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
    const body=endBody(retainedTarget.attributes_utf8_b64u,issued,pending.deadline_ms,guard());
-   const provider=createSurfaceProvider(config,guard);
+   const provider=openRealmProvider(release.environment, config, guard);
    let authorization:string;
    try { authorization=await w.run(()=>provider.authorizeProvider()); }
    finally {provider.close();}

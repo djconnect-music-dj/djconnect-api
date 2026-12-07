@@ -4,7 +4,6 @@ import {readFirstKeyBody} from "../native-push/first-key-service";
 import {markRegistrationError} from "../repositories/registrations";
 import {canonical, need, SurfaceError} from "../surface-push/wire";
 import type {AppEnv, Registration} from "../types";
-import {existingRelaySender} from "../watch-moment/relay";
 import {boundedWork} from "../watch-moment/service";
 import {admitOrdinaryAlertDelivery, ordinaryAskDJDecisionSQL, ordinaryAskDJEnabled, type OrdinaryAskDJFlags} from "./delivery";
 import {
@@ -13,6 +12,7 @@ import {
  type AskDJChallenge, type AskDJOriginal,
 } from "./ask-dj-wire";
 import {ordinaryAlertNowSQL as nowSQL, resolveOrdinaryPairedAlertIdentity} from "./paired-authority";
+import {ordinaryMobileAlertSender} from "./provider";
 
 type State="pending"|"reserved"|"dispatching"|"provider_accepted"|"provider_rejected"|"withheld";
 type ReceiptRow={state:Exclude<State,"pending">;provider_status:number|null};
@@ -133,6 +133,8 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    need(claimAt<deadline && deadline<=Math.min(original.expires_at_ms,identity.pair.evidence_expires_at_ms,
     claimAt+outboundAskDJChallengeMs),conflict,409);
    const {recipient,fence}=await currentRecipient(original);
+   const send=ordinaryMobileAlertSender(env,recipient.apns_environment,now,fetcher);
+   need(send,outboundAskDJUnavailable,503);
    const claimSQL="("+exactJournal+") AND ("+livePublication+") AND "+authoritySQL+" AND "+fence.sql;
    const claimValues=[...exact,...authorityValues,...fence.values];
    const reserved=await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state='reserved'
@@ -155,7 +157,6 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    let providerStatus:number|null=null;
    let invalidRecipient=false;
    try {
-    const send=existingRelaySender(env,now,fetcher);
     const reply=await boundedWork(send(recipient,payload,{
      expiresAt:Math.min(deadline,original.expires_at_ms),
      signal,

@@ -86,7 +86,8 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
    ["/v1/push/live-activity/ordinary/target/challenge", "live_activity_runtime_unavailable"],
   ]) {
    const response = await worker.fetch(new Request("https://api.djconnect.dev" + path, { method: "POST" }),
-    env, createExecutionContext());
+    {...env, ORDINARY_ALERT_CONSENT_ENABLED:"0", ORDINARY_ASK_DJ_ENABLED:"0",
+     ORDINARY_MOMENTS_ENABLED:"0", ORDINARY_ACTIVITYKIT_ENABLED:"0"}, createExecutionContext());
    expect(response.status).toBe(503);
    expect(await response.json()).toMatchObject({error});
   }

@@ -20,7 +20,7 @@ export interface SurfaceOptions {
  db: D1Database;
  encryptionKey: string;
  /** Server-owned adapter; absent by default. No provider credential is read or provisioned here. */
- authorizeProvider?: () => Promise<string>;
+ authorizeProvider?: (environment: Principal["environment"]) => Promise<string>;
  fetcher?: typeof fetch;
  activityProfiles?: readonly ActivityProfile[];
  /** Trusted Core authority. Returns the expiry of a current, exactly scoped approval. */
@@ -126,7 +126,7 @@ export function createSurfacePushHandler(options: SurfaceOptions): (request: Req
      try {
       need(row.ciphertext && row.nonce, "surface_token_unavailable", 503);
       token = await unseal(row.ciphertext, row.nonce, options.encryptionKey, aad(p, row));
-      authorization = await options.authorizeProvider();
+      authorization = await options.authorizeProvider(p.environment);
       need(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authorization), "surface_provider_not_admitted", 503);
      } catch { await store.finish(p, input, claim, "not_sent"); return receipt(p, input, id, await store.operation(p, input.operation_id), false); }
      let expiresAt = body.expiresAt;

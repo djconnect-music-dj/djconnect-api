@@ -35,6 +35,12 @@ const testEnv = {
 	DJCONNECT_RELAY_SECRET: EXAMPLE_RELAY_SECRET,
 	DJCONNECT_PAIRING_ISSUER_SECRET: EXAMPLE_PAIRING_ISSUER_SECRET,
 	DJCONNECT_SMOKE_TEST_MODE: "disabled",
+	// These tests exercise the legacy delivery contract. Signed delivery and
+	// rollout gates are exercised against the ordinary-push D1 migrations.
+	ORDINARY_ALERT_CONSENT_ENABLED: "0",
+	ORDINARY_ASK_DJ_ENABLED: "0",
+	ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED: "0",
+	ORDINARY_MOMENTS_ENABLED: "0",
 };
 
 describe("DJConnect API worker", () => {
@@ -1333,11 +1339,20 @@ describe("DJConnect API worker", () => {
 		});
 		const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", { status: 200 }));
 
-		const event = await dispatch("/v1/push/event", {
+		const payload = {
 			ha_install_id: "example-ha-install",
 			event_type: "ask_dj_response",
 			client_types: ["ios", "watchos"],
-		}, installAuth);
+		};
+		const withoutProduction = await dispatch("/v1/push/event", payload, installAuth);
+		expect(await withoutProduction.json()).toMatchObject({ matched: 2, delivered: 0, failed: 2 });
+		expect(fetchMock).not.toHaveBeenCalled();
+		const productionEnvironment = {
+			...testEnv,
+			APNS_PRODUCTION_KEY_ID: "PROD123456",
+			APNS_PRODUCTION_PRIVATE_KEY: await makePrivateKeyPem(),
+		};
+		const event = await dispatchWithHeaders("/v1/push/event", payload, { authorization: installAuth }, productionEnvironment);
 		const body = await event.json() as { matched: number; delivered: number; failed: number };
 
 		expect(event.status).toBe(200);
