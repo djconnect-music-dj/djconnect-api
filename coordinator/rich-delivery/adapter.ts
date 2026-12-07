@@ -1,3 +1,4 @@
+import { rejectRedirect } from "../../src/fetch-redirect";
 import {checkOriginalRichData, decodeRichCarrier, prepareApnsData, type OriginalRichData} from '../rich-session/profile-data';
 
 /** Server-only composition ports. These are not request JSON, a permission wire,
@@ -108,10 +109,11 @@ export function createRichDeliveryAdapter(ports:RichDeliveryPorts){
         const url=(environment==='sandbox'?'https://api.sandbox.push.apple.com':'https://api.push.apple.com')+'/3/device/'+token;
         const init:RequestInit={method:'POST',headers:{authorization:'bearer '+authorization,'apns-push-type':'liveactivity',
           'apns-topic':topic,'apns-expiration':String(Math.floor(expiresAt/1000)),'apns-priority':'5','content-type':'application/json'},
-          body:body.body_utf8,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(10000,expiresAt-final)))])};
+          body:body.body_utf8,redirect:'manual',signal:AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(10000,expiresAt-final)))])};
         // Last synchronous owner check immediately before the sole outbound call.
         guard();attempted=true;
         const response=await fetcher.call(ports,url,init);
+        rejectRedirect(response);
         observation=Object.freeze({outcome:response.status===200?'provider_accepted':'provider_rejected',status:response.status});
         // An APNs response is an observation, not device delivery or permission.
       }catch{

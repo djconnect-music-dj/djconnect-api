@@ -1,3 +1,4 @@
+import { rejectRedirect } from "../../src/fetch-redirect";
 import {base64Url,sha256Hex} from '../../src/crypto';
 import {seal,unseal} from '../../src/surface-push/crypto';
 import {BODY,PREFIX,VERSION,canonical,integer,need,original,read,WakeError,type Input,type Kind,type OriginalPurpose} from './wire';
@@ -62,8 +63,8 @@ export function createHostAppWakeService(ports:WakePorts){
    if(!marked)return receipt(p.purpose_id,i.operation_id);
    markerUncertain=false;const at=current();
    const url=(p.apns_environment==='sandbox'?'https://api.sandbox.push.apple.com':'https://api.push.apple.com')+'/3/device/'+token;
-   const init:RequestInit={method:'POST',headers:{authorization:'bearer '+auth,'apns-push-type':'background','apns-topic':p.target.host_bundle_id,'apns-priority':'5','apns-expiration':String(Math.floor(op.expires_at/1000)),'content-type':'application/json'},body:BODY,redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(10000,op.expires_at-at)))])};
-   current();attempted=true;const result=await fetcher.call(ports,url,init);status=result.status;outcome=status===200?'provider_accepted':'provider_rejected';
+   const init:RequestInit={method:'POST',headers:{authorization:'bearer '+auth,'apns-push-type':'background','apns-topic':p.target.host_bundle_id,'apns-priority':'5','apns-expiration':String(Math.floor(op.expires_at/1000)),'content-type':'application/json'},body:BODY,redirect:'manual',signal:AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(10000,op.expires_at-at)))])};
+   current();attempted=true;const result=await fetcher.call(ports,url,init);rejectRedirect(result);status=result.status;outcome=status===200?'provider_accepted':'provider_rejected';
    if(status===410)await store.invalidate(p.purpose_id,i.generation!,i.revision!);
   }catch{outcome=attempted||markerUncertain?'unknown':'not_sent';}
   try{await store.finish(p.purpose_id,i.operation_id,op.claim_id,outcome,status);}catch{return json({version:VERSION,purpose_id:p.purpose_id,operation_id:i.operation_id,operation_state:'unknown'},202);}

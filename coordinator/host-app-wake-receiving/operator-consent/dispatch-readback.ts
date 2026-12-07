@@ -131,7 +131,7 @@ export async function readWakeDispatchConsent(env: WakeDispatchConsentEnv, input
   'host_wake_consent_distinct_keys', 503);
   check();
   const response = await window.run(() => fetcher(origin + DISPATCH_PATH, {
-   method: 'POST', redirect: 'error', cache: 'no-store', signal: window.signal, body,
+   method: 'POST', redirect: 'manual', cache: 'no-store', signal: window.signal, body,
    headers: {'content-type': 'application/json', [REQUEST_SIGNATURE]: base64Url(signature)},
   }));
   const proofSignature = decodeConsentSignature(response.headers.get(RESPONSE_SIGNATURE));

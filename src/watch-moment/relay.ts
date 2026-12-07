@@ -1,3 +1,4 @@
+import { rejectRedirect } from "../fetch-redirect";
 import { sendApns, type Fetcher } from "../apns";
 import { sha256Hex } from "../crypto";
 import type { AppEnv, Registration } from "../types";
@@ -29,8 +30,9 @@ export function existingRelaySender(env: AppEnv, now: () => number, fetcher: Fet
 			need(remaining > 0 && !context.signal.aborted, "moment_expired", 409);
 			const headers = new Headers(init?.headers);
 			for (const [key, value] of Object.entries(context.headers)) headers.set(key, value);
-			const result = await fetcher(input, { ...init, headers, redirect: "error",
+			const result = await fetcher(input, { ...init, headers, redirect: "manual",
 				signal: AbortSignal.any([context.signal, AbortSignal.timeout(Math.max(1, Math.min(10_000, remaining)))]) });
+			rejectRedirect(result);
 			const retry = result.headers.get("retry-after");
 			if (retry && /^\d{1,9}$/.test(retry)) retryAfterMs = Math.min(300_001, Number(retry) * 1000);
 			else if (retry && retry.length <= 128) {

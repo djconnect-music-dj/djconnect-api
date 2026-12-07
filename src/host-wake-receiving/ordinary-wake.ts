@@ -1,3 +1,4 @@
+import { rejectRedirect } from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
 import {readFirstKeyBody} from "../native-push/first-key-service";
@@ -144,9 +145,10 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    claimed={attempt,claimID,purposeID:command.purpose_id};
    const at=guard();
    const apns=(release.environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+token;
-   const response=await fetcher(apns,{method:"POST",redirect:"error",signal:AbortSignal.any([w.signal,AbortSignal.timeout(expires-at)]),
+   const response=await fetcher(apns,{method:"POST",redirect:"manual",signal:AbortSignal.any([w.signal,AbortSignal.timeout(expires-at)]),
     headers:{authorization:"bearer "+authorization,"apns-push-type":"background","apns-topic":release.bundle,
      "apns-priority":"5","apns-expiration":String(Math.floor(expires/1000)),"content-type":"application/json"},body:BODY});
+   rejectRedirect(response);
    const providerStatus=response.status;
    need(Number.isInteger(providerStatus) && providerStatus>=100 && providerStatus<=599);
    const outcome=providerStatus===200?"provider_accepted":"provider_rejected";
