@@ -1,7 +1,7 @@
 import {base64Decode,base64Encode} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
 import {selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
-import {openRealmProvider} from "../surface-push/provider";
+import {openRealmProvider} from "../surface-push/realm-provider";
 import {need} from "../surface-push/wire";
 import type {ApnsEnvironment,AppEnv} from "../types";
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";

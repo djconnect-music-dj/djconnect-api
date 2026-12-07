@@ -5,7 +5,8 @@ import { createSurfaceIssuer } from "./issuer";
 import { createSurfaceEnrollment } from "./enrollment";
 import { ENROLLMENT_PREFIX } from "./enrollment-wire";
 import { createSurfacePushHandler } from "./handler";
-import { openRealmProvider, type SurfaceProvider } from "./provider";
+import { openRealmProvider } from "./realm-provider";
+import { type SurfaceProvider } from "./provider";
 import { need } from "./wire";
 
 const fields = ["DB", "APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_SANDBOX_KEY_ID",

@@ -1,6 +1,7 @@
 import { sha256Hex } from "../crypto";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
-import { openRealmProvider, type ProviderConfiguration } from "../surface-push/provider";
+import { openRealmProvider } from "../surface-push/realm-provider";
+import { type ProviderConfiguration } from "../surface-push/provider";
 import type { ApnsEnvironment } from "../types";
 
 const unavailable = "host_wake_ordinary_distribution_unavailable";

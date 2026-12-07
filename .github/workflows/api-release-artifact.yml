@@ -33,14 +33,27 @@ jobs:
           export const RELEASE_VERSION = "${version}";
           export const RELEASE_SOURCE_SHA = "${CANDIDATE_SHA}";
           EOF
-          npx wrangler deploy --dry-run --outdir bundle
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from "node:fs";
+          import JSON5 from "json5";
+          const base = JSON5.parse(readFileSync("wrangler.jsonc", "utf8"));
+          const profile = JSON.parse(readFileSync("deployment/apple-push-production.json", "utf8"));
+          if (Object.keys(profile.vars).some(name => Object.hasOwn(base.vars, name)) || base.secrets) {
+            throw new Error("Overlapping API push release settings");
+          }
+          writeFileSync(".wrangler-api-production.jsonc", JSON.stringify({
+            ...base, vars: { ...base.vars, ...profile.vars }, secrets: profile.secrets,
+          }));
+          JS
+          npx wrangler deploy --config .wrangler-api-production.jsonc --dry-run --outdir bundle
           sed -i '/sourceMappingURL=/d' bundle/index.js
           rm -f bundle/README.md bundle/index.js.map
           test -f bundle/index.js
           grep -F "${CANDIDATE_SHA}" bundle/index.js >/dev/null
           mkdir release
           cp -R bundle migrations release/
-          cp package.json package-lock.json wrangler.jsonc release/
+          cp package.json package-lock.json release/
+          cp .wrangler-api-production.jsonc release/wrangler.jsonc
           cp LICENSE THIRD_PARTY_NOTICES.md release/
           mkdir -p release/docs/rendezvous
           cp docs/rendezvous/THIRD_PARTY_LICENSES_V1.md release/docs/rendezvous/

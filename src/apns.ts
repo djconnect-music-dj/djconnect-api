@@ -2,7 +2,7 @@ import { base64Url, decryptSecret } from "./crypto";
 import { notificationText, resolveSupportedLanguage, type SupportedLanguage } from "./messages";
 import type { AnnouncementHint, ApnsEnvironment, ApnsResult, AppEnv, EventType, Registration } from "./types";
 import { sanitizeAnnouncementHint } from "./validation";
-import { openRealmProvider } from "./surface-push/provider";
+import { openRealmProvider } from "./surface-push/realm-provider";
 
 export type Fetcher = typeof fetch;
 

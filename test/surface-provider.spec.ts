@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { createSurfaceProvider, openRealmProvider, type ProviderConfiguration } from "../src/surface-push/provider";
+import { createSurfaceProvider, type ProviderConfiguration } from "../src/surface-push/provider";
+import { openRealmProvider } from "../src/surface-push/realm-provider";
 
 const NOW = Date.UTC(2026, 9, 22), REFRESH = 50 * 60000;
 let configuration: ProviderConfiguration, publicKey: CryptoKey;
