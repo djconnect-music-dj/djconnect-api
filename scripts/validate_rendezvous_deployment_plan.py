@@ -2749,7 +2749,7 @@ def ordinary_alert_delivery_delta():
 
 
 def read_before_ordinary_alert_delivery(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_ordinary_apple_push_production(name)
     if name not in ORDINARY_ALERT_DELIVERY_SOURCES:
         return raw
     return restore_pinned_dependency_input(raw, ordinary_alert_delivery_delta()['changes'][name])
@@ -2885,8 +2885,71 @@ def ordinary_paired_enrollment_delta():
     return delta
 
 
-def read_before_ordinary_paired_enrollment(name):
+ORDINARY_APPLE_PUSH_PRODUCTION_PATH = 'docs/rendezvous/ordinary-apple-push-production-source-delta-v1.json'
+ORDINARY_APPLE_PUSH_PRODUCTION_PIN = '7ea397f5292e865c4549c2b8916d65360d2bc498f8f144a8292820e392e8e64f'
+ORDINARY_APPLE_PUSH_PRODUCTION_MAP = '0ca72272899906b3edbf4fd1942529e993552f3a71dc36197128b5eb21f82dde'
+ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS = {
+    'changes': {
+    'src/apns.ts',
+    'src/host-wake-receiving/ordinary-distribution.ts',
+    'src/host-wake-receiving/ordinary-paired-witness.ts',
+    'src/host-wake-receiving/ordinary-target.ts',
+    'src/host-wake-receiving/ordinary-wake.ts',
+    'src/live-activity/ordinary-end.ts',
+    'src/live-activity/ordinary-runtime.ts',
+    'src/ordinary-alerts/ask-dj-outbound.ts',
+    'src/surface-push/composition.ts',
+    'src/surface-push/handler.ts',
+    'src/watch-moment/portable-composition.ts',
+},
+    'reference_changes': {
+    '.github/workflows/api-release-artifact.yml',
+    '.github/workflows/deploy-api-worker.yml',
+    'qualification/watch-moment/source-manifest.json',
+    'src/types.ts',
+},
+    'source_additions': {
+    'src/ordinary-alerts/provider.ts',
+    'src/surface-push/realm-provider.ts',
+},
+    'reference_additions': {
+    'deployment/apple-push-production.json',
+},
+}
+SOURCE_PROVENANCE.update(ordinary_apple_push_production_delta_sha256=ORDINARY_APPLE_PUSH_PRODUCTION_PIN,
+                         ordinary_apple_push_production_source_map_sha256=ORDINARY_APPLE_PUSH_PRODUCTION_MAP)
+
+
+def ordinary_apple_push_production_delta():
+    delta = pinned_working_proof(ORDINARY_APPLE_PUSH_PRODUCTION_PATH, ORDINARY_APPLE_PUSH_PRODUCTION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized',
+                           *ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_ORDINARY_APPLE_PUSH_PRODUCTION_SOURCE_ONLY'
+            and delta['base_source'] == 'd24d9b330ed5a1f80a8d0f77fc9cd3af961fb268'
+            and delta['baseline_source_map_sha256'] == ORDINARY_PAIRED_ENROLLMENT_MAP
+            and delta['effective_source_map_sha256'] == ORDINARY_APPLE_PUSH_PRODUCTION_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS.items()))
+    return delta
+
+
+def read_before_ordinary_apple_push_production(name):
     raw = safe_path(name).read_bytes()
+    if name not in ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['changes'] | ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['reference_changes']:
+        return raw
+    delta = ordinary_apple_push_production_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    import base64
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and digest(previous) == change['before'])
+    return previous
+
+
+def read_before_ordinary_paired_enrollment(name):
+    raw = read_before_ordinary_apple_push_production(name)
     if name not in ORDINARY_PAIRED_ENROLLMENT_CHANGES | ORDINARY_PAIRED_ENROLLMENT_REFERENCES:
         return raw
     delta = ordinary_paired_enrollment_delta()
@@ -3244,7 +3307,7 @@ def baseline():
     sources[name] = change['after']
     for mapping, additions in ((sources, activity['source_additions']), (refs, activity['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_apple_push_production(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_ACTIVITYKIT_RUNTIME_MAP)
     refs[ORDINARY_ACTIVITYKIT_RUNTIME_PATH] = ORDINARY_ACTIVITYKIT_RUNTIME_PIN
@@ -3340,6 +3403,17 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == ORDINARY_PAIRED_ENROLLMENT_MAP)
     refs[ORDINARY_PAIRED_ENROLLMENT_PATH] = ORDINARY_PAIRED_ENROLLMENT_PIN
+    production = ordinary_apple_push_production_delta()
+    for mapping, changes, additions in ((sources, production['changes'], production['source_additions']),
+                                        (refs, production['reference_changes'], production['reference_additions'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_ordinary_apple_push_production(name)))
+            mapping[name] = change['after']
+        for name, pin in additions.items():
+            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == ORDINARY_APPLE_PUSH_PRODUCTION_MAP)
+    refs[ORDINARY_APPLE_PUSH_PRODUCTION_PATH] = ORDINARY_APPLE_PUSH_PRODUCTION_PIN
     return sources, refs
 
 

@@ -422,7 +422,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
 		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey) as ArrayBuffer);
 		const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...providerBytes)) + "\n-----END PRIVATE KEY-----";
-		const appEnv = { DB: env.DB, APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: pem,
+		const appEnv = { DB: env.DB, APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "LEGACY0001", APNS_PRIVATE_KEY: pem,
+			APNS_ENVIRONMENT: "sandbox", APNS_PRODUCTION_KEY_ID: "PROD123456", APNS_PRODUCTION_PRIVATE_KEY: pem,
 			APNS_TOKEN_ENCRYPTION_KEY: key } as AppEnv;
 		const fetcher = vi.fn(async () => new Response("{}", { status: 200 }));
 		let proofs = 0;
@@ -520,7 +521,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const bytes = await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer;
 		const privateKey = ["-----BEGIN", " PRIVATE KEY-----\n", btoa(String.fromCharCode(...new Uint8Array(bytes))), "\n-----END", " PRIVATE KEY-----"].join("");
 		const fetcher = vi.fn(async (_u: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
-		const appEnv = { APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: privateKey,
+		const appEnv = { APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "LEGACY0001", APNS_PRIVATE_KEY: privateKey,
+			APNS_ENVIRONMENT: "sandbox", APNS_PRODUCTION_KEY_ID: "PROD123456", APNS_PRODUCTION_PRIVATE_KEY: privateKey,
 			APNS_TOKEN_ENCRYPTION_KEY: key, DJCONNECT_SMOKE_TEST_MODE: "enabled" } as AppEnv;
 		const { service } = setup({ send: existingRelaySender(appEnv, () => now, fetcher) }, clientType);
 		expect((await service.dispatch(e, signal())).state).toBe("provider_accepted");

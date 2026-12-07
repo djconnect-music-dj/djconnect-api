@@ -58,8 +58,10 @@ async function post(path: string, value: unknown, token = credential.token, db =
  const ctx = createExecutionContext();
  const response = await worker.fetch(new Request("https://api.djconnect.dev/v1/push/"+path, {method: "POST",
   headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value)}),
-  {...env, DB: db, APNS_TEAM_ID: "fixture", APNS_KEY_ID: "fixture", APNS_TOKEN_ENCRYPTION_KEY: encryption,
-   APNS_PRIVATE_KEY: providerKey, ...flags}, ctx);
+  {...env, DB: db, APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "fixture", APNS_TOKEN_ENCRYPTION_KEY: encryption,
+   APNS_PRIVATE_KEY: providerKey, APNS_PRODUCTION_KEY_ID: "PROD123456",
+   APNS_PRODUCTION_PRIVATE_KEY: providerKey, ORDINARY_ALERT_CONSENT_ENABLED:"0", ORDINARY_ASK_DJ_ENABLED:"0",
+   ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED:"0", ORDINARY_MOMENTS_ENABLED:"0", ...flags}, ctx);
  await waitOnExecutionContext(ctx);
  return response;
 }
@@ -255,7 +257,9 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   await preparePortable(realm);
   const proof = await consume();
   const path = "moments/outbound/ios/dispatch";
-  const responses = await Promise.all([postPortable(path, proof), postPortable(path, proof)]);
+  const send = () => post(path, proof, credential.token, env.DB, {...portableFlags,
+   APNS_SANDBOX_KEY_ID:"SBOX123456", APNS_SANDBOX_PRIVATE_KEY:providerKey});
+  const responses = await Promise.all([send(), send()]);
   expect(responses.map(response => response.status).sort()).toEqual([200,403]);
   const accepted = responses.find(response => response.status === 200)!;
   expect(await accepted.json()).toMatchObject({state: "provider_accepted", provider_status: 200});
@@ -263,8 +267,43 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   const [url, init] = fetcher.mock.calls[0]!;
   expect(String(url)).toBe(`https://${realm === "sandbox" ? "api.sandbox" : "api"}.push.apple.com/3/device/`+"e".repeat(64));
   expect(new Headers(init!.headers).get("apns-topic")).toBe(appTopic);
+  const authorization = new Headers(init!.headers).get("authorization")!;
+  const header = JSON.parse(atob(authorization.slice("bearer ".length).split(".")[0]!));
+  expect(header.kid).toBe(realm === "sandbox" ? "SBOX123456" : "PROD123456");
   expect(JSON.parse(String(init!.body))).toMatchObject({aps:{category:"DJCONNECT_MOMENT_V1",alert:{title:"DJConnect · Nieuw DJ Moment"}}});
   expect((await challenge()).status).toBe(409);
+ });
+
+ it("fails closed on a partial sandbox override and preserves the replay fence", async () => {
+  await preparePortable("sandbox");
+  const proof = await consume();
+  const path = "moments/outbound/ios/dispatch";
+  const override = {APNS_SANDBOX_KEY_ID:"SBOX123456"};
+  const partial = await post(path, proof, credential.token, env.DB, {...portableFlags,...override});
+  expect(partial.status).toBe(503);
+  expect(fetcher).not.toHaveBeenCalled();
+
+  const replay = await post(path, proof, credential.token, env.DB,
+   {...portableFlags,...override,APNS_SANDBOX_PRIVATE_KEY:providerKey});
+  expect(replay.status).toBe(403);
+  expect(fetcher).not.toHaveBeenCalled();
+ });
+
+ it("does not send a production alert with the existing sandbox signer", async () => {
+  await preparePortable("production");
+  const moment = await consume();
+  const unconfigured = {APNS_PRODUCTION_PRIVATE_KEY:""};
+  const momentResponse = await post("moments/outbound/ios/dispatch",moment,credential.token,env.DB,
+   {...portableFlags,...unconfigured});
+  expect(momentResponse.status).toBe(503);
+
+  await commitAlertChoice("ask_dj");
+  const original = askDJOriginal({kind:"history",history_revision:32,client_message_id:askDJMessageID,needs_confirmation:false});
+  const askDJ = await issueAskDJ(original);
+  const askDJResponse = await post(askDJOutboundPath+"/dispatch",askDJ,credential.token,env.DB,
+   {...askDJFlags,...unconfigured});
+  expect(askDJResponse.status).toBe(503);
+  expect(fetcher).not.toHaveBeenCalled();
  });
 
  it("will not convert a bare installation, provisional pairing or missing opt-in to a grant", async () => {

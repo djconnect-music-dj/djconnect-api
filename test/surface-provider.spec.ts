@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createSurfaceProvider, type ProviderConfiguration } from "../src/surface-push/provider";
+import { openRealmProvider } from "../src/surface-push/realm-provider";
 
 const NOW = Date.UTC(2026, 9, 22), REFRESH = 50 * 60000;
 let configuration: ProviderConfiguration, publicKey: CryptoKey;
@@ -35,6 +36,25 @@ describe("server-owned surface APNs provider with local software keys only", () 
    const rotated = await Promise.all([provider.authorizeProvider(), provider.authorizeProvider()]);
    expect(rotated[0]).toBe(rotated[1]); expect(rotated[0]).not.toBe(tokens[0]); expect(await valid(rotated[0]!)).toBe(true); expect(signing).toHaveBeenCalledTimes(2);
   } finally { signing.mockRestore(); }
+ });
+ it("reuses a provider token across channel requests and keeps each realm independent", async () => {
+  const signing = vi.spyOn(crypto.subtle, "sign");
+  const first = openRealmProvider("sandbox", configuration);
+  const second = openRealmProvider("sandbox", {...configuration});
+  const production = openRealmProvider("production", {...configuration, APNS_KEY_ID:"PROD123456"});
+  try {
+   const [one, two, prod] = await Promise.all([
+    first.authorizeProvider(), second.authorizeProvider(), production.authorizeProvider()
+   ]);
+   expect(one).toBe(two);
+   expect(one).not.toBe(prod);
+   expect(signing).toHaveBeenCalledTimes(2);
+   first.close();
+   await expect(first.authorizeProvider()).rejects.toMatchObject({code:"surface_provider_not_admitted"});
+   await expect(second.authorizeProvider()).resolves.toBe(two);
+   await expect(production.authorizeProvider()).resolves.toBe(prod);
+   expect(signing).toHaveBeenCalledTimes(2);
+  } finally { signing.mockRestore(); first.close(); second.close(); production.close(); }
  });
  it("snapshots one team/key configuration rather than switching identity through caller mutation", async () => {
   const input = { ...configuration }, provider = createSurfaceProvider(input, () => NOW);

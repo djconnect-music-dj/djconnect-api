@@ -125,10 +125,11 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
    const live = () => current() && !w.signal.aborted;
    const credential = await authenticateInstallation(request,db,live);
    const input = await w.run(() => readFirstKeyBody(request,15_360,true));
+   const retainSession = input !== null && typeof input === "object" && Object.hasOwn(input,"retain_session");
    closed(input,["version","role_operation_id","current_witness",...(action === "policy" ?
     ["origin_challenge_id","selected_ha_origin_sha256"] : ["native_original", ...(action === "challenge" ? [] :
-     ["challenge_id","command","core_signature_b64url","native_assertion_b64"])])]);
-   need(input.version === 1 && live()); id(input.role_operation_id);
+     ["challenge_id","command","core_signature_b64url","native_assertion_b64"]),...(retainSession ? ["retain_session"] : [])])]);
+   need(input.version === 1 && (!retainSession || input.retain_session === true) && live()); id(input.role_operation_id);
    const roleOperationID = input.role_operation_id;
    const witness = await w.run(() => resolveOrdinaryHostWakeWitness(db,request,input.current_witness,live,now));
    const distribution = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));
@@ -174,6 +175,7 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
     original.apns_environment===distribution.environment && original.apns_environment===admitted.apns_environment);
    const at = w.check();
    const purposeEnd = original.original_wake_expires_at_ms;
+   const leaseEnd = retainSession ? Math.min(purposeEnd,witness.pairedEvidenceExpiresAt,role.native_evidence_expires_at_ms) : null;
    need(original.original_wake_issued_at_ms<=at && at<purposeEnd);
    if (action === "challenge") {
     const originProof = await w.run(() => db.prepare(`SELECT challenge_id,proof_expires_at_ms ${currentOrigin}
@@ -182,7 +184,7 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
     const challenge = {challenge_id:crypto.randomUUID(),nonce_b64url:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
      captured_at_ms:at,expires_at_ms:Math.min(policies.expiresAt,purposeEnd,originProof.proof_expires_at_ms,at+5000)};
     decodeNativeChallenge(challenge,original);
-    const proposed = canonical(challenge);
+    const proposed = canonical(leaseEnd === null ? challenge : {...challenge,lease_expires_at_ms:leaseEnd});
     const result = await w.run(() => db.prepare(`INSERT INTO ordinary_host_wake_targets
      (credential_id,role_operation_id,purpose_id,register_operation_id,original_json,witness_json,challenge_json,
       distribution_receipt_sha256,challenge_expires_at_ms,purpose_expires_at_ms,paired_origin_challenge_id,state)
@@ -196,7 +198,7 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
       ...exactRoleValues,challenge.expires_at_ms,credential.id,roleOperationID)
      .first<{challenge_json:string}>());
     need(result && live() && w.check()<challenge.expires_at_ms);
-    return Response.json(challenge,{headers});
+    return new Response(proposed,{headers:{...headers,"content-type":"application/json"}});
    }
    const job = await w.run(() => db.prepare(`SELECT challenge_json,challenge_expires_at_ms,original_json,witness_json,
     distribution_receipt_sha256,paired_origin_challenge_id FROM ordinary_host_wake_targets WHERE ${targetScope} AND state='pending' AND challenge_expires_at_ms>${sqlNow}`)
@@ -205,7 +207,9 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
     job.distribution_receipt_sha256===distribution.signedEnvironmentReceiptSha256);
    const originChallengeID = job.paired_origin_challenge_id;
    const pairedOrigin = [...originScope,originChallengeID];
-   const challenge = decodeNativeChallenge(JSON.parse(job.challenge_json),original);
+   const {lease_expires_at_ms:retainedLeaseEnd,...originalChallenge} = JSON.parse(job.challenge_json);
+   const challenge = decodeNativeChallenge(originalChallenge,original);
+   need(retainedLeaseEnd === (leaseEnd ?? undefined));
    need(input.challenge_id===challenge.challenge_id && typeof input.core_signature_b64url==="string" &&
     w.check()<Math.min(challenge.expires_at_ms,policies.expiresAt));
    const command = decodeCommand("register",input.command);
@@ -215,7 +219,7 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
    const tokenBytes = Uint8Array.from(command.apns_token.match(/../g)!,part => Number.parseInt(part,16));
    try { await w.run(() => checkNativeToken(original,tokenBytes)); }
    finally { tokenBytes.fill(0); }
-   const transcript = ordinaryTargetSigningBytes(challenge,original,scope);
+   const transcript = ordinaryTargetSigningBytes(leaseEnd === null ? challenge : {...challenge,lease_expires_at_ms:leaseEnd},original,scope);
    const core = await w.run(() => crypto.subtle.importKey("spki",standard(role.role_core_public_key_spki_b64,91),
     {name:"ECDSA",namedCurve:"P-256"},false,["verify"]));
    const signature = bytes(input.core_signature_b64url,64);
@@ -248,7 +252,7 @@ export function createOrdinaryTargetHttp(db:D1Database, encryptionKey:() => stri
    ]));
    need(write.meta.changes===1 && live());
    return Response.json({version:VERSION,purpose_id:original.core_purpose_id,operation_id:original.operation_id,state:"registered",
-    generation:original.generation,revision:original.revision,expires_at_ms:purposeEnd,transport_expires_at_ms:null,
+    generation:original.generation,revision:original.revision,expires_at_ms:purposeEnd,transport_expires_at_ms:leaseEnd,
     operation_state:"registered",provider_status:null},{headers:{...headers,[TARGET_REQUEST_HASH_HEADER]:requestHash}});
   } catch {
    return Response.json({error:"host_wake_ordinary_target_unavailable"},{status:503,headers});

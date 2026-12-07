@@ -1,6 +1,7 @@
 import { sha256Hex } from "../crypto";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
-import { createSurfaceProvider, type ProviderConfiguration } from "../surface-push/provider";
+import { openRealmProvider } from "../surface-push/realm-provider";
+import { type ProviderConfiguration } from "../surface-push/provider";
 import type { ApnsEnvironment } from "../types";
 
 const unavailable = "host_wake_ordinary_distribution_unavailable";
@@ -71,5 +72,5 @@ export function selectOrdinaryProviderFamily(release: Awaited<ReturnType<typeof 
  const configuration = providers[release.environment];
  need(configuration?.environment === release.environment && configuration.topic === release.bundle &&
   configuration.APNS_TEAM_ID === release.team, unavailable, 503);
- return createSurfaceProvider(configuration, now);
+ return openRealmProvider(release.environment, configuration, now);
 }

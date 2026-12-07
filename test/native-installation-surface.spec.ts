@@ -247,6 +247,17 @@ it("rejects another credential with the same HA ID, modified receipt, wrong sign
  expect((await handler(post(installationEnrolPath, await enrolBody(wrong), credential.token))).status).toBe(403);
  expect(await db.prepare("SELECT count(*) AS n FROM native_installation_surface_bindings").first("n")).toBe(0);
 });
+it("binds a production widget role to a production Apple assertion policy", async () => {
+ const next = {...declaration, policy:{...declaration.policy, apns_environment:"production" as const}};
+ const handler = createInstallationSurfaceEnrol(config, () => true);
+ const request = await enrolBody(next);
+ expect((await handler(post(installationEnrolPath, request, credential.token))).status).toBe(403);
+ expect(await db.prepare("SELECT count(*) n FROM native_installation_surface_bindings").first("n")).toBe(0);
+ await db.prepare(`UPDATE native_installation_first_key SET apple_assertion_policy_json=
+  json_set(apple_assertion_policy_json,'$.launch_validation_category_b64','AgAAAA==') WHERE credential_id=?`)
+  .bind(credential.id).run();
+ expect((await handler(post(installationEnrolPath, request, credential.token))).status).toBe(200);
+});
 it("distinguishes initial native challenge expiry from the genuinely acknowledged original role expiry", async () => {
  await enrolled();
  await db.prepare("UPDATE native_installation_first_key SET expires_at_ms=1 WHERE credential_id=?").bind(credential.id).run();
@@ -300,7 +311,7 @@ it.each(["withdraw", "retire", "rotate"])("actual %s provenance closes an alread
 });
 it("credential rotation during provider authorization prevents the actual outbound call", async () => {
  const fetcher = vi.fn<typeof fetch>();
- const service = createInstallationSurfaceService({env: config, fetcher});
+ const service = createInstallationSurfaceService({env: {...config, APNS_KEY_ID:"FRESHKEY02"}, fetcher});
  const bearer = await issued(service), value = registration();
  expect((await service(post("/v1/push/surface/register", value, bearer))).status).toBe(200);
  const originalSign = crypto.subtle.sign.bind(crypto.subtle);
