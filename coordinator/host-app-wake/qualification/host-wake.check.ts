@@ -45,7 +45,7 @@ describe('separate host-app wake actual D1 candidate; no operative admission',()
   const {i,r}=await registered();const raw=JSON.stringify(await env.DB.prepare('SELECT * FROM host_app_wake_purposes').all());expect(raw).not.toContain(r.apns_token);expect(raw).not.toContain(i.credential);
   const response=await call('wake',wake(),i.credential);expect(await response.json()).toMatchObject({operation_state:'provider_accepted'});
   const [url,init]=vi.mocked(ports.fetcher).mock.calls[0];expect(url).toBe('https://api.sandbox.push.apple.com/3/device/'+r.apns_token);expect(init?.body).toBe(BODY);expect(JSON.parse(String(init?.body))).toEqual({aps:{'content-available':1}});
-  expect(init?.headers).toMatchObject({'apns-push-type':'background','apns-topic':'dev.djconnect.ios','apns-priority':'5','apns-expiration':String(Math.floor((START+30000)/1000))});expect(init?.redirect).toBe('error');
+  expect(init?.headers).toMatchObject({'apns-push-type':'background','apns-topic':'dev.djconnect.ios','apns-priority':'5','apns-expiration':String(Math.floor((START+30000)/1000))});expect(init?.redirect).toBe('manual');
  });
  it('a client token shape and capability cannot replace genuine native registration admission',async()=>{
   const x=make({admitNativeRegistration:async()=>{throw new Error('no actual native token observation');}});const i=await issue(x.s);expect((await call('register',registration(),i.credential,x.s)).status).toBe(503);expect(await scalar('SELECT COUNT(*) n FROM host_app_wake_operations')).toBe(0);expect(x.p.fetcher).not.toHaveBeenCalled();
