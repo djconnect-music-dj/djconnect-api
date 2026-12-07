@@ -1163,7 +1163,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===liveActivityRelay.effective_source_map_sha256);
  const activityChange=liveActivityRelay.changes[liveActivityRelaySource];
  need(plan.source_hashes[liveActivityRelaySource]===activityChange.after);
- await readBeforeLiveActivityRelay(liveActivityRelaySource,await readFile(join(repo,liveActivityRelaySource)));
+ await readBeforeLiveActivityRelay(liveActivityRelaySource,await readBeforeOrdinaryApplePushProduction(liveActivityRelaySource));
  plan.source_hashes[liveActivityRelaySource]=activityChange.before;
  delete plan.reference_hashes[liveActivityRelayPath];
  need(mapHash(plan.source_hashes)===liveActivityRelay.baseline_source_map_sha256);
