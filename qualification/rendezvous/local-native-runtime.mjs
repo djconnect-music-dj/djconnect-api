@@ -997,7 +997,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryDelivery.effective_source_map_sha256);
  for(const [name,change] of Object.entries(ordinaryDelivery.changes)){
   need(plan.source_hashes[name]===change.after);
-  readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+  readBeforeOrdinaryAlertDelivery(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryDelivery);
   plan.source_hashes[name]=change.before;
  }
  for(const [name,pin] of Object.entries(ordinaryDelivery.source_additions)){
@@ -1071,7 +1071,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
  for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const raw=readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+   const raw=readBeforeOrdinaryAlertDelivery(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryDelivery);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
