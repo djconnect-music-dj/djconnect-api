@@ -222,6 +222,8 @@ class PreparationTests(unittest.TestCase):
                          v.ORDINARY_HOST_WAKE_TARGET_POLICY_PATH, *v.ORDINARY_HOST_WAKE_TARGET_POLICY_CHANGES,
                          v.ORDINARY_ASK_DJ_OUTBOUND_PATH, *v.ORDINARY_ASK_DJ_OUTBOUND_CHANGES,
                          *v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS, *v.ORDINARY_ASK_DJ_OUTBOUND_REFERENCES,
+                         v.ORDINARY_PAIRED_ENROLLMENT_PATH, *v.ORDINARY_PAIRED_ENROLLMENT_CHANGES,
+                         *v.ORDINARY_PAIRED_ENROLLMENT_REFERENCES,
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -349,6 +351,10 @@ class PreparationTests(unittest.TestCase):
             pinned.update(ask_dj['source_additions'])
             pinned.update(ask_dj['reference_additions'])
             pinned.update({name: change['after'] for name, change in ask_dj['changes'].items()})
+            enrollment = v.ordinary_paired_enrollment_delta()
+            pinned[v.ORDINARY_PAIRED_ENROLLMENT_PATH] = v.ORDINARY_PAIRED_ENROLLMENT_PIN
+            for changes in (enrollment['changes'], enrollment['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
