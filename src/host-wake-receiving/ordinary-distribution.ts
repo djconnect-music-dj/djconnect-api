@@ -6,6 +6,12 @@ import type { ApnsEnvironment } from "../types";
 const unavailable = "host_wake_ordinary_distribution_unavailable";
 const team = "ZEML4LPXH4";
 const bundle = "dev.djconnect.ios";
+
+/** Use with the original retained pair as p, including in the last write/read fence. */
+export const ordinaryPairedMobileDistributionSQL = `EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
+ WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'
+ AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;
+
 interface CurrentDistributionSubject {
  readonly original: {readonly platform: "ios" | "ipados"; readonly apns_environment: ApnsEnvironment};
  readonly assertedBundleVersion: string;

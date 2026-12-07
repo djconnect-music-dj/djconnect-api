@@ -1,4 +1,4 @@
-import { selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
+import { ordinaryPairedMobileDistributionSQL, selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
 import { base64Url, sha256Hex } from "../crypto";
 import { bytes, closed, hex, id } from "../surface-push/issuer-wire";
 import { canonical, need, SurfaceError } from "../surface-push/wire";
@@ -116,7 +116,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const row = await db.prepare(`SELECT CASE WHEN p.operation_id IS NULL THEN 'absent' WHEN p.retirement_reason='withdrawn' THEN 'retired'
       WHEN p.retired=1 OR (p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}) THEN 'expired'
       WHEN p.receipt_json IS NULL THEN 'pending'
-      WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL} THEN 'stale' ELSE 'registered' END state,
+      WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL}
+       OR NOT ${ordinaryPairedMobileDistributionSQL} THEN 'stale' ELSE 'registered' END state,
       CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END expires_at_ms
      FROM install_tokens t LEFT JOIN native_paired_transport_originals p ON p.credential_id=t.id AND p.credential_hash=t.token_hash
       AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
@@ -161,9 +162,9 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    // Recover a lost reply from the exact retained original. The signed Core
    // request can read back the receipt only while that same evidence is live.
    if (row.receipt_json) {
-    const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals
+    const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals p
      WHERE ${originalGuard} AND ${active} AND receipt_json=? AND apple_key_sha256=?
-      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL}`)
+      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${ordinaryPairedMobileDistributionSQL}`)
      .bind(...scope, ...principal, row.receipt_json, appleKeyHash, deadline).first<{receipt_json: string}>();
     need(recovered && live() && Date.now() < deadline, "native_transport_original_conflict", 409);
     return Response.json(JSON.parse(recovered.receipt_json), {headers: responseHeaders});

@@ -1,4 +1,5 @@
 import {base64Encode, sha256Hex} from "../crypto";
+import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
 import {findInstallTokenByBearer} from "../repositories/installTokens";
 import {canonical, need} from "../surface-push/wire";
 
@@ -22,14 +23,11 @@ interface Paired {
 }
 
 export const ordinaryAlertNowSQL="CAST(unixepoch('subsec')*1000 AS INTEGER)";
-const signedMobileCatalog=`EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
- WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'
- AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;
 const pairedSelect=`FROM native_paired_transport_originals p JOIN install_tokens t
  ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0
  WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=? AND p.pairing_generation=?
  AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL
- AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${signedMobileCatalog}`;
+ AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${ordinaryPairedMobileDistributionSQL}`;
 const livePair="EXISTS(SELECT 1 "+pairedSelect+" AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?"
  +" AND p.evidence_expires_at_ms=? AND p.distribution_receipt_sha256=?)";
 const distinctPair=`NOT EXISTS(SELECT 1 FROM native_paired_transport_originals other JOIN install_tokens t2

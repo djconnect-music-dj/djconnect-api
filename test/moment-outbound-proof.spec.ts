@@ -496,7 +496,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   const original=await alertOriginal("ask_dj");
   expect((await post(alertPath+"/challenge",original)).status).toBe(503);
   expect((await post(alertPath+"/challenge",original,credential.token,env.DB,
-   {ORDINARY_ALERT_CONSENT_ENABLED:"1"})).status).toBe(503);
+   {ORDINARY_ALERT_CONSENT_ENABLED:"1",NATIVE_PAIRED_TRANSPORT_ENABLED:"0"})).status).toBe(503);
   const proof=await issueAlertHttp(original);
   expect((await postAlert("",{proof,apns_token:"different-token"})).status).toBe(403);
   const attempts=await Promise.all([1,2].map(()=>postAlert("",{proof,apns_token:alertToken})));
