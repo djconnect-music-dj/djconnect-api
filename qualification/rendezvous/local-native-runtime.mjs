@@ -758,8 +758,43 @@ async function ordinaryApplePushProductionLayer(){
  return delta;
 }
 
-async function readBeforeOrdinaryApplePushProduction(name){
+
+const applePushWorkerRedirectPath='docs/rendezvous/apple-push-worker-redirect-source-delta-v1.json';
+const applePushWorkerRedirectPin='3c4c91d3c6e8dfb7599c8c5dc79e09657d2310c0392fd7828759109529ccdf72';
+const applePushWorkerRedirectInputs={
+ changes:['coordinator/host-app-wake/service.ts','src/host-wake-receiving/ordinary-wake.ts','src/live-activity/ordinary-end.ts'],
+ reference_changes:['coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+  'coordinator/host-app-wake/source-manifest.json','coordinator/rich-delivery/source-manifest.json',
+  'qualification/watch-moment/source-manifest.json','src/watch-moment/core-authority.ts','src/watch-moment/relay.ts'],
+ source_additions:['src/fetch-redirect.ts'],
+};
+
+async function applePushWorkerRedirectLayer(){
+ const raw=await readFile(join(repo,applePushWorkerRedirectPath));
+ need(sha(raw)===applePushWorkerRedirectPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(applePushWorkerRedirectInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_WORKER_REDIRECT_SOURCE_ONLY' &&
+      delta.base_source==='4994125f6f6e2954b0b76c8861c44ea3f9aa2ed4' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(applePushWorkerRedirectInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
  const raw=await readFile(join(repo,name));
+ if(!applePushWorkerRedirectInputs.changes.includes(name) &&
+    !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
+ const delta=await applePushWorkerRedirectLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeOrdinaryApplePushProduction(name){
+ const raw=await readBeforeApplePushWorkerRedirect(name);
  if(!ordinaryApplePushProductionInputs.changes.includes(name) &&
     !ordinaryApplePushProductionInputs.reference_changes.includes(name))return raw;
  const delta=await ordinaryApplePushProductionLayer();
@@ -919,6 +954,23 @@ export async function sourceSnapshot(){
  const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
+ const redirect=await applePushWorkerRedirectLayer();
+ need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
+      plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
+      plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&
+      plan.source_provenance.apple_push_worker_redirect_source_map_sha256===redirect.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===redirect.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,redirect.changes],[plan.reference_hashes,redirect.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeApplePushWorkerRedirect(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(redirect.source_additions)){
+  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.source_hashes[name];
+ }
+ delete plan.reference_hashes[applePushWorkerRedirectPath];
  need(production.baseline_source_map_sha256===enrollment.effective_source_map_sha256 &&
       plan.reference_hashes[ordinaryApplePushProductionPath]===ordinaryApplePushProductionPin &&
       plan.source_provenance.ordinary_apple_push_production_delta_sha256===ordinaryApplePushProductionPin &&

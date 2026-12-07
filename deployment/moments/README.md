@@ -269,3 +269,14 @@ protected HA owner installs the verified generation successor after the
 registry receipt is available. The runtime can adopt the new assignment via
 its existing reload. Test an actual new proactive Moment after both services
 report the new generation.
+
+### Upgrade the deployed Moment authority
+
+The protected `Upgrade private DJ Moment authority` workflow consumes the
+source-bound private artifact and the canonical Core record at
+`docs/release/MOMENT_PRIVATE_AUTHORITY_UPGRADE_MANIFEST.json`. The record
+selects the exact active authority and callback-signer versions, the new API
+source and artifact, and a time-limited approval. The workflow checks both
+active versions before upload, deploys the authority Worker, and reads back
+its new version together with the existing signer version. The current
+signer key and producer registry are outside this workflow's custody.

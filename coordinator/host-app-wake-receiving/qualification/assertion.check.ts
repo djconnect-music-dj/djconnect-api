@@ -322,7 +322,7 @@ describe('actual saved-key assertion crypto + atomic D1 counter receipt, SYNTHET
   async function callback(input:RequestInfo|URL,init?:RequestInit){
    calls++;
    expect(input).toBe(origin+DISPATCH_PATH);
-   expect(init?.redirect).toBe('error');
+   expect(init?.redirect).toBe('manual');
    const headers=new Headers(init?.headers),body=String(init?.body);
    expect(headers.has('authorization')).toBe(false);
    expect(await crypto.subtle.verify(signatureAlgorithm,operator.publicKey,

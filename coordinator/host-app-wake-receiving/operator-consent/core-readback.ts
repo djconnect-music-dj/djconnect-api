@@ -197,7 +197,7 @@ export async function createCoreConsentReader(
 
   // The generated nonce is never accepted from a caller or re-used on error.
   const response = await window.run(() => fetcher(origin + CONSENT_PATH, {
-   method: 'POST', redirect: 'error', cache: 'no-store',
+   method: 'POST', redirect: 'manual', cache: 'no-store',
    signal: bound, body,
    headers: { 'content-type': 'application/json', [REQUEST_SIGNATURE]: base64Url(signature) },
   }), bound);

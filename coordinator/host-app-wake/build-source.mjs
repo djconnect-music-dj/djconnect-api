@@ -15,7 +15,7 @@ const installed={};for(const p of ['node_modules/esbuild/package.json','node_mod
 await mkdir(target);
 const module=join(target,'host-app-wake.mjs'),result=await build({entryPoints:[join(dir,'index.ts')],outfile:module,bundle:true,metafile:true,platform:'browser',format:'esm',target:'es2024'});
 const inputs=Object.keys(result.metafile.inputs).sort();
-const expected=['coordinator/host-app-wake/index.ts','coordinator/host-app-wake/service.ts','coordinator/host-app-wake/store.ts','coordinator/host-app-wake/wire.ts','src/crypto.ts','src/surface-push/crypto.ts','src/surface-push/wire.ts'].sort();
+const expected=['coordinator/host-app-wake/index.ts','coordinator/host-app-wake/service.ts','coordinator/host-app-wake/store.ts','coordinator/host-app-wake/wire.ts','src/crypto.ts','src/fetch-redirect.ts','src/surface-push/crypto.ts','src/surface-push/wire.ts'].sort();
 if(JSON.stringify(inputs)!==JSON.stringify(expected))throw Error('unexpected compiled graph');
 await writeFile(join(target,'metafile.json'),JSON.stringify(result.metafile,null,2)+'\n');
 await writeFile(join(target,'schema.sql'),await readFile(join(dir,'schema.sql')));

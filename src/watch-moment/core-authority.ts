@@ -106,7 +106,7 @@ export function createMomentCoreAuthority(env: CoreAuthorityEnv, now: () => numb
 				"moment_producer", 403);
 			const response = await fetcher(origin.origin + proofPath, { method: "POST", body,
 				headers: { "content-type": "application/json", "X-DJConnect-Moment-Callback": base64Url(new Uint8Array(signature).buffer) },
-				redirect: "error", signal: AbortSignal.timeout(remaining) });
+				redirect: "manual", signal: AbortSignal.timeout(remaining) });
 			const proof = await readProof(response);
 			need(now() < deadline, "moment_producer", 403);
 			return proof;

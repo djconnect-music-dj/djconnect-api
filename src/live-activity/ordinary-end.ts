@@ -1,3 +1,4 @@
+import { rejectRedirect } from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
 import {readFirstKeyBody} from "../native-push/first-key-service";
@@ -203,9 +204,10 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    claimed={where:attempt,claimID};
    const at=guard();
    const url=(release.environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+token;
-   const outcome=await fetcher(url,{method:"POST",redirect:"error",signal:AbortSignal.any([w.signal,AbortSignal.timeout(pending.deadline_ms-at)]),
+   const outcome=await fetcher(url,{method:"POST",redirect:"manual",signal:AbortSignal.any([w.signal,AbortSignal.timeout(pending.deadline_ms-at)]),
     headers:{authorization:"bearer "+authorization,"apns-push-type":"liveactivity","apns-topic":ACTIVITY_APNS_TOPIC,"apns-priority":"5",
      "apns-expiration":String(Math.floor(pending.deadline_ms/1000)),"content-type":"application/json"},body});
+   rejectRedirect(outcome);
    const status=outcome.status; need(Number.isInteger(status)&&status>=100&&status<=599);
    const state=status===200?"provider_accepted":"provider_rejected";
    const finish=db.prepare(`UPDATE ordinary_activity_end_attempts SET state=?,provider_status=?

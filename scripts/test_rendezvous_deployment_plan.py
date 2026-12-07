@@ -226,6 +226,8 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_PAIRED_ENROLLMENT_REFERENCES,
                          v.ORDINARY_APPLE_PUSH_PRODUCTION_PATH,
                          *(name for paths in v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS.values() for name in paths),
+                         v.APPLE_PUSH_WORKER_REDIRECT_PATH,
+                         *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -360,6 +362,11 @@ class PreparationTests(unittest.TestCase):
             production = v.ordinary_apple_push_production_delta()
             for changes in (production['changes'], production['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
+            redirect = v.apple_push_worker_redirect_delta()
+            pinned[v.APPLE_PUSH_WORKER_REDIRECT_PATH] = v.APPLE_PUSH_WORKER_REDIRECT_PIN
+            pinned.update(redirect['source_additions'])
+            for changes in (redirect['changes'], redirect['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -458,6 +465,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
+            | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -465,7 +473,10 @@ class PreparationTests(unittest.TestCase):
         delta = v.ordinary_apple_push_production_delta()
         self.assertIs(delta['production_effect_authorized'], False)
         self.assertEqual(delta['baseline_source_map_sha256'], v.ORDINARY_PAIRED_ENROLLMENT_MAP)
-        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), delta['effective_source_map_sha256'])
+        redirect = v.apple_push_worker_redirect_delta()
+        self.assertIs(redirect['production_effect_authorized'], False)
+        self.assertEqual(redirect['baseline_source_map_sha256'], delta['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), redirect['effective_source_map_sha256'])
         self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),
                          delta['changes']['src/apns.ts']['before'])
         changed = copy.deepcopy(self.plan)
@@ -863,6 +874,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_HOST_WAKE_ORIGIN_ADDITIONS | v.ORDINARY_ALERT_DELIVERY_ADDITIONS
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
+            | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
