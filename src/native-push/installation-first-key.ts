@@ -67,7 +67,7 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
      original.owner_binding, original.device_binding, original.core_key_thumbprint,
      ...(retirementDeadline === undefined ? [] : [retirementDeadline])],
    });
-   const verifyApple = widgetAppleAttestationPolicies.map(createWidgetFirstKeyAppleVerifier);
+   const verifyApple = widgetAppleAttestationPolicies.map(policy => createWidgetFirstKeyAppleVerifier(policy));
    const policy: WidgetFirstKeyPolicy = {
     id: selected.id, expiresAt: selected.expiresAt, isCurrent: live,
     async isPairCurrent(credentialId, original) {

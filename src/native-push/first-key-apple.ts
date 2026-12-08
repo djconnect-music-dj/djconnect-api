@@ -32,7 +32,7 @@ export function consumeFirstKeyApple(value: unknown, transcript: Uint8Array, key
 /** The policy is supplied by the trusted server composition for one signed app. */
 export function createWidgetFirstKeyAppleVerifier(
 	policy: Readonly<NativeAppleEvidencePolicy>,
-	originalChallengeExpiry?: number,
+	restoration?: Readonly<{originalChallengeExpiry: number}>,
 ): WidgetFirstKeyPolicy["verifyApple"] {
 	const selected = Object.freeze({
 		...policy,
@@ -46,7 +46,7 @@ export function createWidgetFirstKeyAppleVerifier(
 		const window = new RequestWindow(Date.now, deadline);
 		try {
 			// The existing verifier hashes the raw transcript for App Attest.
-			const evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch, originalChallengeExpiry);
+			const evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch, restoration?.originalChallengeExpiry);
 			if (!evidence || !Number.isSafeInteger(evidence.expires) || !Number.isSafeInteger(evidence.statusExpiresAt) ||
                 Date.now() >= Math.min(expiresAt, evidence.expires, evidence.statusExpiresAt) || deadline.aborted) return false;
             const result = Object.freeze({kind: "native_first_key_apple_crypto_only" as const});

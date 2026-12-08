@@ -11,16 +11,18 @@ import roles from "../migrations/0015_native_installation_surface_roles.sql?raw"
 import apple from "../migrations/0016_native_installation_apple_key.sql?raw";
 import unique from "../migrations/0018_native_installation_unique_apple_identity.sql?raw";
 import {issueInstallToken} from "../src/repositories/installTokens";
-import {base64Encode,base64Url} from "../src/crypto";
+import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {canonical} from "../src/surface-push/wire";
 import {createWidgetFirstKeyHandler} from "../src/native-push/first-key-service";
 import {createWidgetFirstKeyAppleVerifier} from "../src/native-push/first-key-apple";
+import {createInstallationFirstKey} from "../src/native-push/installation-first-key";
+import {createInstallationPublisher,installationPrefix} from "../src/native-push/installation-publisher";
 import {installationNativePolicy} from "../src/native-push/installation-policy";
 import {firstKeyRegisterBytes,installationFirstKeyAudience,type FirstKeyChallenge} from "../src/native-push/first-key-wire";
-const kernel=vi.hoisted(()=>({expires:0,status:0,calls:0,spki:"",keyId:"",after:undefined as undefined|(()=>Promise<void>)}));
+const kernel=vi.hoisted(()=>({expires:0,status:0,calls:0,issuanceWindows:[] as Array<number|undefined>,spki:"",keyId:"",after:undefined as undefined|(()=>Promise<void>)}));
 vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs",()=>({
- verifyAppleAttestationEvidence:async()=>{
-  kernel.calls++;await kernel.after?.();
+ verifyAppleAttestationEvidence:async(...input: unknown[])=>{
+  kernel.calls++;kernel.issuanceWindows.push(input[6] as number|undefined);await kernel.after?.();
   return {scope:"APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT",bundle_version:"40547",public_key_spki_b64:kernel.spki,
    launch_validation_category_b64:"AwAAAA==",expires:kernel.expires,statusExpiresAt:kernel.status};
  }
@@ -33,32 +35,49 @@ beforeAll(async()=>{
  for(const sql of triggers)await db.prepare(sql).run();
 });
 beforeEach(async()=>{
- for(const table of ["native_installation_first_key","native_installation_key_retirements","install_tokens"])await db.prepare("DELETE FROM "+table).run();
- kernel.expires=Date.now()+7_200_000;kernel.status=Date.now()+900_000;kernel.calls=0;kernel.after=undefined;
+ for(const table of ["native_installation_first_key","native_installation_key_retirements","native_installation_pair_publications","install_tokens"])await db.prepare("DELETE FROM "+table).run();
+ kernel.expires=Date.now()+7_200_000;kernel.status=Date.now()+900_000;kernel.calls=0;kernel.issuanceWindows=[];kernel.after=undefined;
  const actualKey=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
  kernel.spki=base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",actualKey.publicKey)));
  kernel.keyId=base64Encode(new Uint8Array(await crypto.subtle.digest("SHA-256",await crypto.subtle.exportKey("raw",actualKey.publicKey))));
 });
-async function prepared(afterPair?:()=>Promise<void>){
+async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false){
  const credential=await issueInstallToken(db,{ha_install_id:"MODEL_ACK_STORAGE_BOUNDARY"});
  const key=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
  const spki=new Uint8Array(await crypto.subtle.exportKey("spki",key.publicKey));
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",spki)),b=>b.toString(16).padStart(2,"0")).join("");
  const original={contract_version:1 as const,operation_id:"model-native-operation",pairing_generation:"model-original-pair",
   pair_binding:"1".repeat(64),owner_binding:"2".repeat(64),device_binding:"3".repeat(64),core_key_thumbprint:hash};
- const handler=createWidgetFirstKeyHandler(db,origin,()=>true,{
+ if(composedInstallation){
+  const publication=await createInstallationPublisher(db,origin,()=>true)(new Request(origin+installationPrefix+"publisher/operation",{
+   method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+credential.token},
+   body:canonical({...original,install_credential_id:credential.id,request_expires_at_ms:Date.now()+60_000,consent_revision:1}),
+  }));
+  expect(publication.status).toBe(200);
+ }
+ const handler=composedInstallation ? createInstallationFirstKey(db,origin,()=>true,installationNativePolicy)
+ : createWidgetFirstKeyHandler(db,origin,()=>true,{
   id:installationNativePolicy.id,expiresAt:installationNativePolicy.expiresAt,isCurrent:()=>true,
   isPairCurrent:async()=>{await afterPair?.();return true;},verifyApple:createWidgetFirstKeyAppleVerifier(installationNativePolicy.apple)
  },undefined,"installation");
  const request=(action:string,body:unknown)=>new Request(origin+prefix+action,{method:"POST",headers:{
   "content-type":"application/json",authorization:"Bearer "+credential.token},body:canonical(body)});
- const response=await handler(request("challenge",original));expect(response.status).toBe(200);
+ const authorizedRequest=async(action:string,body:unknown,operationExpiry:number|null)=>{
+  const now=Date.now();
+  const outgoing=request(action,body);
+  outgoing.headers.set("x-djc-first-key-currentness",canonical({...original,api_audience:installationFirstKeyAudience,
+   action,decision_id:crypto.randomUUID(),install_credential_id:credential.id,request_sha256:await sha256Hex(canonical(body)),
+   issued_at_ms:now,expires_at_ms:Math.min(now+9000,operationExpiry??Infinity),operation_expires_at_ms:operationExpiry}));
+  return outgoing;
+ };
+ const challengeRequest=composedInstallation ? await authorizedRequest("challenge",original,null) : request("challenge",original);
+ const response=await handler(challengeRequest);expect(response.status).toBe(200);
  const challenge=await response.json() as FirstKeyChallenge;
  const transcript=firstKeyRegisterBytes(challenge,original,installationFirstKeyAudience);
  const body={...original,...challenge,core_public_key_spki_b64:base64Encode(spki),
   core_signature_b64url:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,transcript)),
   apple_proof:{kind:"attestation",key_id_b64:kernel.keyId,proof_b64:"AA=="}};
- return {credential,handler,request,body,challenge};
+ return {credential,handler,request,authorizedRequest,body,challenge};
 }
 it("MODEL kernel boundary: copies exact original evidence bounds into the same winning receipt and native-key row",async()=>{
  const x=await prepared(),response=await x.handler(x.request("register",x.body));
@@ -73,6 +92,11 @@ it("MODEL kernel boundary: copies exact original evidence bounds into the same w
   .first<{receipt:string;apple_evidence_expires_at_ms:number;apple_status_expires_at_ms:number}>();
  expect(JSON.parse(row!.receipt)).toEqual(receipt);
  expect(row!.apple_evidence_expires_at_ms).toBe(kernel.expires);expect(row!.apple_status_expires_at_ms).toBe(kernel.status);
+});
+it("MODEL kernel boundary: fresh installation composition passes no historical issuance window",async()=>{
+ const x=await prepared(undefined,true);
+ expect((await x.handler(await x.authorizedRequest("register",x.body,x.challenge.expires_at_ms))).status).toBe(200);
+ expect(kernel.issuanceWindows).toEqual([undefined]);
 });
 it("caller-supplied evidence deadlines cannot enter the registered receipt",async()=>{
  const x=await prepared();

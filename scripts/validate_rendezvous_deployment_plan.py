@@ -3029,11 +3029,12 @@ SOURCE_PROVENANCE.update(paired_transport_expiry_delta_sha256=PAIRED_TRANSPORT_E
                          paired_transport_expiry_source_map_sha256=PAIRED_TRANSPORT_EXPIRY_MAP)
 
 PAIRED_TRANSPORT_RENEWAL_PATH = 'docs/rendezvous/paired-transport-renewal-source-delta-v1.json'
-PAIRED_TRANSPORT_RENEWAL_PIN = '084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76'
-PAIRED_TRANSPORT_RENEWAL_MAP = 'ff0966c40881a4f2f208fd8e47ce0d47cbcb5e0228da7f9caaa50459895f8e6f'
+PAIRED_TRANSPORT_RENEWAL_PIN = 'fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff'
+PAIRED_TRANSPORT_RENEWAL_MAP = 'fc7755731b3c04e04864df02cfeedb3ec457b7420a4084f640c19c2d69692ab8'
 PAIRED_TRANSPORT_RENEWAL_CHANGES = {
     'coordinator/host-app-wake-receiving/native-apple-evidence.mjs',
     'src/native-push/first-key-apple.ts',
+    'src/native-push/installation-first-key.ts',
     'src/native-push/paired-transport.ts',
 }
 PAIRED_TRANSPORT_RENEWAL_ADDITIONS = {'coordinator/host-app-wake-receiving/native-apple-evidence.d.mts',
