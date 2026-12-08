@@ -469,6 +469,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -482,7 +483,10 @@ class PreparationTests(unittest.TestCase):
         expiry = v.paired_transport_expiry_delta()
         self.assertIs(expiry['production_effect_authorized'], False)
         self.assertEqual(expiry['baseline_source_map_sha256'], redirect['effective_source_map_sha256'])
-        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), expiry['effective_source_map_sha256'])
+        renewal = v.paired_transport_renewal_delta()
+        self.assertIs(renewal['production_effect_authorized'], False)
+        self.assertEqual(renewal['baseline_source_map_sha256'], expiry['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), renewal['effective_source_map_sha256'])
         name = v.PAIRED_TRANSPORT_EXPIRY_SOURCE
         self.assertEqual(v.digest(v.read_before_paired_transport_expiry(name)), expiry['changes'][name]['before'])
         self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),

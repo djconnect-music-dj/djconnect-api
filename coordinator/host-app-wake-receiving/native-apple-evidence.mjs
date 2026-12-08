@@ -234,7 +234,45 @@ async function commonStatus(kind,cert,issuer,root,window,fetcher){
   if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil)throw new NativeReceiptStatusUnavailable();return {raw,status};
  }finally{clearTimeout(timer);stage.abort();}
 }
-async function receiptEvidence(encoded,attestedCert,clientData,policy,window,fetcher){
+async function checkReceiptCertificateStatus(root,inter,leaf,window,fetcher){
+  const [issuerStatus,signerStatus]=await Promise.all([
+   commonStatus('crl',raw(inter),raw(root),raw(root),window,fetcher),
+   commonStatus('ocsp',raw(leaf),raw(inter),raw(root),window,fetcher)
+  ]);
+  const crl=parseCall(()=>new pki.CertificateRevocationList({schema:parse(issuerStatus.raw,65536)}));
+  const ocsp=parseCall(()=>new pki.OCSPResponse({schema:parse(signerStatus.raw,65536)}));
+  need(ocsp.responseBytes);
+  const basic=parseCall(()=>new pki.BasicOCSPResponse({schema:parse(ocsp.responseBytes.response.valueBlock.valueHexView,65536)}));
+  const checked=guardedEngine(window);
+  const path=await checkedPki(checked,()=>new pki.CertificateChainValidationEngine({
+   trustedCerts:[root],certs:[inter,leaf],crls:[crl],ocsps:[basic],checkDate:new Date(window.check())
+  }).verify({passedWhenNotRevValues:false},checked.engine));
+  if(path.result!==true||path.certificatePath?.length!==3)throw new NativeReceiptStatusUnavailable();
+  for(const [i,c] of [leaf,inter,root].entries())if(!same(raw(path.certificatePath[i]),raw(c)))throw new NativeReceiptStatusUnavailable();
+  return {
+   checkedAt:Math.max(issuerStatus.status.checkedAt,signerStatus.status.checkedAt),
+   expiresAt:Math.min(issuerStatus.status.cacheUntil,signerStatus.status.cacheUntil),
+  };
+}
+
+/** Recheck the common Apple receipt signer certificates from an already
+ * verified enrollment. The caller still enforces the original Apple receipt
+ * and device certificate expiry. No client certificate or URL is accepted. */
+export async function refreshAppleReceiptCertificateStatus(certificates,window,fetcher){
+  const now=window.check();
+  const decode=(encoded)=>{
+   need(typeof encoded==='string'&&encoded.length<=10924);
+   const der=fromB64(encoded);need(der.length>0&&der.length<=8192&&toB64(der)===encoded);
+   return parseCall(()=>new pki.Certificate({schema:parse(der,8192)}));
+  };
+  const root=decode(APPLE_RECEIPT_ROOT_B64),inter=decode(certificates.issuer_b64),leaf=decode(certificates.signer_b64);
+  certShape(root,'root',now);certShape(inter,'inter',now);certShape(leaf,'leaf',now);
+  const ri=ext(root,'root'),ii=ext(inter,'inter'),li=ext(leaf,'leaf');aki(ri,ri,true);aki(ii,ri);aki(li,ii);
+  need(root.subject.isEqual(root.issuer)&&inter.issuer.isEqual(root.subject)&&leaf.issuer.isEqual(inter.subject));
+  return checkReceiptCertificateStatus(root,inter,leaf,window,fetcher);
+}
+
+async function receiptEvidence(encoded,attestedCert,clientData,policy,window,fetcher,originalChallengeExpiry){
   const anchor=fromB64(APPLE_RECEIPT_ROOT_B64),now=window.check();
   bounded(attestedCert,1,8192);bounded(clientData,1,8192);bounded(anchor,1,8192);need(Number.isSafeInteger(now));
   const outer=parseCall(()=>parse(encoded,16384,true)),[contentType,wrapped]=seq(outer,2);
@@ -270,20 +308,14 @@ async function receiptEvidence(encoded,attestedCert,clientData,policy,window,fet
   need(same(fields.get(6),new TextEncoder().encode('ATTEST'))&&same(fields.get(7),new TextEncoder().encode(policy.app_attest_environment==='development'?'sandbox':'production')));
   bounded(fields.get(5),1,1024);const created=instant(fields.get(12)),expires=instant(fields.get(21));need(expires>created);
 
-  need(now>=created&&now-created<=300000&&now<expires);
-  const [issuerStatus,signerStatus]=await Promise.all([
-   commonStatus('crl',raw(inter),anchor,anchor,window,fetcher),
-   commonStatus('ocsp',raw(leaf),raw(inter),anchor,window,fetcher)
-  ]);
-  const crl=parseCall(()=>new pki.CertificateRevocationList({schema:parse(issuerStatus.raw,65536)}));
-  const ocsp=parseCall(()=>new pki.OCSPResponse({schema:parse(signerStatus.raw,65536)}));
-  need(ocsp.responseBytes);const basic=parseCall(()=>new pki.BasicOCSPResponse({schema:parse(ocsp.responseBytes.response.valueBlock.valueHexView,65536)}));
-  const path=await checkedPki(checked,()=>new pki.CertificateChainValidationEngine({trustedCerts:[root],certs:[inter,leaf],crls:[crl],ocsps:[basic],checkDate:new Date(window.check())}).verify({passedWhenNotRevValues:false},engine));
-  if(path.result!==true||path.certificatePath?.length!==3)throw new NativeReceiptStatusUnavailable();
-  for(const [i,c] of [leaf,inter,root].entries())if(!same(raw(path.certificatePath[i]),raw(c)))throw new NativeReceiptStatusUnavailable();
-  const after=window.check();need(after>=created&&after-created<=300000&&after<expires);
+  const issuanceIsCurrent=at=>at>=created&&at<expires&&(originalChallengeExpiry===undefined
+   ? at-created<=300000
+   : Number.isSafeInteger(originalChallengeExpiry)&&created>=originalChallengeExpiry-120000&&created<=originalChallengeExpiry);
+  need(issuanceIsCurrent(now));
+  const status=await checkReceiptCertificateStatus(root,inter,leaf,window,fetcher);
+  const after=window.check();need(issuanceIsCurrent(after));
   const certificateExpiresAt=Math.min(...[leaf,inter,root].map(c=>c.notAfter.value.getTime()));need(after<certificateExpiresAt);
-  return {created,expires,receipt:encoded.slice(),certificateExpiresAt,statusCheckedAt:Math.max(issuerStatus.status.checkedAt,signerStatus.status.checkedAt),statusExpiresAt:Math.min(issuerStatus.status.cacheUntil,signerStatus.status.cacheUntil),scope:'APPLE_RECEIPT_SIGNATURE_PATH_FIELDS_AND_FRESH_SIGNED_COMMON_STATUS_ONLY_NO_ENROLLMENT'};
+  return {created,expires,receipt:encoded.slice(),certificateExpiresAt,receiptCertificates:{issuer_b64:toB64(raw(inter)),signer_b64:toB64(raw(leaf))},statusCheckedAt:status.checkedAt,statusExpiresAt:status.expiresAt,scope:'APPLE_RECEIPT_SIGNATURE_PATH_FIELDS_AND_FRESH_SIGNED_COMMON_STATUS_ONLY_NO_ENROLLMENT'};
 }
 
 export function isAppleBuildAtLeast(observed, minimum) {
@@ -296,7 +328,7 @@ function decodeCbor(encoded,extended=false){return parseCall(()=>cbor.decodeFirs
 function closedMap(value,keys){need(value instanceof Map&&value.size===keys.length&&keys.every(k=>value.has(k)));return value;}
 /** Raw Apple evidence only. The trusted TS caller supplies its actual saved
  * policy/job; only its separate opaque receipt/atomic D1 writer may enroll. */
-export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher){
+export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher,originalChallengeExpiry){
  try{
   window.check();bounded(encoded,1,9216);bounded(clientData,1,8192);need((policy.profile==='host_wake_apple_properties_attestation_v2'||policy.profile==='host_wake_apple_properties_attestation_v3')&&(policy.app_attest_environment==='development'||policy.app_attest_environment==='production')&&typeof policy.app_identifier==='string'&&(policy.minimum_bundle_version === undefined
     ? typeof policy.bundle_version === 'string'
@@ -330,7 +362,7 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
   const found=leaf.extensions.filter(e=>e.extnID===PATH_OID.nonce);need(found.length===1&&!found[0].critical);
   const expected=await hash(concat(auth,await hash(clientData))),nonce=new asn.Sequence({value:[new asn.Constructed({idBlock:{tagClass:3,tagNumber:1},value:[new asn.OctetString({valueHex:expected})]})]});
   need(same(new Uint8Array(nonce.toBER(false)),found[0].extnValue.valueBlock.valueHexView));
-  const receipt=await receiptEvidence(receiptBytes,leafBytes,clientData,policy,window,fetcher);window.check();need(window.check()<path.expires);
-  return {scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};
+  const receipt=await receiptEvidence(receiptBytes,leafBytes,clientData,policy,window,fetcher,originalChallengeExpiry);window.check();need(window.check()<path.expires);
+  return {scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,receiptCertificates:receipt.receiptCertificates,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};
  }catch(error){window.check();if(error instanceof NativeAppleProofRejected)return null;throw error;}
 }

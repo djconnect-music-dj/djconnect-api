@@ -2976,6 +2976,46 @@ PAIRED_TRANSPORT_EXPIRY_MAP = '5c7e19af639bde801b05406eeabc7fb08167d816d2d163d46
 SOURCE_PROVENANCE.update(paired_transport_expiry_delta_sha256=PAIRED_TRANSPORT_EXPIRY_PIN,
                          paired_transport_expiry_source_map_sha256=PAIRED_TRANSPORT_EXPIRY_MAP)
 
+PAIRED_TRANSPORT_RENEWAL_PATH = 'docs/rendezvous/paired-transport-renewal-source-delta-v1.json'
+PAIRED_TRANSPORT_RENEWAL_PIN = '11af62c5aaa992fdd3eddf027ad826bdef7a7922d1d3ef2dbd1ffc8a4fac49ee'
+PAIRED_TRANSPORT_RENEWAL_MAP = '73c1b19710b457c6b888ede09d4121b82c00c78f983d8270de7c217d1063d657'
+PAIRED_TRANSPORT_RENEWAL_CHANGES = {
+    'coordinator/host-app-wake-receiving/native-apple-evidence.mjs',
+    'src/native-push/first-key-apple.ts',
+    'src/native-push/paired-transport.ts',
+}
+PAIRED_TRANSPORT_RENEWAL_ADDITIONS = {'coordinator/host-app-wake-receiving/native-apple-evidence.d.mts',
+                                    'migrations/0036_paired_transport_apple_status.sql'}
+SOURCE_PROVENANCE.update(paired_transport_renewal_delta_sha256=PAIRED_TRANSPORT_RENEWAL_PIN,
+                         paired_transport_renewal_source_map_sha256=PAIRED_TRANSPORT_RENEWAL_MAP)
+
+
+def paired_transport_renewal_delta():
+    delta = pinned_working_proof(PAIRED_TRANSPORT_RENEWAL_PATH, PAIRED_TRANSPORT_RENEWAL_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'changes', 'source_additions'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PAIRED_TRANSPORT_RENEWAL_SOURCE_ONLY'
+            and delta['base_source'] == '4e48fda9dc80f6eab20930a6d1b75c9feaf676f9'
+            and delta['baseline_source_map_sha256'] == PAIRED_TRANSPORT_EXPIRY_MAP
+            and delta['effective_source_map_sha256'] == PAIRED_TRANSPORT_RENEWAL_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == PAIRED_TRANSPORT_RENEWAL_CHANGES
+            and set(delta['source_additions']) == PAIRED_TRANSPORT_RENEWAL_ADDITIONS)
+    return delta
+
+
+def read_before_paired_transport_renewal(name):
+    raw = safe_path(name).read_bytes()
+    if name not in PAIRED_TRANSPORT_RENEWAL_CHANGES:
+        return raw
+    change = paired_transport_renewal_delta()['changes'][name]
+    import base64
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and digest(previous) == change['before'])
+    return previous
+
 
 def paired_transport_expiry_delta():
     delta = pinned_working_proof(PAIRED_TRANSPORT_EXPIRY_PATH, PAIRED_TRANSPORT_EXPIRY_PIN)
@@ -2992,7 +3032,7 @@ def paired_transport_expiry_delta():
 
 
 def read_before_paired_transport_expiry(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_paired_transport_renewal(name)
     if name != PAIRED_TRANSPORT_EXPIRY_SOURCE:
         return raw
     change = paired_transport_expiry_delta()['changes'][name]
@@ -3512,6 +3552,15 @@ def baseline():
     sources[name] = change['after']
     require(source_map_digest(sources) == PAIRED_TRANSPORT_EXPIRY_MAP)
     refs[PAIRED_TRANSPORT_EXPIRY_PATH] = PAIRED_TRANSPORT_EXPIRY_PIN
+    renewal = paired_transport_renewal_delta()
+    for name, change in renewal['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_paired_transport_renewal(name)))
+        sources[name] = change['after']
+    for name, pin in renewal['source_additions'].items():
+        require(name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        sources[name] = pin
+    require(source_map_digest(sources) == PAIRED_TRANSPORT_RENEWAL_MAP)
+    refs[PAIRED_TRANSPORT_RENEWAL_PATH] = PAIRED_TRANSPORT_RENEWAL_PIN
     return sources, refs
 
 

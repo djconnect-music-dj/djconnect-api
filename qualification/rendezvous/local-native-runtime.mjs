@@ -784,6 +784,36 @@ async function applePushWorkerRedirectLayer(){
 const pairedTransportExpiryPath='docs/rendezvous/paired-transport-expiry-source-delta-v1.json';
 const pairedTransportExpirySource='src/native-push/paired-transport.ts';
 const pairedTransportExpiryPin='82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b';
+const pairedTransportRenewalPath='docs/rendezvous/paired-transport-renewal-source-delta-v1.json';
+const pairedTransportRenewalPin='11af62c5aaa992fdd3eddf027ad826bdef7a7922d1d3ef2dbd1ffc8a4fac49ee';
+const pairedTransportRenewalChanges=[
+ 'coordinator/host-app-wake-receiving/native-apple-evidence.mjs','src/native-push/first-key-apple.ts',pairedTransportExpirySource,
+];
+const pairedTransportRenewalAdditions=[
+ 'coordinator/host-app-wake-receiving/native-apple-evidence.d.mts','migrations/0036_paired_transport_apple_status.sql',
+];
+
+async function pairedTransportRenewalLayer(){
+ const raw=await readFile(join(repo,pairedTransportRenewalPath));
+ need(sha(raw)===pairedTransportRenewalPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','changes','source_additions']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_PAIRED_TRANSPORT_RENEWAL_SOURCE_ONLY' &&
+      delta.base_source==='4e48fda9dc80f6eab20930a6d1b75c9feaf676f9' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,pairedTransportRenewalChanges) && sameKeys(delta.source_additions,pairedTransportRenewalAdditions));
+ return delta;
+}
+
+async function readBeforePairedTransportRenewal(name){
+ const raw=await readFile(join(repo,name));
+ if(!pairedTransportRenewalChanges.includes(name))return raw;
+ const change=(await pairedTransportRenewalLayer()).changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
 
 async function pairedTransportExpiryLayer(){
  const raw=await readFile(join(repo,pairedTransportExpiryPath));
@@ -798,7 +828,7 @@ async function pairedTransportExpiryLayer(){
 }
 
 async function readBeforePairedTransportExpiry(name){
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforePairedTransportRenewal(name);
  if(name!==pairedTransportExpirySource)return raw;
  const change=(await pairedTransportExpiryLayer()).changes[name];
  const previous=Buffer.from(change.previous_bytes_b64,'base64');
@@ -982,6 +1012,21 @@ export async function sourceSnapshot(){
  const production=await ordinaryApplePushProductionLayer();
  const redirect=await applePushWorkerRedirectLayer();
  const expiry=await pairedTransportExpiryLayer();
+ const renewal=await pairedTransportRenewalLayer();
+ need(renewal.baseline_source_map_sha256===expiry.effective_source_map_sha256 &&
+      plan.reference_hashes[pairedTransportRenewalPath]===pairedTransportRenewalPin &&
+      plan.source_provenance.paired_transport_renewal_delta_sha256===pairedTransportRenewalPin &&
+      plan.source_provenance.paired_transport_renewal_source_map_sha256===renewal.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===renewal.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(renewal.changes)){
+  need(plan.source_hashes[name]===change.after && sha(await readBeforePairedTransportRenewal(name))===change.before);
+  plan.source_hashes[name]=change.before;
+ }
+ for(const [name,pin] of Object.entries(renewal.source_additions)){
+  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.source_hashes[name];
+ }
+ delete plan.reference_hashes[pairedTransportRenewalPath];
  const expiryChange=expiry.changes[pairedTransportExpirySource];
  need(expiry.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
       plan.reference_hashes[pairedTransportExpiryPath]===pairedTransportExpiryPin &&

@@ -3,10 +3,11 @@ import {expect,it,vi} from "vitest";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import releaseSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
+import renewalSchema from "../migrations/0036_paired_transport_apple_status.sql?raw";
 import worker from "../src/index";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {canonical} from "../src/surface-push/wire";
-import {pairedTransportPrefix,pairedTransportSigningBytes} from "../src/native-push/paired-transport";
+import {pairedTransportPrefix,pairedTransportRestoreBytes,pairedTransportSigningBytes} from "../src/native-push/paired-transport";
 import {issueInstallToken} from "../src/repositories/installTokens";
 
 const signed = vi.hoisted(()=>({build:"",calls:0}));
@@ -17,12 +18,13 @@ vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs",async
   // Only Apple's external verification is modeled. The real production handler,
   // both state tables, Core signature, build pin, and receipt write are exercised.
   return {bundle_version:signed.build,public_key_spki_b64:"fixture-modeled-apple-key",
-   launch_validation_category_b64:"AwAAAA==",expires:Date.now()+60_000,statusExpiresAt:Date.now()+60_000};
+   launch_validation_category_b64:"AwAAAA==",expires:Date.now()+60_000,statusExpiresAt:Date.now()+60_000,
+   receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
  }};
 });
 
 it("promotes a neutral pair via the root only for the exact build returned by the signed evidence verifier",async()=>{
- for(const schema of [installSchema,releaseSchema,pairSchema])
+ for(const schema of [installSchema,releaseSchema,pairSchema,renewalSchema])
   for(const sql of schema.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(sql).run();
  const build="90112";
@@ -56,5 +58,20 @@ it("promotes a neutral pair via the root only for the exact build returned by th
  expect(await response.json()).toMatchObject({state:"registered",audience:"djconnect-installation-paired-transport",install_credential_id:credential.id});
  expect(await env.DB.prepare("SELECT distribution_receipt_sha256 FROM native_paired_transport_originals").first())
   .toEqual({distribution_receipt_sha256:receiptDigest});
+ expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM native_paired_transport_apple_status").first()).toEqual({n:1});
  expect(signed.calls).toBe(2);
+ const originalReceipt = await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first<{receipt_json:string}>();
+ await env.DB.prepare("DELETE FROM native_paired_transport_apple_status").run();
+ await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(Date.now()-1).run();
+ const path = "restore-evidence";
+ expect((await send(path,request)).status).toBe(403);
+ const restore = async (appleProof:typeof request.apple_proof) => ({...request,apple_proof:appleProof,
+  core_signature_b64url:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},core.privateKey,
+   pairedTransportRestoreBytes(original.operation_id,original.pair_binding,await sha256Hex(canonical(appleProof)))))});
+ expect((await send(path,await restore({...request.apple_proof,key_id_b64:base64Encode(new Uint8Array(32).fill(4))}))).status).toBe(403);
+ expect(await (await send(path,await restore(request.apple_proof))).json()).toEqual({version:1,state:"retained"});
+ expect(await env.DB.prepare("SELECT first_receipt_json FROM native_paired_transport_apple_status").first())
+  .toEqual({first_receipt_json:originalReceipt?.receipt_json});
+ expect(await (await send(path,await restore(request.apple_proof))).json()).toEqual({version:1,state:"retained"});
+ expect(signed.calls).toBe(3);
 });
