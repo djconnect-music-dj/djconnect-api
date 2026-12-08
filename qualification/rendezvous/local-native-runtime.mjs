@@ -781,8 +781,52 @@ async function applePushWorkerRedirectLayer(){
  return delta;
 }
 
-async function readBeforeApplePushWorkerRedirect(name){
+const runtimeDependencyLowerChainPath='docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json';
+const runtimeDependencyLowerChainPin='be24c83b9a3dbdd235ac2ccca062e9ddb134d8ff6b75b46892d2557b19b91d59';
+const runtimeDependencyLowerChainInputs={
+ "changes": [
+  "package-lock.json",
+  "package.json",
+  "rendezvous-build-inputs.json",
+  "scripts/qualify_rendezvous_product_build.mjs"
+ ],
+ "reference_changes": [
+  "THIRD_PARTY_NOTICES.md",
+  "coordinator/host-app-wake-receiving/runtime/source-inputs.json",
+  "coordinator/host-app-wake/source-manifest.json",
+  "coordinator/installation-principal/source-manifest.json",
+  "coordinator/installation-registry/source-manifest.json",
+  "coordinator/principal-possession/source-manifest.json",
+  "coordinator/rich-delivery/source-manifest.json",
+  "coordinator/rich-session/source-manifest.json",
+  "coordinator/worker-do/source-manifest.json",
+  "qualification/watch-moment/source-manifest.json"
+ ],
+ "other_changes": []
+};
+
+async function runtimeDependencyLowerChainLayer(){
+ const raw=await readFile(join(repo,runtimeDependencyLowerChainPath));
+ need(sha(raw)===runtimeDependencyLowerChainPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','provenance_sha256',...Object.keys(runtimeDependencyLowerChainInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_RUNTIME_DEPENDENCIES_NOT_ACTIVATION' &&
+      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(runtimeDependencyLowerChainInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeWorkflowActionDependency(name){
  const raw=await readFile(join(repo,name));
+ const role=Object.keys(runtimeDependencyLowerChainInputs).find(key=>runtimeDependencyLowerChainInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await runtimeDependencyLowerChainLayer())[role][name];
+ return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
+ const raw=await readBeforeWorkflowActionDependency(name);
  if(!applePushWorkerRedirectInputs.changes.includes(name) &&
     !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
  const delta=await applePushWorkerRedirectLayer();
@@ -955,6 +999,30 @@ export async function sourceSnapshot(){
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
  const redirect=await applePushWorkerRedirectLayer();
+ const workflow=await runtimeDependencyLowerChainLayer();
+ need(workflow.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+      plan.reference_hashes[runtimeDependencyLowerChainPath]===runtimeDependencyLowerChainPin &&
+      plan.source_provenance.runtime_dependency_lower_chain_delta_sha256===runtimeDependencyLowerChainPin &&
+      plan.source_provenance.runtime_dependency_lower_chain_source_map_sha256===workflow.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===workflow.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,workflow.changes],[plan.reference_hashes,workflow.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeWorkflowActionDependency(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ for(const name of Object.keys(workflow.other_changes))await readBeforeWorkflowActionDependency(name);
+ const currentDependencyPath='qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json';
+ const currentDependencyRaw=await readFile(join(repo,currentDependencyPath));
+ const currentDependency=JSON.parse(currentDependencyRaw);
+ const previousDependencyPath='qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json';
+ need(sha(currentDependencyRaw)===workflow.provenance_sha256 &&
+      plan.reference_hashes[currentDependencyPath]===workflow.provenance_sha256 &&
+      currentDependency.previous_provenance_sha256===plan.reference_hashes[previousDependencyPath] &&
+      currentDependency.scope===workflow.scope && currentDependency.real_native_or_production_effect===false &&
+      currentDependency.dependency_lock_sha256===publishedPlan.source_hashes['package-lock.json']);
+ delete plan.reference_hashes[currentDependencyPath];
+ delete plan.reference_hashes[runtimeDependencyLowerChainPath];
  need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
       plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
       plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&
@@ -1800,6 +1868,14 @@ export async function sourceSnapshot(){
   need(name==='node_modules/asn1js/build/index.js'&&pins[name]===change.before);
   pins[name]=change.after;
  }
+ const changedCbor=Object.entries(currentDependency.installed_changes);
+ need(changedCbor.length===8 && Object.keys(currentDependency.installed_inputs_sha256).length===installed.length);
+ for(const [name,change] of changedCbor){
+  need(name.startsWith('node_modules/cbor/lib/') && pins[name]===change.before &&
+       currentDependency.installed_inputs_sha256[name]===change.after && change.before!==change.after);
+  pins[name]=change.after;
+ }
+ for(const name of installed)need(pins[name]===currentDependency.installed_inputs_sha256[name]);
  await checkSourcePins(pins,repo);
  for(const p of toolFiles)pins[p]=sha(await readFile(join(repo,p)));
  const head=gitRead(['rev-parse','HEAD']);need(head.status===0&&/^[0-9a-f]{40}\n$/.test(head.stdout));

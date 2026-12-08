@@ -24,7 +24,7 @@
     "@vitest/coverage-istanbul": "~4.1.12",
     "typescript": "^7.0.2",
     "vitest": "~4.1.12",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.170.0"
   },
   "overrides": {
     "sharp": "0.35.5",
@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "asn1js": "4.1.0",
-    "cbor": "10.0.12",
+    "cbor": "11.0.1",
     "pkijs": "4.0.1"
   }
 }
