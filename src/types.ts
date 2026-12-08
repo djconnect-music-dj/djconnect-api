@@ -16,6 +16,10 @@ export interface AppEnv {
 	APNS_TEAM_ID: string;
 	APNS_KEY_ID: string;
 	APNS_PRIVATE_KEY: string;
+	APNS_SANDBOX_KEY_ID?: string;
+	APNS_SANDBOX_PRIVATE_KEY?: string;
+	APNS_PRODUCTION_KEY_ID?: string;
+	APNS_PRODUCTION_PRIVATE_KEY?: string;
 	APNS_TOPIC_IOS: string;
 	APNS_TOPIC_MACOS: string;
 	APNS_TOPIC_WATCHOS: string;

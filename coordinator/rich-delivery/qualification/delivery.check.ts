@@ -29,7 +29,7 @@ it('sends exact original raw ContentState, after reservation/auth/durable marker
  const s=setup();expect(await s.run()).toEqual({outcome:'provider_accepted',status:200});
  const call=vi.mocked(s.ports.fetcher).mock.calls[0];expect(call[0]).toBe('https://api.sandbox.push.apple.com/3/device/'+'ab'.repeat(32));
  const init=call[1]!;expect(init.body).toContain('"content-state":'+state);expect(new TextEncoder().encode(init.body as string).length).toBeLessThanOrEqual(4096);
- expect(init.redirect).toBe('error');expect(s.events.indexOf('reserve')).toBeLessThan(s.events.indexOf('authorize'));expect(s.events.indexOf('authorize')).toBeLessThan(s.events.indexOf('marker'));expect(s.events[s.events.indexOf('fetch')-1]).toBe('guard');
+ expect(init.redirect).toBe('manual');expect(s.events.indexOf('reserve')).toBeLessThan(s.events.indexOf('authorize'));expect(s.events.indexOf('authorize')).toBeLessThan(s.events.indexOf('marker'));expect(s.events[s.events.indexOf('fetch')-1]).toBe('guard');
  expect(s.observations).toEqual([{outcome:'provider_accepted',status:200}]);expect(s.ports.markDispatch).toHaveBeenCalledWith(s.lease.operation,expect.stringMatching(/^[a-f0-9]{64}$/),expiry);
 });
 for(const point of ['admission','authorization','marker'] as const)for(const change of ['withdraw','abort','expiry','rollback'] as const)it(change+' during '+point+' prevents outbound request',async()=>{

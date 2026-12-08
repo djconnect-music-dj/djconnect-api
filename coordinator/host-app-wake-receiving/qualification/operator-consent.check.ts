@@ -48,7 +48,7 @@ async function setup(options: Fixture = {}) {
  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
   expect(url).toBe(binding.origin + CONSENT_PATH);
   expect(init?.method).toBe('POST');
-  expect(init?.redirect).toBe('error');
+  expect(init?.redirect).toBe('manual');
   expect(init?.cache).toBe('no-store');
   const headers = new Headers(init?.headers);
   expect(headers.has('cookie')).toBe(false);

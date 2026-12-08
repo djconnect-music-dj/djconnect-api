@@ -33,6 +33,14 @@ class BrowserMirrors(unittest.TestCase):
                     main()
                 write.assert_not_called()
 
+    def test_runner_can_keep_signed_defaults_when_profile_changes(self):
+        with patch('scripts.prepare_browser_apt_mirrors.Path.read_text', return_value='unknown profile'), \
+             patch('scripts.prepare_browser_apt_mirrors.urlopen') as network, \
+             patch('scripts.prepare_browser_apt_mirrors.Path.write_text') as write:
+            main(keep_runner_defaults=True)
+        network.assert_not_called()
+        write.assert_not_called()
+
     def test_main_writes_only_approved_configuration(self):
         writes = []
         with patch('scripts.prepare_browser_apt_mirrors.Path.read_text', return_value=self.original), \

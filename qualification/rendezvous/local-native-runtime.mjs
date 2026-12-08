@@ -571,6 +571,7 @@ async function ordinaryAlertRuntimeLayer(){
 }
 
 async function readBeforeOrdinaryAlertRuntime(name,raw){
+ raw=await readBeforeOrdinaryAskDJOutbound(name,raw);
  if(name!==ordinaryAlertRuntimeSource) return raw;
  return wrangler4164Previous(name,raw,await ordinaryAlertRuntimeLayer());
 }
@@ -668,6 +669,148 @@ async function ordinaryHostWakeTargetPolicyLayer(){
  return delta;
 }
 
+const ordinaryAskDJOutboundPath='docs/rendezvous/ordinary-ask-dj-outbound-source-delta-v1.json';
+const ordinaryAskDJOutboundPin='2c123bd71a7a74b4f1391533093161dc15a9f548654400cef656f590c39f7019';
+const ordinaryAskDJOutboundSources=['src/index.ts','src/ordinary-alerts/consent.ts','src/ordinary-alerts/delivery.ts','src/services/pushDelivery.ts'];
+const ordinaryAskDJOutboundAdditions=['src/ordinary-alerts/ask-dj-outbound.ts','src/ordinary-alerts/ask-dj-wire.ts','src/ordinary-alerts/paired-authority.ts'];
+const ordinaryAskDJOutboundReferences=['migrations/0035_ordinary_ask_dj_deliveries.sql'];
+
+async function ordinaryAskDJOutboundLayer(){
+ const raw=await readFile(join(repo,ordinaryAskDJOutboundPath));
+ need(sha(raw)===ordinaryAskDJOutboundPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
+      'production_effect_authorized','changes','source_additions','reference_additions']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_ASK_DJ_OUTBOUND_SOURCE_ONLY' &&
+      delta.base_source==='8ec75311b7c5feafa525bbdf248ff81c2e9ec4b0' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryAskDJOutboundSources) && sameKeys(delta.source_additions,ordinaryAskDJOutboundAdditions) &&
+      sameKeys(delta.reference_additions,ordinaryAskDJOutboundReferences));
+ return delta;
+}
+
+async function readBeforeOrdinaryAskDJOutbound(name,raw){
+ if(!ordinaryAskDJOutboundSources.includes(name)) return raw;
+ return wrangler4164Previous(name,raw,await ordinaryAskDJOutboundLayer());
+}
+
+const ordinaryPairedEnrollmentPath='docs/rendezvous/ordinary-paired-enrollment-source-delta-v1.json';
+const ordinaryPairedEnrollmentPin='6817ad0add564265afb7f10eb728347cd77f388b5b43e2c3885ba825f6d1cd0a';
+const ordinaryPairedEnrollmentSources=['rendezvous-build-inputs.json','src/host-wake-receiving/ordinary-distribution.ts',
+ 'src/native-push/paired-transport.ts','src/ordinary-alerts/paired-authority.ts','wrangler.jsonc'];
+const ordinaryPairedEnrollmentReferences=['coordinator/host-app-wake/source-manifest.json',
+ 'coordinator/installation-principal/source-manifest.json','coordinator/installation-registry/source-manifest.json',
+ 'coordinator/principal-possession/source-manifest.json','coordinator/rich-session/source-manifest.json',
+ 'qualification/watch-moment/source-manifest.json','wrangler.jsonc'];
+
+async function ordinaryPairedEnrollmentLayer(){
+ const raw=await readFile(join(repo,ordinaryPairedEnrollmentPath));
+ need(sha(raw)===ordinaryPairedEnrollmentPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256','effective_source_map_sha256',
+      'production_effect_authorized','changes','reference_changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_PAIRED_ENROLLMENT_SOURCE_ONLY' &&
+      delta.base_source==='686f20eb25eda781ba0ea6c5a9a74b666633cfc6' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,ordinaryPairedEnrollmentSources) && sameKeys(delta.reference_changes,ordinaryPairedEnrollmentReferences) &&
+      JSON.stringify(delta.reference_changes['wrangler.jsonc'])===JSON.stringify(delta.changes['wrangler.jsonc']));
+ return delta;
+}
+
+const ordinaryApplePushProductionPath='docs/rendezvous/ordinary-apple-push-production-source-delta-v1.json';
+const ordinaryApplePushProductionPin='7ea397f5292e865c4549c2b8916d65360d2bc498f8f144a8292820e392e8e64f';
+const ordinaryApplePushProductionInputs={
+ "changes": [
+  "src/apns.ts",
+  "src/host-wake-receiving/ordinary-distribution.ts",
+  "src/host-wake-receiving/ordinary-paired-witness.ts",
+  "src/host-wake-receiving/ordinary-target.ts",
+  "src/host-wake-receiving/ordinary-wake.ts",
+  "src/live-activity/ordinary-end.ts",
+  "src/live-activity/ordinary-runtime.ts",
+  "src/ordinary-alerts/ask-dj-outbound.ts",
+  "src/surface-push/composition.ts",
+  "src/surface-push/handler.ts",
+  "src/watch-moment/portable-composition.ts"
+ ],
+ "reference_changes": [
+  ".github/workflows/api-release-artifact.yml",
+  ".github/workflows/deploy-api-worker.yml",
+  "qualification/watch-moment/source-manifest.json",
+  "src/types.ts"
+ ],
+ "source_additions": [
+  "src/ordinary-alerts/provider.ts",
+  "src/surface-push/realm-provider.ts"
+ ],
+ "reference_additions": [
+  "deployment/apple-push-production.json"
+ ]
+};
+
+async function ordinaryApplePushProductionLayer(){
+ const raw=await readFile(join(repo,ordinaryApplePushProductionPath));
+ need(sha(raw)===ordinaryApplePushProductionPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(ordinaryApplePushProductionInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_ORDINARY_APPLE_PUSH_PRODUCTION_SOURCE_ONLY' &&
+      delta.base_source==='d24d9b330ed5a1f80a8d0f77fc9cd3af961fb268' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(ordinaryApplePushProductionInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+
+const applePushWorkerRedirectPath='docs/rendezvous/apple-push-worker-redirect-source-delta-v1.json';
+const applePushWorkerRedirectPin='3c4c91d3c6e8dfb7599c8c5dc79e09657d2310c0392fd7828759109529ccdf72';
+const applePushWorkerRedirectInputs={
+ changes:['coordinator/host-app-wake/service.ts','src/host-wake-receiving/ordinary-wake.ts','src/live-activity/ordinary-end.ts'],
+ reference_changes:['coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+  'coordinator/host-app-wake/source-manifest.json','coordinator/rich-delivery/source-manifest.json',
+  'qualification/watch-moment/source-manifest.json','src/watch-moment/core-authority.ts','src/watch-moment/relay.ts'],
+ source_additions:['src/fetch-redirect.ts'],
+};
+
+async function applePushWorkerRedirectLayer(){
+ const raw=await readFile(join(repo,applePushWorkerRedirectPath));
+ need(sha(raw)===applePushWorkerRedirectPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(applePushWorkerRedirectInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_WORKER_REDIRECT_SOURCE_ONLY' &&
+      delta.base_source==='4994125f6f6e2954b0b76c8861c44ea3f9aa2ed4' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(applePushWorkerRedirectInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
+ const raw=await readFile(join(repo,name));
+ if(!applePushWorkerRedirectInputs.changes.includes(name) &&
+    !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
+ const delta=await applePushWorkerRedirectLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeOrdinaryApplePushProduction(name){
+ const raw=await readBeforeApplePushWorkerRedirect(name);
+ if(!ordinaryApplePushProductionInputs.changes.includes(name) &&
+    !ordinaryApplePushProductionInputs.reference_changes.includes(name))return raw;
+ const delta=await ordinaryApplePushProductionLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeOrdinaryPairedEnrollment(name){
+ const raw=await readBeforeOrdinaryApplePushProduction(name);
+ if(!ordinaryPairedEnrollmentSources.includes(name) && !ordinaryPairedEnrollmentReferences.includes(name))return raw;
+ return wrangler4164Previous(name,raw,await ordinaryPairedEnrollmentLayer());
+}
+
 async function readBeforeNeutralPairedRuntime(name,raw){
  raw=await readBeforeOrdinaryActivityKitRuntime(name,raw);
  if(name!==neutralPairedRuntimeSource) return raw;
@@ -744,7 +887,7 @@ async function hostWakeConsentEffectLayer(){
 }
 
 async function readBeforeHostWakeConsentEffect(name){
- const raw=await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
+ const raw=await readBeforePrivateMomentBinding(name,await readBeforeOrdinaryPairedEnrollment(name));
  return wrangler4164Previous(name,raw,await hostWakeConsentEffectLayer());
 }
 
@@ -808,6 +951,72 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
+ const enrollment=await ordinaryPairedEnrollmentLayer();
+ const production=await ordinaryApplePushProductionLayer();
+ const redirect=await applePushWorkerRedirectLayer();
+ need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
+      plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
+      plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&
+      plan.source_provenance.apple_push_worker_redirect_source_map_sha256===redirect.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===redirect.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,redirect.changes],[plan.reference_hashes,redirect.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeApplePushWorkerRedirect(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(redirect.source_additions)){
+  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.source_hashes[name];
+ }
+ delete plan.reference_hashes[applePushWorkerRedirectPath];
+ need(production.baseline_source_map_sha256===enrollment.effective_source_map_sha256 &&
+      plan.reference_hashes[ordinaryApplePushProductionPath]===ordinaryApplePushProductionPin &&
+      plan.source_provenance.ordinary_apple_push_production_delta_sha256===ordinaryApplePushProductionPin &&
+      plan.source_provenance.ordinary_apple_push_production_source_map_sha256===production.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===production.effective_source_map_sha256);
+ for(const [target,changes,additions] of [[plan.source_hashes,production.changes,production.source_additions],
+     [plan.reference_hashes,production.reference_changes,production.reference_additions]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryApplePushProduction(name))===change.before);
+   target[name]=change.before;
+  }
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryApplePushProductionPath];
+ need(enrollment.baseline_source_map_sha256===ordinaryAskDJ.effective_source_map_sha256 &&
+      plan.reference_hashes[ordinaryPairedEnrollmentPath]===ordinaryPairedEnrollmentPin &&
+      plan.source_provenance.ordinary_paired_enrollment_delta_sha256===ordinaryPairedEnrollmentPin &&
+      plan.source_provenance.ordinary_paired_enrollment_source_map_sha256===enrollment.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===enrollment.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,enrollment.changes],[plan.reference_hashes,enrollment.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryPairedEnrollment(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[ordinaryPairedEnrollmentPath];
+ need(plan.reference_hashes[ordinaryAskDJOutboundPath]===ordinaryAskDJOutboundPin &&
+      plan.source_provenance.ordinary_ask_dj_outbound_delta_sha256===ordinaryAskDJOutboundPin &&
+      plan.source_provenance.ordinary_ask_dj_outbound_source_map_sha256===ordinaryAskDJ.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===ordinaryAskDJ.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(ordinaryAskDJ.changes)){
+  need(plan.source_hashes[name]===change.after);
+  wrangler4164Previous(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryAskDJ);
+  plan.source_hashes[name]=change.before;
+ }
+ for(const [target,additions] of [[plan.source_hashes,ordinaryAskDJ.source_additions],[plan.reference_hashes,ordinaryAskDJ.reference_additions]]){
+  for(const [name,pin] of Object.entries(additions)){
+   need(target[name]===pin && sha(await readBeforeOrdinaryPairedEnrollment(name))===pin);
+   delete target[name];
+  }
+ }
+ delete plan.reference_hashes[ordinaryAskDJOutboundPath];
+ need(mapHash(plan.source_hashes)===ordinaryAskDJ.baseline_source_map_sha256);
  const ordinaryTargetPolicy=await ordinaryHostWakeTargetPolicyLayer();
  need(plan.reference_hashes[ordinaryTargetPolicyPath]===ordinaryTargetPolicyPin &&
       plan.source_provenance.ordinary_host_wake_target_policy_delta_sha256===ordinaryTargetPolicyPin &&
@@ -816,7 +1025,7 @@ export async function sourceSnapshot(){
  const earlierTargetScopeSources=new Map();
  for(const [name,change] of Object.entries(ordinaryTargetPolicy.changes)){
   need(plan.source_hashes[name]===change.after);
-  earlierTargetScopeSources.set(name,wrangler4164Previous(name,await readFile(join(repo,name)),ordinaryTargetPolicy));
+  earlierTargetScopeSources.set(name,wrangler4164Previous(name,await readBeforeOrdinaryPairedEnrollment(name),ordinaryTargetPolicy));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[ordinaryTargetPolicyPath];
@@ -829,7 +1038,7 @@ export async function sourceSnapshot(){
  const reacquisitionEntry=ordinaryReacquisition.changes[ordinaryAlertReacquisitionSource];
  need(plan.source_hashes[ordinaryAlertReacquisitionSource]===reacquisitionEntry.after);
  const priorConsent=wrangler4164Previous(ordinaryAlertReacquisitionSource,
-  await readFile(join(repo,ordinaryAlertReacquisitionSource)),ordinaryReacquisition);
+  await readBeforeOrdinaryAskDJOutbound(ordinaryAlertReacquisitionSource,await readFile(join(repo,ordinaryAlertReacquisitionSource))),ordinaryReacquisition);
  plan.source_hashes[ordinaryAlertReacquisitionSource]=reacquisitionEntry.before;
  delete plan.reference_hashes[ordinaryAlertReacquisitionPath];
  need(mapHash(plan.source_hashes)===ordinaryReacquisition.baseline_source_map_sha256);
@@ -840,11 +1049,11 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryDelivery.effective_source_map_sha256);
  for(const [name,change] of Object.entries(ordinaryDelivery.changes)){
   need(plan.source_hashes[name]===change.after);
-  readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+  readBeforeOrdinaryAlertDelivery(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryDelivery);
   plan.source_hashes[name]=change.before;
  }
  for(const [name,pin] of Object.entries(ordinaryDelivery.source_additions)){
-  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.source_hashes[name]===pin && sha(await readBeforeOrdinaryAskDJOutbound(name,await readBeforeOrdinaryApplePushProduction(name)))===pin);
   delete plan.source_hashes[name];
  }
  delete plan.reference_hashes[ordinaryAlertDeliveryPath];
@@ -858,12 +1067,12 @@ export async function sourceSnapshot(){
  for(const [name,change] of Object.entries(ordinaryOrigin.changes)){
   need(plan.source_hashes[name]===change.after);
   earlierOriginSources.set(name,wrangler4164Previous(name,
-   earlierTargetScopeSources.get(name)??await readFile(join(repo,name)),ordinaryOrigin));
+   earlierTargetScopeSources.get(name)??await readBeforeOrdinaryApplePushProduction(name),ordinaryOrigin));
   plan.source_hashes[name]=change.before;
  }
  for(const [target,additions] of [[plan.source_hashes,ordinaryOrigin.source_additions],[plan.reference_hashes,ordinaryOrigin.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
    delete target[name];
   }
  }
@@ -879,7 +1088,7 @@ export async function sourceSnapshot(){
  readBeforeOrdinaryAlertRotation(ordinaryAlertRotationSource,priorConsent,ordinaryRotation);
  plan.source_hashes[ordinaryAlertRotationSource]=rotationEntry.before;
  for(const [name,pin] of Object.entries(ordinaryRotation.reference_additions)){
-  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.reference_hashes[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
   delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[ordinaryAlertRotationPath];
@@ -895,7 +1104,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const current=name===ordinaryAlertReacquisitionSource?priorConsent:await readFile(join(repo,name));
+   const current=name===ordinaryAlertReacquisitionSource?priorConsent:await readBeforeOrdinaryApplePushProduction(name);
    const raw=readBeforeOrdinaryAlertRotation(name,current,ordinaryRotation);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
@@ -914,7 +1123,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
  for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const raw=readBeforeOrdinaryAlertDelivery(name,await readFile(join(repo,name)),ordinaryDelivery);
+   const raw=readBeforeOrdinaryAlertDelivery(name,await readBeforeOrdinaryApplePushProduction(name),ordinaryDelivery);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
@@ -932,7 +1141,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   const raw=earlierOriginSources.get(name)??earlierTargetScopeSources.get(name)??await readFile(join(repo,name));
+   const raw=earlierOriginSources.get(name)??earlierTargetScopeSources.get(name)??await readBeforeOrdinaryApplePushProduction(name);
    need(target[name]===pin && sha(raw)===pin);
    delete target[name];
   }
@@ -950,7 +1159,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[ordinaryActivityKitRuntimeSource]=activityEntry.before;
  for(const [target,additions] of [[plan.source_hashes,activity.source_additions],[plan.reference_hashes,activity.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeOrdinaryApplePushProduction(name))===pin);
    delete target[name];
   }
  }
@@ -967,7 +1176,7 @@ export async function sourceSnapshot(){
  plan.source_hashes[neutralPairedRuntimeSource]=neutralEntry.before;
  for(const [target,additions] of [[plan.source_hashes,neutral.source_additions],[plan.reference_hashes,neutral.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(earlierTargetScopeSources.get(name)??await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(earlierTargetScopeSources.get(name)??await readBeforeOrdinaryPairedEnrollment(name))===pin);
    delete target[name];
   }
  }
@@ -981,7 +1190,7 @@ export async function sourceSnapshot(){
  for(const [target,changes] of [[plan.source_hashes,dispatchConsent.changes],[plan.reference_hashes,dispatchConsent.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(target[name]===change.after);
-   await readBeforeDispatchConsent(name,await readFile(join(repo,name)));
+   await readBeforeDispatchConsent(name,await readBeforeOrdinaryApplePushProduction(name));
    target[name]=change.before;
   }
  }
@@ -994,7 +1203,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===askDJCredentialFence.effective_source_map_sha256);
  for(const [name,change] of Object.entries(askDJCredentialFence.changes)){
   need(plan.source_hashes[name]===change.after);
-  await readBeforeAskDJCredentialFence(name,await readFile(join(repo,name)));
+  await readBeforeAskDJCredentialFence(name,await readBeforeOrdinaryApplePushProduction(name));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[askDJCredentialFencePath];
@@ -1006,7 +1215,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===liveActivityRelay.effective_source_map_sha256);
  const activityChange=liveActivityRelay.changes[liveActivityRelaySource];
  need(plan.source_hashes[liveActivityRelaySource]===activityChange.after);
- await readBeforeLiveActivityRelay(liveActivityRelaySource,await readFile(join(repo,liveActivityRelaySource)));
+ await readBeforeLiveActivityRelay(liveActivityRelaySource,await readBeforeOrdinaryApplePushProduction(liveActivityRelaySource));
  plan.source_hashes[liveActivityRelaySource]=activityChange.before;
  delete plan.reference_hashes[liveActivityRelayPath];
  need(mapHash(plan.source_hashes)===liveActivityRelay.baseline_source_map_sha256);
@@ -1017,7 +1226,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===widgetTestFlight.effective_source_map_sha256);
  for(const [name,change] of Object.entries(widgetTestFlight.changes)){
   need(plan.source_hashes[name]===change.after);
-  await readBeforeWidgetTestFlight(name,await readFile(join(repo,name)));
+  await readBeforeWidgetTestFlight(name,await readBeforeOrdinaryApplePushProduction(name));
   plan.source_hashes[name]=change.before;
  }
  delete plan.reference_hashes[widgetTestFlightPath];
@@ -1040,7 +1249,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,locale.changes],[plan.reference_hashes,locale.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   const raw=await readBeforeHostWakeIntentDispatch(name,await readFile(join(repo,name)));
+   const raw=await readBeforeHostWakeIntentDispatch(name,await readBeforeOrdinaryPairedEnrollment(name));
    wrangler4164Previous(name,raw,locale);
    hashes[name]=change.before;
   }
@@ -1055,7 +1264,7 @@ export async function sourceSnapshot(){
  for(const [hashes,changes] of [[plan.source_hashes,privateMoment.changes],[plan.reference_hashes,privateMoment.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
    need(hashes[name]===change.after);
-   await readBeforePrivateMomentBinding(name,await readFile(join(repo,name)));
+   await readBeforePrivateMomentBinding(name,await readBeforeOrdinaryPairedEnrollment(name));
    hashes[name]=change.before;
   }
  }

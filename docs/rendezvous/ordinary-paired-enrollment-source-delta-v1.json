@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_ORDINARY_PAIRED_ENROLLMENT_SOURCE_ONLY",
+  "base_source": "686f20eb25eda781ba0ea6c5a9a74b666633cfc6",
+  "baseline_source_map_sha256": "95a843907f731ff2c7b586fff9c52681e1300c586f21bfde114a2acb6d2ed73e",
+  "effective_source_map_sha256": "e40d32e6833fe2f948241dfb2a4d7bd08987fe636d6f2478273fbed6ab3b0c52",
+  "changes": {
+    "rendezvous-build-inputs.json": {
+      "before": "2e31846e59912b8b52898f0dff32b8927d004c3c47aea95372c3dd0cdfc5da8e",
+      "after": "5095cd96a0e576666a8b69a0ee37ea1a00c4c60023c72f19d72a7c022a370956",
+      "revert": [
+        {
+          "offset": 1615,
+          "remove": 100,
+          "restore": "  \"base_wrangle_config_sha256\": \"b08c4e0c772ebfd861892dbcd62e36fa4cb1faaaf2606581cca6a4eccd238701\",\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-distribution.ts": {
+      "before": "eb2eef70396f6e104e0ae7fe1cfe9e523e88926862c964c75f4bfe89c42320a3",
+      "after": "abff9bfc661feb622b2ed2805710885549e981717ca1ebb500ae9e65c6b6ab21",
+      "revert": [
+        {
+          "offset": 386,
+          "remove": 445,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/paired-transport.ts": {
+      "before": "45c1a06357b6b23758332151c1b3f93d0e463df26aa4398487b47b917441b763",
+      "after": "3f273308c157ec68233776e49bed3669f5edaed1b483fcea0da637da223ff52b",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 134,
+          "restore": "import { selectOrdinarySignedDistribution } from \"../host-wake-receiving/ordinary-distribution\";\n"
+        },
+        {
+          "offset": 8123,
+          "remove": 178,
+          "restore": "      WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL} THEN 'stale' ELSE 'registered' END state,\n"
+        },
+        {
+          "offset": 11790,
+          "remove": 101,
+          "restore": "    const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals\n"
+        },
+        {
+          "offset": 11975,
+          "remove": 117,
+          "restore": "      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL}`)\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/paired-authority.ts": {
+      "before": "b4439cd5ed50f357d149026329fcea20ed4ac935dae1c53e5fcf8f072f778b55",
+      "after": "c426ce203c16e32fc43686e31220f2f2816b93c1b4012680bb9f4958064b0d2d",
+      "revert": [
+        {
+          "offset": 51,
+          "remove": 98,
+          "restore": ""
+        },
+        {
+          "offset": 873,
+          "remove": 0,
+          "restore": "const signedMobileCatalog=`EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d\n WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'\n AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;\n"
+        },
+        {
+          "offset": 1271,
+          "remove": 98,
+          "restore": " AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${signedMobileCatalog}`;\n"
+        }
+      ]
+    },
+    "wrangler.jsonc": {
+      "before": "e1ccb5506700b581cb8d2b9211e3b1731e687f16c6862567882a4bc97f1e4200",
+      "after": "c9ebbca84a5d2c0f1305c07834e2274c5a89d70f442cb7d5e7d7b5f3e108c80f",
+      "revert": [
+        {
+          "offset": 1017,
+          "remove": 135,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "wrangler.jsonc": {
+      "before": "e1ccb5506700b581cb8d2b9211e3b1731e687f16c6862567882a4bc97f1e4200",
+      "after": "c9ebbca84a5d2c0f1305c07834e2274c5a89d70f442cb7d5e7d7b5f3e108c80f",
+      "revert": [
+        {
+          "offset": 1017,
+          "remove": 135,
+          "restore": ""
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "6183983def3d4012699596106489dfdb20e27c4372f6892328eb28a49c521239",
+      "after": "1355485537f85f8da5b43b500d4b09cdc24fc73fe6672337370c4947fc46ee10",
+      "revert": [
+        {
+          "offset": 3190,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    },
+    "coordinator/installation-registry/source-manifest.json": {
+      "before": "1d55de744fa5843d7e144f8fff018d8b0806edc28b4404aa40d447b4ae2edf5f",
+      "after": "6960508ae04246dd53bec93390650664d4ba0440221b6a71b6d0296577991a93",
+      "revert": [
+        {
+          "offset": 2947,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    },
+    "coordinator/installation-principal/source-manifest.json": {
+      "before": "e38e92506204d7df69ec7415a7c130a8f77baca8e43899483a55d895484b24ea",
+      "after": "ff0dcb0c7d28574fdd1985af22062be3cd8b0fc743cf430e0118cddbff11b6d7",
+      "revert": [
+        {
+          "offset": 3515,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    },
+    "coordinator/host-app-wake/source-manifest.json": {
+      "before": "933ee718f151ffd99d69929ae1c7f18d667e6a0ef72bc269533c3c2d324262c8",
+      "after": "532e984bfa8045fadd67a034fecebccf82d68b60f56bb8ac445238ba646845aa",
+      "revert": [
+        {
+          "offset": 2572,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    },
+    "coordinator/principal-possession/source-manifest.json": {
+      "before": "d8f33b6319fb6046fa28f8ab0abe346549f750a5c2434a34f8126e0587a830c1",
+      "after": "9c8c008495a4c8d1455eb84c89f980911bcbe9696931cf272d256093d3cfd7ee",
+      "revert": [
+        {
+          "offset": 1861,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    },
+    "coordinator/rich-session/source-manifest.json": {
+      "before": "aaddd03f3d1d4826c2c3bda1b65e753bd0ff951c4ac2f9a67d3c1b3d46f1037c",
+      "after": "f376dfbe3e0e335b67ea90f10e3a9620509f4669caa5113ab717c379425d50ca",
+      "revert": [
+        {
+          "offset": 7806,
+          "remove": 64,
+          "restore": "8d00f09a8325c7a71b5588ebada67afac8f17aba015fc05c977b7abdddf21dd0"
+        }
+      ]
+    }
+  },
+  "production_effect_authorized": false
+}

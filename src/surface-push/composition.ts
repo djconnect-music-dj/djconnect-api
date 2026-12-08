@@ -1,13 +1,17 @@
 /** Server composition only; public admission is a separate compiled gate. */
-import type { AppEnv } from "../types";
+import { apnsProviderCredentials } from "../apns";
+import type { ApnsEnvironment, AppEnv } from "../types";
 import { createSurfaceIssuer } from "./issuer";
 import { createSurfaceEnrollment } from "./enrollment";
 import { ENROLLMENT_PREFIX } from "./enrollment-wire";
 import { createSurfacePushHandler } from "./handler";
-import { createSurfaceProvider, type SurfaceProvider } from "./provider";
+import { openRealmProvider } from "./realm-provider";
+import { type SurfaceProvider } from "./provider";
 import { need } from "./wire";
 
-const fields = ["DB", "APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_TOKEN_ENCRYPTION_KEY",
+const fields = ["DB", "APNS_TEAM_ID", "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_SANDBOX_KEY_ID",
+    "APNS_SANDBOX_PRIVATE_KEY", "APNS_PRODUCTION_KEY_ID",
+    "APNS_PRODUCTION_PRIVATE_KEY", "APNS_TOKEN_ENCRYPTION_KEY",
     "DJCONNECT_RELAY_SECRET", "APNS_ENVIRONMENT", "APNS_TOPIC_IOS", "APNS_TOPIC_MACOS", "APNS_TOPIC_WATCHOS"] as const;
 export interface SurfaceServiceOptions {
     env: AppEnv;
@@ -26,7 +30,8 @@ export function createSurfaceService(options: SurfaceServiceOptions): SurfaceSer
     const originalEnv = options.env, originalNow = options.now, originalFetch = options.fetcher, originalCurrent = options.isCurrent, originalNegative = options.nativeHistoricalNegative;
     const env = Object.freeze(Object.fromEntries(fields.map(name => [name, originalEnv[name]]))) as unknown as AppEnv;
     const time = originalNow ?? Date.now, transport = originalFetch ?? fetch;
-    let closed = false, highWater = 0, provider: SurfaceProvider | undefined;
+    let closed = false, highWater = 0;
+    const providers = new Map<ApnsEnvironment, SurfaceProvider>();
     const same = (candidate: AppEnv) => fields.every(name => candidate[name] === env[name]);
     const active = () => {
         let valid = false;
@@ -53,11 +58,17 @@ export function createSurfaceService(options: SurfaceServiceOptions): SurfaceSer
             const signal = request.signal;
             guard(candidate);
             const now = () => { guard(candidate); return clock(); };
-            // One lazy authorizer per immutable service identity. Revocation,
+            // One lazy authorizer per signed recipient environment. Revocation,
             // status and operator withdrawal never require a usable APNs key.
-            const authorizeProvider = async () => {
+            const authorizeProvider = async (environment: ApnsEnvironment) => {
                 guard(candidate);
-                provider ??= createSurfaceProvider(env, clock);
+                let provider = providers.get(environment);
+                if (!provider) {
+                    const credentials = apnsProviderCredentials(env, environment);
+                    need(credentials, "surface_provider_not_admitted", 503);
+                    provider = openRealmProvider(environment, credentials, clock);
+                    providers.set(environment, provider);
+                }
                 const result = await provider.authorizeProvider();
                 guard(candidate); return result;
             };
@@ -79,6 +90,10 @@ export function createSurfaceService(options: SurfaceServiceOptions): SurfaceSer
             need(!signal.aborted, "surface_operation_cancelled", 409);
             return response;
         },
-        close() { closed = true; provider?.close(); provider = undefined; },
+        close() {
+            closed = true;
+            for (const provider of providers.values()) provider.close();
+            providers.clear();
+        },
     };
 }

@@ -8,6 +8,7 @@ import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import { canonical } from "../src/surface-push/wire";
 import { createPairedTransportEnrollment, pairedTransportPrefix, pairedTransportSigningBytes } from "../src/native-push/paired-transport";
+import { dispatchNativeInstallationRequest } from "../src/native-push/installation-dispatch";
 
 const handler = createPairedTransportEnrollment(env.DB, () => true);
 const signatureAlgorithm = {name: "ECDSA", hash: "SHA-256"};
@@ -55,17 +56,17 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
    pair_binding: "a".repeat(64), owner_binding: "b".repeat(64), device_binding: "c".repeat(64), core_key_thumbprint: fingerprint, client_type: "ios", apns_environment: "sandbox"};
  });
 
- it("uses the actual Worker entrypoint only with the selected machine gate and applicable official catalog", async () => {
+ it("uses the selected Worker configuration and requires an applicable protected catalog", async () => {
   const request = (action: string, value: unknown, token = credential.token) => new Request("https://api.djconnect.dev" + pairedTransportPrefix + action, {
    method: "POST", headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value),
   });
-  const selected = {...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1"};
-  const root = (action: string, value: unknown, bindings: Env = selected, token = credential.token) =>
-   worker.fetch(request(action,value,token),bindings,createExecutionContext());
-  const disabled = await root("challenge",original,env);
-  expect(disabled.status).toBe(503);
-  expect(disabled.headers.get("cache-control")).toBe("no-store");
-  expect((await root("challenge",original,selected,"invalid")).status).toBe(401);
+  const root = (action: string, value: unknown, token = credential.token) =>
+   worker.fetch(request(action,value,token),env,createExecutionContext());
+  const disabled = await dispatchNativeInstallationRequest(request("challenge",original),
+   {...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"0"});
+  expect(disabled?.status).toBe(503);
+  expect(disabled?.headers.get("cache-control")).toBe("no-store");
+  expect((await root("challenge",original,"invalid")).status).toBe(401);
   expect((await root("challenge",{...original,client_type:"macos"})).status).toBe(503);
   await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=1 WHERE apns_environment='sandbox'").run();
   expect((await root("challenge",original)).status).toBe(503);
@@ -75,6 +76,21 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({audience:"djconnect-installation-paired-transport",install_credential_id:credential.id});
   expect(await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first()).toEqual({receipt_json:null});
+ });
+
+ it("does not enable consent or delivery with the shared transport configuration", async () => {
+  for (const [path, error] of [
+   ["/v1/push/native/installation/alerts/consent/challenge", "ordinary_alert_consent_unavailable"],
+   ["/v1/push/ask-dj/outbound/ios/challenge", "ordinary_ask_dj_unavailable"],
+   ["/v1/push/moments/outbound/ios/challenge", "moment_unavailable"],
+   ["/v1/push/live-activity/ordinary/target/challenge", "live_activity_runtime_unavailable"],
+  ]) {
+   const response = await worker.fetch(new Request("https://api.djconnect.dev" + path, { method: "POST" }),
+    {...env, ORDINARY_ALERT_CONSENT_ENABLED:"0", ORDINARY_ASK_DJ_ENABLED:"0",
+     ORDINARY_MOMENTS_ENABLED:"0", ORDINARY_ACTIVITYKIT_ENABLED:"0"}, createExecutionContext());
+   expect(response.status).toBe(503);
+   expect(await response.json()).toMatchObject({error});
+  }
  });
 
  it("issues only one challenge for the exact owning original without writing role or receipt", async () => {
@@ -125,14 +141,22 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   // Fixture for the persisted state only. It simulates a lost HTTP reply, without
   // substituting a positive attestation verifier in the candidate.
   await env.DB.prepare(`UPDATE native_paired_transport_originals
-   SET receipt_json=?,apple_key_sha256=?,evidence_expires_at_ms=?,challenge_expires_at_ms=?`)
+   SET receipt_json=?,apple_key_sha256=?,evidence_expires_at_ms=?,challenge_expires_at_ms=?,
+    distribution_receipt_sha256=(SELECT signed_receipt_sha256 FROM ordinary_host_wake_distributions WHERE run_id='101')`)
    .bind(canonical(recorded), await sha256Hex(proof.apple_proof.key_id_b64), recorded.evidence_expires_at_ms, Date.now()-1).run();
+  const statusRequest = {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};
   const recovered = await post("register", proof);
   expect(recovered.status).toBe(200);
   expect(await recovered.json()).toEqual(recorded);
+  expect(await (await post("status",statusRequest)).json()).toMatchObject({state:"registered"});
   expect((await post("register", {...proof, apple_proof: {...proof.apple_proof, key_id_b64: btoa("1".repeat(32))}})).status).toBe(409);
   expect((await post("challenge", original)).status).toBe(409);
   await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(Date.now()-1).run();
+  expect((await post("register", proof)).status).toBe(409);
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?")
+   .bind(recorded.evidence_expires_at_ms).run();
+  await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=1 WHERE run_id='101'").run();
+  expect(await (await post("status",statusRequest)).json()).toMatchObject({state:"stale"});
   expect((await post("register", proof)).status).toBe(409);
  });
 

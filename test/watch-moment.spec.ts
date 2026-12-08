@@ -124,7 +124,11 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		expect((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results).toHaveLength(0);
 	});
 
-	it.each([false, true])("sends only a signed callback to the database-enrolled Core origin, revoked=%s", async revoked => {
+	it.each([
+		{ revoked: false, redirected: false },
+		{ revoked: true, redirected: false },
+		{ revoked: false, redirected: true },
+	])("sends only a signed callback to the database-enrolled Core origin ($revoked, $redirected)", async ({ revoked, redirected }) => {
 		const original = publish();
 		const credential = await issueInstallToken(env.DB, { ha_install_id: original.ha_install_id });
 		const callbackKey = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
@@ -141,7 +145,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const bodyHash = await sha256Hex(canonical(original));
 		const fetcher = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
 			expect(url).toBe("https://core.test.invalid/api/djconnect/v1/push/moments/proof");
-			expect(init?.redirect).toBe("error");
+			expect(init?.redirect).toBe("manual");
 			expect(new Headers(init?.headers).has("Authorization")).toBe(false);
 			const rawSignature = new Headers(init?.headers).get("X-DJConnect-Moment-Callback")!;
 			const signature = Uint8Array.from(atob(rawSignature.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
@@ -149,6 +153,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, callbackKey.publicKey, signature, signed)).toBe(true);
 			const body = JSON.parse(String(init?.body));
 			expect(body).toEqual({ event: original, generation: 1, action: "send", challenge: "c".repeat(43), deadline_ms: NOW + 3000 });
+			if (redirected) return Response.redirect("https://different.test.invalid", 307);
 			const proof = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, coreKey.privateKey,
 				momentProducerTranscript("test-moments", bodyHash, body.challenge, body.action, body.deadline_ms));
 			return Response.json({ signature: base64Url(proof) });
@@ -166,7 +171,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		}, () => NOW, fetcher);
 		const enrollment = (await authority.resolveMomentProducer(original.ha_install_id, credential.id))!;
 		const work = authority.signMomentPublication(enrollment, original, "c".repeat(43), "send", NOW + 3000);
-		if (revoked) await expect(work).rejects.toThrow("moment_producer");
+		if (revoked || redirected) await expect(work).rejects.toThrow("moment_producer");
 		else expect(await work).toHaveLength(64);
 		expect(fetcher).toHaveBeenCalledTimes(revoked ? 0 : 1);
 	});
@@ -422,7 +427,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const provider = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]) as CryptoKeyPair;
 		const providerBytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", provider.privateKey) as ArrayBuffer);
 		const pem = "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...providerBytes)) + "\n-----END PRIVATE KEY-----";
-		const appEnv = { DB: env.DB, APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: pem,
+		const appEnv = { DB: env.DB, APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "LEGACY0001", APNS_PRIVATE_KEY: pem,
+			APNS_ENVIRONMENT: "sandbox", APNS_PRODUCTION_KEY_ID: "PROD123456", APNS_PRODUCTION_PRIVATE_KEY: pem,
 			APNS_TOKEN_ENCRYPTION_KEY: key } as AppEnv;
 		const fetcher = vi.fn(async () => new Response("{}", { status: 200 }));
 		let proofs = 0;
@@ -520,7 +526,8 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const bytes = await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer;
 		const privateKey = ["-----BEGIN", " PRIVATE KEY-----\n", btoa(String.fromCharCode(...new Uint8Array(bytes))), "\n-----END", " PRIVATE KEY-----"].join("");
 		const fetcher = vi.fn(async (_u: RequestInfo | URL, _init?: RequestInit) => new Response("{}", { status: 200 }));
-		const appEnv = { APNS_TEAM_ID: "example", APNS_KEY_ID: "example", APNS_PRIVATE_KEY: privateKey,
+		const appEnv = { APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "LEGACY0001", APNS_PRIVATE_KEY: privateKey,
+			APNS_ENVIRONMENT: "sandbox", APNS_PRODUCTION_KEY_ID: "PROD123456", APNS_PRODUCTION_PRIVATE_KEY: privateKey,
 			APNS_TOKEN_ENCRYPTION_KEY: key, DJCONNECT_SMOKE_TEST_MODE: "enabled" } as AppEnv;
 		const { service } = setup({ send: existingRelaySender(appEnv, () => now, fetcher) }, clientType);
 		expect((await service.dispatch(e, signal())).state).toBe("provider_accepted");
@@ -532,14 +539,17 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		expect(h.get("apns-push-type")).toBe("alert");
 		expect(JSON.parse(String(init.body))).toEqual(proposal.shared_synthetic_fixture.expected_apns.body);
 		expect(h.get("apns-priority")).toBe("10"); expect(h.get("apns-expiration")).toBe(String((NOW + 60_000) / 1000));
-		expect(init.signal).toBeInstanceOf(AbortSignal); expect(init.redirect).toBe("error");
+		expect(init.signal).toBeInstanceOf(AbortSignal); expect(init.redirect).toBe("manual");
 		const token = h.get("authorization")!.slice("bearer ".length).split(".");
 		const bytesOf = (v: string) => Uint8Array.from(atob(v.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
 		expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, bytesOf(token[2]!), new TextEncoder().encode(token.slice(0, 2).join(".")))).toBe(true);
+		fetcher.mockResolvedValueOnce(Response.redirect("https://different.test.invalid", 307));
+		expect((await service.dispatch(publish({ event_id: "redirected-provider" }), signal())).state).toBe("unknown");
+		expect(fetcher).toHaveBeenCalledTimes(2);
 		registration.apns_token_hash = "f".repeat(64);
 		await env.DB.prepare("UPDATE registrations SET apns_token_hash=? WHERE id=?").bind(registration.apns_token_hash, registration.id).run();
 		expect((await service.dispatch(publish({ event_id: "mismatched-token" }), signal())).state).toBe("unknown");
-		expect(fetcher).toHaveBeenCalledOnce();
+		expect(fetcher).toHaveBeenCalledTimes(2);
 	});
 	it.each(["url", "audio", "text", "token", "open_target", "external_relay"])("rejects unknown/private wire field %s", field => {
 		expect(() => decodeEvent({ ...event(), [field]: "example" })).toThrow("moment_invalid");

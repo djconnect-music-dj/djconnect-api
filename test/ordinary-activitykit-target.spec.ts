@@ -231,7 +231,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect(deliveries).toHaveLength(1);
  const apnsOrigin=environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com";
  expect(deliveries[0].url).toBe(apnsOrigin+"/3/device/"+"22".repeat(32));
- expect(deliveries[0].init.redirect).toBe("error");
+ expect(deliveries[0].init.redirect).toBe("manual");
  const deliveredHeaders=new Headers(deliveries[0].init.headers);
  expect(deliveredHeaders.get("apns-topic")).toBe("dev.djconnect.ios.push-type.liveactivity");
  expect(deliveredHeaders.get("apns-push-type")).toBe("liveactivity");

@@ -7,6 +7,20 @@ example values locally only. Do not paste real APNs tokens, `.p8` contents,
 Cloudflare tokens, relay secrets, Home Assistant tokens or production
 identifiers into issues, pull requests, logs or screenshots.
 
+## Ordinary Apple push enrollment
+
+`NATIVE_PAIRED_TRANSPORT_ENABLED` exposes the installation's paired transport
+handshake. It still requires a genuine installation credential, Core proof,
+Apple attestation and an active signed iPhone or iPad distribution in the
+production catalog. Retiring the exact signed distribution also fences
+transport receipt recovery and reports its existing registration as stale.
+
+A transport receipt establishes device identity only. Alert consent, Ask DJ
+delivery, Moments, and ActivityKit each require their own production admission.
+WidgetKit and Watch Smart Stack still require their own enrolled surface and
+scoped background-read grant. Successful catalog import or handshake does not
+establish APNs delivery.
+
 ## APNs Token Encryption Key Rotation
 
 `APNS_TOKEN_ENCRYPTION_KEY` protects APNs device tokens stored in D1. The key is

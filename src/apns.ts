@@ -2,8 +2,24 @@ import { base64Url, decryptSecret } from "./crypto";
 import { notificationText, resolveSupportedLanguage, type SupportedLanguage } from "./messages";
 import type { AnnouncementHint, ApnsEnvironment, ApnsResult, AppEnv, EventType, Registration } from "./types";
 import { sanitizeAnnouncementHint } from "./validation";
+import { openRealmProvider } from "./surface-push/realm-provider";
 
 export type Fetcher = typeof fetch;
+
+/** Use only the server-configured key for the verified recipient environment. */
+export function apnsProviderCredentials(env: AppEnv, realm: ApnsEnvironment) {
+	const sandbox = realm === "sandbox";
+	const useLegacySandbox = sandbox && env.APNS_ENVIRONMENT === "sandbox"
+		&& env.APNS_SANDBOX_KEY_ID === undefined && env.APNS_SANDBOX_PRIVATE_KEY === undefined;
+	const keyID = sandbox
+		? (useLegacySandbox ? env.APNS_KEY_ID : env.APNS_SANDBOX_KEY_ID)
+		: env.APNS_PRODUCTION_KEY_ID;
+	const key = sandbox
+		? (useLegacySandbox ? env.APNS_PRIVATE_KEY : env.APNS_SANDBOX_PRIVATE_KEY)
+		: env.APNS_PRODUCTION_PRIVATE_KEY;
+	if (!keyID || !key || !env.APNS_TEAM_ID) return undefined;
+	return {APNS_TEAM_ID: env.APNS_TEAM_ID, APNS_KEY_ID: keyID, APNS_PRIVATE_KEY: key};
+}
 
 const APNS_HOSTS: Record<ApnsEnvironment, string> = {
 	sandbox: "https://api.sandbox.push.apple.com",
@@ -68,7 +84,17 @@ export async function sendApns(
 		return { ok: true, status: 200, endpoint };
 	}
 
-	const token = await createProviderToken(env);
+	const realm = registration.apns_environment;
+	const dedicated = realm === "production" || env.APNS_SANDBOX_KEY_ID !== undefined || env.APNS_SANDBOX_PRIVATE_KEY !== undefined;
+	const credentials = apnsProviderCredentials(env, realm);
+	if (!credentials) return { ok: false, status: 0, reason: "ProviderUnavailable", endpoint: "" };
+	const provider = dedicated ? openRealmProvider(realm, credentials) : undefined;
+	let token: string;
+	try {
+		token = provider ? await provider.authorizeProvider() : await createProviderToken(env);
+	} finally {
+		provider?.close();
+	}
 	const response = await fetcher(endpoint, {
 		method: "POST",
 		headers: {

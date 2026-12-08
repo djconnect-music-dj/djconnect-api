@@ -73,7 +73,7 @@ it("bad provider configuration cannot block registration, revocation or operator
     expect(transport).not.toHaveBeenCalled();
 });
 it("retiring or changing the original identity rejects pending provider authorization before any send",async()=>{
-    const config=configuration(),transport=vi.fn(async()=>new Response("{}")),s=service(config,transport),bearer="Bearer "+await admitted(s),r=registration();await call(s,"register",r,bearer);
+    const config={...configuration(),APNS_KEY_ID:"FRESHKEY01"},transport=vi.fn(async()=>new Response("{}")),s=service(config,transport),bearer="Bearer "+await admitted(s),r=registration();await call(s,"register",r,bearer);
     const sign=crypto.subtle.sign.bind(crypto.subtle);
     vi.spyOn(crypto.subtle,"sign").mockImplementation(async(...args)=>{config.APNS_KEY_ID="OTHERKEY01";return sign(...args);});
     await expect(call(s,"event",{...coordinate(r),event:"widget_reload"},bearer)).rejects.toMatchObject({code:"surface_service_unavailable"});

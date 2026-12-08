@@ -2,6 +2,7 @@
 
 APT retains its existing signed repository metadata and package verification.
 """
+import argparse
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -59,10 +60,16 @@ def responsive_mirrors(suite: str, known: tuple[str, ...] = KNOWN) -> tuple[str,
     return tuple(reachable + unavailable)
 
 
-def main() -> None:
+def main(keep_runner_defaults: bool = False) -> None:
     path = Path("/etc/apt/apt-mirrors.txt")
     raw = path.read_text()
-    known = mirror_profile(raw)  # Validate before any network access or write.
+    try:
+        known = mirror_profile(raw)
+    except ValueError:
+        if not keep_runner_defaults:
+            raise
+        print("Browser APT: runner mirror profile differs; using its signed default configuration")
+        return
     suite = subprocess.check_output(["lsb_release", "-cs"], text=True, timeout=5).strip()
     replacement = preferred_mirrors(raw, responsive_mirrors(suite, known))
     path.write_text(replacement)
@@ -76,4 +83,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    args = argparse.ArgumentParser()
+    args.add_argument("--keep-runner-defaults", action="store_true")
+    main(args.parse_args().keep_runner_defaults)

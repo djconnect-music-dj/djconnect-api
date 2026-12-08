@@ -1,4 +1,5 @@
 import { buildApnsPayload, isInvalidTokenReason, sendApns } from "../apns";
+import { ordinaryAskDJDecisionSQL, ordinaryAskDJLegacyFenceEnabled, type OrdinaryAskDJFlags } from "../ordinary-alerts/delivery";
 import { auditEvent, findActiveRegistrations, markRegistrationError, markRegistrationSuccess } from "../repository";
 import type { AppEnv, ClientType, PushEventRequest, PushFailureSummary, Registration } from "../types";
 
@@ -19,15 +20,19 @@ function allowsAskDJ(registration: { categories_json: string }, privateReply: bo
 	}
 }
 
-export async function isAlertRecipientCurrent(db: D1Database, registration: Registration, credentialId: string): Promise<boolean> {
+export async function isAlertRecipientCurrent(db: D1Database, registration: Registration, credentialId: string,
+	requireUnclaimedAskDJ = false): Promise<boolean> {
+	const excludeOrdinary = requireUnclaimedAskDJ && registration.client_type === "ios";
+	const claimFence = excludeOrdinary ? ` AND NOT EXISTS (${ordinaryAskDJDecisionSQL})` : "";
 	const row = await db.prepare(`SELECT 1 FROM registrations
 		WHERE id = ? AND ha_install_id = ? AND apns_token_nonce IS ? AND categories_json = ? AND disabled = 0 AND invalid = 0
-		AND EXISTS (SELECT 1 FROM install_tokens WHERE id = ? AND ha_install_id = registrations.ha_install_id AND disabled = 0)`)
-		.bind(registration.id, registration.ha_install_id, registration.apns_token_nonce, registration.categories_json, credentialId).first();
+		AND EXISTS (SELECT 1 FROM install_tokens WHERE id = ? AND ha_install_id = registrations.ha_install_id AND disabled = 0)${claimFence}`)
+		.bind(registration.id, registration.ha_install_id, registration.apns_token_nonce, registration.categories_json, credentialId,
+			...(excludeOrdinary ? [registration.ha_install_id, registration.device_id] : [])).first();
 	return row !== null;
 }
 
-export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {
+export async function deliverPushEvent(env: AppEnv & OrdinaryAskDJFlags, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {
 	const scoped = await findActiveRegistrations(env.DB, input);
 	const matched = deviceID === undefined ? scoped : scoped.filter(row => row.device_id === deviceID);
 	// Token rotation must leave a single current registration for targeted delivery.
@@ -41,7 +46,9 @@ export async function deliverPushEvent(env: AppEnv, input: PushEventRequest, cre
 		if (!allowsAskDJ(registration, input.private_reply_expires_at !== undefined)) continue;
 		const payload = buildApnsPayload({ ...input, locale: registration.locale });
 		const result = await sendApns(env, registration, payload, async (endpoint, options) => {
-			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId)) throw registrationChanged;
+			const ordinaryAskDJ = (input.event_type === "ask_dj_response" || input.event_type === "ask_dj_confirm") &&
+				ordinaryAskDJLegacyFenceEnabled(env);
+			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId, ordinaryAskDJ)) throw registrationChanged;
 			const expiry = input.private_reply_expires_at;
 			if (expiry === undefined) return fetch(endpoint, options);
 			if (expiry <= Math.floor(Date.now() / 1000)) throw registrationChanged;

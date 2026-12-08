@@ -296,7 +296,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(await env.DB.prepare("SELECT count(*) AS n FROM ordinary_host_wake_enrollment_offers").first()).toEqual({n:1});
  });
 
- it("registers an encrypted token once under its retained SDK key on a newly verified signed build",async () => {
+ it.each([false,true])("registers an encrypted token once, with retained-session binding %s",async retainSession => {
   await pair();
   const enrolling = original("role-original");
   expect((await post("confirm",await makeProof(enrolling))).status).toBe(200);
@@ -356,7 +356,8 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    new Request("https://api.djconnect.dev"+ordinaryTargetPrefix+action,
     {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(value)}),
    bindings,createExecutionContext());
-  const input = {version:1,role_operation_id:roleID,current_witness:witness,native_original:native};
+  const input = {version:1,role_operation_id:roleID,current_witness:witness,native_original:native,
+   ...(retainSession ? {retain_session:true} : {})};
   expect((await send("challenge",input))?.status).toBe(503);
   const sendOrigin = (action: string, value: Record<string,unknown>, bindings: Env = selected) => worker.fetch(
    new Request("https://api.djconnect.dev" + ordinaryOriginPrefix + action, {
@@ -393,7 +394,13 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(missing?.status).toBe(503);
   const response = (await send("challenge",input))!;
   expect(response.status).toBe(200);
-  const challenge = await response.json<{challenge_id:string}>();
+  const challenge = await response.json<{challenge_id:string;lease_expires_at_ms?:number}>();
+  if (retainSession) {
+   expect(challenge.lease_expires_at_ms).toBeGreaterThan(witness.expires_at_ms);
+   expect(challenge.lease_expires_at_ms).toBeLessThanOrEqual(native.original_wake_expires_at_ms);
+  } else {
+   expect(challenge).not.toHaveProperty("lease_expires_at_ms");
+  }
   const transcript = ordinaryTargetSigningBytes(challenge,native,witness);
   const command = {version:WAKE_VERSION,purpose_id:native.core_purpose_id,operation_id:native.operation_id,generation:native.generation,
    revision:native.revision,token_role:native.token_role,target:native.target,apns_environment:native.apns_environment,apns_token:token};
@@ -406,7 +413,8 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(registered.map(reply => reply?.status).sort()).toEqual([200,503]);
   const positive = registered.find(reply=>reply?.status===200)!;
   expect(positive.headers.get("x-djconnect-host-wake-request-sha256")).toMatch(/^[a-f0-9]{64}$/);
-  expect(await positive.json()).toMatchObject({operation_state:"registered",provider_status:null});
+  expect(await positive.json()).toMatchObject({operation_state:"registered",provider_status:null,
+   transport_expires_at_ms:challenge.lease_expires_at_ms ?? null});
   const encrypted = (await env.DB.prepare("SELECT token_ciphertext,token_nonce,original_json FROM ordinary_host_wake_targets WHERE state='registered'")
    .first<{token_ciphertext:string;token_nonce:string;original_json:string}>())!;
   expect(encrypted.token_ciphertext).not.toContain(token);
@@ -451,6 +459,10 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    .bind(originChallenge.challenge_id).run();
   const wakeRequest=await wakeProof("single-ordinary-wake");
   expect((await wakeCall("dispatch",{...wakeRequest,command:{...wakeRequest.command,generation:"wrong"}}))?.status).toBe(503);
+  if (retainSession) {
+   await env.DB.prepare("UPDATE host_wake_ordinary_witnesses SET expires_at_ms=1").run();
+   await env.DB.prepare("UPDATE ordinary_host_wake_origin_challenges SET proof_expires_at_ms=1").run();
+  }
   const responses=await Promise.all([wakeCall("dispatch",wakeRequest),wakeCall("dispatch",wakeRequest)]);
   expect(responses.map(r=>r?.status).sort()).toEqual([200,503]);
   const accepted=responses.find(r=>r?.status===200)!;
@@ -461,6 +473,13 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(new Headers(observations[0].init.headers).get("apns-topic")).toBe("dev.djconnect.ios");
   expect(new Headers(observations[0].init.headers).get("apns-push-type")).toBe("background");
   expect(observations[0].init.body).toBe('{"aps":{"content-available":1}}');
+  if (retainSession) {
+   const expiredProof=await wakeProof("expired-session-lease");
+   await env.DB.prepare("UPDATE ordinary_host_wake_targets SET challenge_json=json_set(challenge_json,'$.lease_expires_at_ms',1)").run();
+   expect((await wakeCall("dispatch",expiredProof)).status).toBe(503);
+   await env.DB.prepare("UPDATE ordinary_host_wake_targets SET challenge_json=json_set(challenge_json,'$.lease_expires_at_ms',?)")
+    .bind(challenge.lease_expires_at_ms!).run();
+  }
   const withdrawnProof=await wakeProof("withdrawn-ordinary-wake");
   const withdrawn=await worker.fetch(new Request("https://api.djconnect.dev"+ordinaryHostWakeWitnessPrefix+"withdraw",{
    method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},

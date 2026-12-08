@@ -6,10 +6,10 @@
   "inputs_sha256": {
     ".github/workflows/rich-delivery-adapter.yml": "92df2e92edb1e222ad447d1449b7bd076be8e12ad47010206f409c42e86ccffe",
     "coordinator/rich-delivery/README.md": "41fb9c3d8e7b7f01d3b6fa79b514673f93e00cf104520fb754d39a29c08c18ff",
-    "coordinator/rich-delivery/adapter.ts": "5330d1527ba717bbccf098bbcde4ae809f6f3554a748538b28742a6944801573",
-    "coordinator/rich-delivery/build-source.mjs": "6795bcefcf1a40a69aa75b5bc577e0152cfede237af0ea7e910d59a1367241fb",
-    "coordinator/rich-delivery/qualification/check-package.mjs": "06a50d4d696c79c3faf277b37193c5f7fe34d824b0140badf5c7d9f649c47fba",
-    "coordinator/rich-delivery/qualification/delivery.check.ts": "68800c8ff62054afb381c1eaab01deca8e53b4efc0403820dbf998fc0d18dd92",
+    "coordinator/rich-delivery/adapter.ts": "52fa46903f0a3068a78c0f2c3b036603d6ce90d1da2d2c22e4d2a3b164f3c800",
+    "coordinator/rich-delivery/build-source.mjs": "e1c72056c6a4e6c8ec24c70eb4656e7d20cbb37f155ac65415277fb6c6747b45",
+    "coordinator/rich-delivery/qualification/check-package.mjs": "110e1466de60d3718d2faaacd3bdea6999e6606706c9b89776036e7150d59ec4",
+    "coordinator/rich-delivery/qualification/delivery.check.ts": "ea300ade88047c5ff4560260488a2be7371c925abfa84126f79e0f2fd9e792fb",
     "coordinator/rich-delivery/qualification/tsconfig.json": "e4dd5f91b5b9f288d99a658a53930567aff8789c343e37d38139209554b1d513",
     "coordinator/rich-delivery/qualification/vitest.config.mts": "161c9b77854aa2acccc4a20c03b287cc738c2b45724992169e26dd5924c523a1",
     "coordinator/rich-delivery/qualification/worker.ts": "d11984203d2423eebe79639c323bc35ea2505326549e609a771625fc42d827ce",
@@ -18,6 +18,7 @@
     "coordinator/rich-session/qualification/apple-fixtures/attributes_original_uuid.json": "f3a40f9865cc311e0dbb7009c8d460b68192e6e7e85e1ad8f402db10b065b132",
     "coordinator/rich-session/qualification/apple-fixtures/state_rich_both.json": "ca6a3ce305d5777226108dd5cf469ecedf9d116afcb4348b01725f6c0e110974",
     "package-lock.json": "de2920258217344b975af61f1b473e99a69006b8eac6127b8cceefe2363ade5c",
-    "package.json": "a3cf3dad0ffddb299c568496a60122c897916771424c5cdb596272aee95e49d0"
+    "package.json": "a3cf3dad0ffddb299c568496a60122c897916771424c5cdb596272aee95e49d0",
+    "src/fetch-redirect.ts": "ab4446cc25018bee5d4165efb6b0e693522873c78865fe92c182b0bf7273b8c7"
   }
 }

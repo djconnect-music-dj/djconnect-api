@@ -32,6 +32,8 @@
 		"APNS_TOPIC_MACOS": "dev.djconnect.mac",
 		"APNS_TOPIC_WATCHOS": "dev.djconnect.ios.watch",
 		"APNS_ENVIRONMENT": "sandbox",
+		// Pairing proof establishes transport identity only. Channel delivery has separate gates.
+		"NATIVE_PAIRED_TRANSPORT_ENABLED": "1",
 		"ASSERTION_POLICY_EXPIRES_AT": "always-on/1",
 		"ASSERTION_POLICY_ENABLED": "ios-testflight/1",
 		"RENDEZVOUS_TESTFLIGHT_MIN_BUILD": "40522",

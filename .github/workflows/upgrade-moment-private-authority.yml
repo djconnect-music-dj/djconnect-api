@@ -1,0 +1,120 @@
+name: Upgrade private DJ Moment authority
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_manifest_sha: {required: true, type: string}
+      artifact_id: {required: true, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: moment-private-workers-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository_id == '1275206655' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: moment-private-workers-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - id: release
+        name: Resolve approved upgrade and its source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          [[ "$CORE_SHA" =~ ^[a-f0-9]{40}$ && "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          test "$(gh api repositories/1258575431 --jq .full_name)" = "djconnect-music-dj/djconnect"
+          test "$(gh api repos/djconnect-music-dj/djconnect/git/ref/heads/main --jq .object.sha)" = "$CORE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/environments/moment-private-workers-production" \
+            | jq -e '(.protection_rules | any(.type=="required_reviewers" and (.reviewers | length)>0)) and
+                (.deployment_branch_policy.protected_branches == true)' >/dev/null
+          release="$RUNNER_TEMP/moment-authority-upgrade.json"
+          gh api "repos/djconnect-music-dj/djconnect/contents/docs/release/MOMENT_PRIVATE_AUTHORITY_UPGRADE_MANIFEST.json?ref=$CORE_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$release"
+          jq -e --arg id "$ARTIFACT_ID" --arg source "$GITHUB_WORKFLOW_SHA" '
+            def version_id: type=="string" and test("^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$");
+            .schema_version==1 and .kind=="djconnect_moment_private_authority_upgrade" and
+            .approval.state=="APPROVED" and (.approval.expires_at_ms|type=="number" and .>now*1000) and
+            .source.repository=="djconnect-music-dj/djconnect-api" and .source.artifact_id==$id and
+            .source.sha==$source and (.source.artifact_sha256|test("^[a-f0-9]{64}$")) and
+            (.source.artifact_workflow_run|test("^[0-9]+$")) and
+            .provider.worker=="djconnect-moment-core-authority" and
+            (.provider.account_id|test("^[a-f0-9]{32}$")) and
+            (.provider.expected_authority_version|version_id) and (.provider.expected_signer_version|version_id)
+            ' "$release" >/dev/null
+          run_id="$(jq -er .source.artifact_workflow_run "$release")"
+          artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")"
+          jq -e --arg run "$run_id" --arg name "moment-private-workers-$GITHUB_WORKFLOW_SHA" \
+            '.expired==false and .name==$name and (.workflow_run.id|tostring)==$run' <<<"$artifact" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" | jq -e --arg sha "$GITHUB_WORKFLOW_SHA" '
+            .head_sha==$sha and .head_branch=="main" and .event=="workflow_run" and .conclusion=="success" and
+            .path==".github/workflows/moment-private-worker-artifact.yml"' >/dev/null
+          printf 'run_id=%s\n' "$run_id" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.release.outputs.run_id }}
+          path: ${{ runner.temp }}/moment-download
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Verify the private Worker artifact
+        run: |
+          set -euo pipefail
+          npm ci
+          release="$RUNNER_TEMP/moment-authority-upgrade.json"
+          python3 deployment/moments/verify-private-release.py \
+            "$RUNNER_TEMP/moment-download/moment-private-workers.tar.gz" "$GITHUB_WORKFLOW_SHA" \
+            "$(jq -er .source.artifact_sha256 "$release")" "$RUNNER_TEMP/moment-deploy"
+      - name: Deploy only the authority Worker and verify both active versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MOMENT_PRIVATE_CLOUDFLARE_API_TOKEN }}
+          WRANGLER_WRITE_LOGS: 'false'
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/djconnect-music-dj/djconnect/git/ref/heads/main --jq .object.sha)" = "$CORE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_WORKFLOW_SHA"
+          unset GH_TOKEN
+          release="$RUNNER_TEMP/moment-authority-upgrade.json"
+          export CLOUDFLARE_ACCOUNT_ID="$(jq -er .provider.account_id "$release")"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          dest="$RUNNER_TEMP/moment-deploy"
+          old_authority="$(jq -er .provider.expected_authority_version "$release")"
+          signer="$(jq -er .provider.expected_signer_version "$release")"
+          verify_active() {
+            node_modules/.bin/wrangler deployments list --config "$dest/$1/wrangler.jsonc" --json \
+              | python3 deployment/moments/verify-active-worker-version.py "$2"
+          }
+          verify_active callback-signer "$signer"
+          verify_active core-authority "$old_authority"
+          jq -e '.approval.expires_at_ms > now*1000' "$release" >/dev/null
+          output="$RUNNER_TEMP/moment-authority-deploy.log"
+          node_modules/.bin/wrangler deploy --config "$dest/core-authority/wrangler.jsonc" > "$output" 2>&1
+          version="$(awk '/^Current Version ID: / { print $4 }' "$output")"
+          [[ "$version" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ && "$version" != "$old_authority" ]]
+          verify_active core-authority "$version"
+          verify_active callback-signer "$signer"
+          jq -n --arg source "$GITHUB_WORKFLOW_SHA" --arg core "$CORE_SHA" \
+            --arg old "$old_authority" --arg new "$version" --arg signer "$signer" \
+            '{source_sha:$source,core_manifest_sha:$core,previous_authority_version:$old,
+              authority_version:$new,signer_version:$signer}' > "$RUNNER_TEMP/moment-authority-upgrade-evidence.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: moment-authority-upgrade-evidence
+          path: ${{ runner.temp }}/moment-authority-upgrade-evidence.json
+          if-no-files-found: error

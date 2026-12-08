@@ -2,10 +2,10 @@ import type { Fetcher } from "../apns";
 import { sha256Hex } from "../crypto";
 import { readFirstKeyBody } from "../native-push/first-key-service";
 import { admitOrdinaryAlertDelivery } from "../ordinary-alerts/delivery";
+import { ordinaryMobileAlertSender } from "../ordinary-alerts/provider";
 import { SurfaceError } from "../surface-push/wire";
 import type { AppEnv } from "../types";
 import { createMomentOutboundProofStore } from "./outbound-proof";
-import { existingRelaySender } from "./relay";
 import { boundedWork, createMomentTransport, momentAlertTopics } from "./service";
 import type { MomentRegistration } from "./store";
 import { canonical, CATEGORY, MomentError, need, VERSION } from "./wire";
@@ -53,7 +53,8 @@ export function dispatchPortablePairedMomentsRequest(request: Request, environme
    }
    const proof = await outbound.verify(bearer, input, signal);
    const {event} = proof;
-   const sender = existingRelaySender(env, now, fetcher);
+   const sender = ordinaryMobileAlertSender(env, proof.environment, now, fetcher);
+   need(sender, "moment_unavailable", 503);
    const topic = momentAlertTopics[clientType];
    const recipient = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, clientType]));
    const service = createMomentTransport({
