@@ -3130,11 +3130,45 @@ def workflow_action_dependency_delta():
 
 
 SHARED_ALERT_PROVIDER_PATH = 'docs/rendezvous/shared-alert-provider-source-delta-v1.json'
-SHARED_ALERT_PROVIDER_PIN = '7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51'
-SHARED_ALERT_PROVIDER_MAP = '29ccb7df60e4cd3bd52333d9b8d723dc2bee78ba8a3a6eff5cbdf0b4fee01649'
+SHARED_ALERT_PROVIDER_PIN = '155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c'
+SHARED_ALERT_PROVIDER_MAP = 'e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3'
 SHARED_ALERT_PROVIDER_INPUTS = {
-    'changes': {'src/apns.ts'},
-    'reference_changes': {'src/types.ts', 'qualification/watch-moment/source-manifest.json'},
+    'changes': {
+        'src/apns.ts',
+        'src/host-wake-receiving/ordinary-distribution.ts',
+        'src/live-activity/ordinary-end.ts',
+        'src/live-activity/ordinary-runtime.ts',
+        'src/live-activity/ordinary-target-wire.ts',
+        'src/live-activity/ordinary-target.ts',
+        'src/native-push/installation-dispatch.ts',
+        'src/native-push/paired-transport.ts',
+        'src/ordinary-alerts/ask-dj-outbound.ts',
+        'src/ordinary-alerts/ask-dj-wire.ts',
+        'src/ordinary-alerts/consent.ts',
+        'src/ordinary-alerts/delivery.ts',
+        'src/ordinary-alerts/paired-authority.ts',
+        'src/ordinary-alerts/runtime.ts',
+        'src/services/pushDelivery.ts',
+        'src/watch-moment/outbound-proof.ts',
+        'src/watch-moment/portable-composition.ts',
+    },
+    'reference_changes': {
+        'qualification/watch-moment/source-manifest.json',
+        'src/types.ts',
+        'src/watch-moment/producer-proof.ts',
+    },
+    'source_additions': {
+        'migrations/0037_ordinary_macos_alert_distributions.sql',
+        'migrations/0038_ordinary_activity_updates.sql',
+        'src/live-activity/ordinary-dispatch-support.ts',
+        'src/live-activity/ordinary-update.ts',
+        'src/native-push/ordinary-mac-distribution.ts',
+    },
+    'reference_additions': {
+        'deployment/host-wake/ingest_ordinary_distributions.py',
+        'deployment/host-wake/ordinary_macos_signed_distribution.py',
+        'deployment/host-wake/ordinary_signed_distribution.py',
+    },
 }
 SOURCE_PROVENANCE.update(shared_alert_provider_delta_sha256=SHARED_ALERT_PROVIDER_PIN,
                          shared_alert_provider_source_map_sha256=SHARED_ALERT_PROVIDER_MAP)
@@ -3145,7 +3179,7 @@ def shared_alert_provider_delta():
     require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
                            'effective_source_map_sha256', 'production_effect_authorized', *SHARED_ALERT_PROVIDER_INPUTS}
             and type(delta['schema_version']) is int and delta['schema_version'] == 1
-            and delta['scope'] == 'EXACT_SHARED_ALERT_PROVIDER_SOURCE_ONLY'
+            and delta['scope'] == 'EXACT_APPLE_PUSH_SCOPED_SOURCE_ONLY'
             and delta['base_source'] == 'b99371efd41ef6ef84454e5ae0309e9ee822ccfe'
             and delta['baseline_source_map_sha256'] == WORKFLOW_ACTION_DEPENDENCY_MAP
             and delta['effective_source_map_sha256'] == SHARED_ALERT_PROVIDER_MAP
@@ -3157,7 +3191,7 @@ def shared_alert_provider_delta():
 def read_before_shared_alert_provider(name):
     raw = safe_path(name).read_bytes()
     for role, paths in SHARED_ALERT_PROVIDER_INPUTS.items():
-        if name in paths:
+        if role in {'changes', 'reference_changes'} and name in paths:
             return restore_pinned_dependency_input(raw, shared_alert_provider_delta()[role][name])
     return raw
 
@@ -3774,6 +3808,12 @@ def baseline():
         for name, change in changes.items():
             require(mapping[name] == change['before'] == digest(read_before_shared_alert_provider(name)))
             mapping[name] = change['after']
+    for name, pin in shared_alert['source_additions'].items():
+        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+        sources[name] = pin
+    for name, pin in shared_alert['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        refs[name] = pin
     require(source_map_digest(sources) == SHARED_ALERT_PROVIDER_MAP)
     refs[SHARED_ALERT_PROVIDER_PATH] = SHARED_ALERT_PROVIDER_PIN
     return sources, refs

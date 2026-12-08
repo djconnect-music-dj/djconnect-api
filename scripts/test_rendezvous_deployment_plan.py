@@ -396,8 +396,10 @@ class PreparationTests(unittest.TestCase):
                 pinned.update({name: change['after'] for name, change in action_refresh[role].items()})
             shared_alert = v.shared_alert_provider_delta()
             pinned[v.SHARED_ALERT_PROVIDER_PATH] = v.SHARED_ALERT_PROVIDER_PIN
-            for role in v.SHARED_ALERT_PROVIDER_INPUTS:
+            for role in ('changes', 'reference_changes'):
                 pinned.update({name: change['after'] for name, change in shared_alert[role].items()})
+            for role in ('source_additions', 'reference_additions'):
+                pinned.update(shared_alert[role])
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]

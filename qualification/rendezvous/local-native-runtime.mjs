@@ -843,10 +843,44 @@ async function workflowActionDependencyLayer(){
 }
 
 const sharedAlertProviderPath='docs/rendezvous/shared-alert-provider-source-delta-v1.json';
-const sharedAlertProviderPin='7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51';
+const sharedAlertProviderPin='155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c';
 const sharedAlertProviderInputs={
- changes:['src/apns.ts'],
- reference_changes:['src/types.ts','qualification/watch-moment/source-manifest.json'],
+ changes:[
+  'src/apns.ts',
+  'src/host-wake-receiving/ordinary-distribution.ts',
+  'src/live-activity/ordinary-end.ts',
+  'src/live-activity/ordinary-runtime.ts',
+  'src/live-activity/ordinary-target-wire.ts',
+  'src/live-activity/ordinary-target.ts',
+  'src/native-push/installation-dispatch.ts',
+  'src/native-push/paired-transport.ts',
+  'src/ordinary-alerts/ask-dj-outbound.ts',
+  'src/ordinary-alerts/ask-dj-wire.ts',
+  'src/ordinary-alerts/consent.ts',
+  'src/ordinary-alerts/delivery.ts',
+  'src/ordinary-alerts/paired-authority.ts',
+  'src/ordinary-alerts/runtime.ts',
+  'src/services/pushDelivery.ts',
+  'src/watch-moment/outbound-proof.ts',
+  'src/watch-moment/portable-composition.ts',
+ ],
+ reference_changes:[
+  'qualification/watch-moment/source-manifest.json',
+  'src/types.ts',
+  'src/watch-moment/producer-proof.ts',
+ ],
+ source_additions:[
+  'migrations/0037_ordinary_macos_alert_distributions.sql',
+  'migrations/0038_ordinary_activity_updates.sql',
+  'src/live-activity/ordinary-dispatch-support.ts',
+  'src/live-activity/ordinary-update.ts',
+  'src/native-push/ordinary-mac-distribution.ts',
+ ],
+ reference_additions:[
+  'deployment/host-wake/ingest_ordinary_distributions.py',
+  'deployment/host-wake/ordinary_macos_signed_distribution.py',
+  'deployment/host-wake/ordinary_signed_distribution.py',
+ ],
 };
 
 async function sharedAlertProviderLayer(){
@@ -855,7 +889,7 @@ async function sharedAlertProviderLayer(){
  const delta=JSON.parse(raw);
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
       'effective_source_map_sha256','production_effect_authorized',...Object.keys(sharedAlertProviderInputs)]) &&
-      delta.schema_version===1 && delta.scope==='EXACT_SHARED_ALERT_PROVIDER_SOURCE_ONLY' &&
+      delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_SCOPED_SOURCE_ONLY' &&
       delta.base_source==='b99371efd41ef6ef84454e5ae0309e9ee822ccfe' && delta.production_effect_authorized===false);
  for(const [role,paths] of Object.entries(sharedAlertProviderInputs))need(sameKeys(delta[role],paths));
  return delta;
@@ -863,7 +897,7 @@ async function sharedAlertProviderLayer(){
 
 async function readBeforeSharedAlertProvider(name){
  const raw=await readFile(join(repo,name));
- const role=Object.keys(sharedAlertProviderInputs).find(key=>sharedAlertProviderInputs[key].includes(name));
+ const role=['changes','reference_changes'].find(key=>sharedAlertProviderInputs[key].includes(name));
  if(!role)return raw;
  const change=(await sharedAlertProviderLayer())[role][name];
  return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
@@ -1169,6 +1203,14 @@ export async function sourceSnapshot(){
    need(target[name]===change.after && sha(await readBeforeSharedAlertProvider(name))===change.before);
    target[name]=change.before;
   }
+ }
+ for(const [name,pin] of Object.entries(sharedAlert.source_additions)){
+  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.source_hashes[name];
+ }
+ for(const [name,pin] of Object.entries(sharedAlert.reference_additions)){
+  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[sharedAlertProviderPath];
  need(actionRefresh.baseline_source_map_sha256===renewal.effective_source_map_sha256 &&
