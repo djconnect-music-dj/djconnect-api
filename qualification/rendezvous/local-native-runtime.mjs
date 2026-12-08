@@ -1358,7 +1358,7 @@ export async function sourceSnapshot(){
  const reacquisitionEntry=ordinaryReacquisition.changes[ordinaryAlertReacquisitionSource];
  need(plan.source_hashes[ordinaryAlertReacquisitionSource]===reacquisitionEntry.after);
  const priorConsent=wrangler4164Previous(ordinaryAlertReacquisitionSource,
-  await readBeforeOrdinaryAskDJOutbound(ordinaryAlertReacquisitionSource,await readFile(join(repo,ordinaryAlertReacquisitionSource))),ordinaryReacquisition);
+  await readBeforeOrdinaryAskDJOutbound(ordinaryAlertReacquisitionSource,await readBeforeOrdinaryApplePushProduction(ordinaryAlertReacquisitionSource)),ordinaryReacquisition);
  plan.source_hashes[ordinaryAlertReacquisitionSource]=reacquisitionEntry.before;
  delete plan.reference_hashes[ordinaryAlertReacquisitionPath];
  need(mapHash(plan.source_hashes)===ordinaryReacquisition.baseline_source_map_sha256);
@@ -1492,7 +1492,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===neutral.effective_source_map_sha256);
  const neutralEntry=neutral.changes[neutralPairedRuntimeSource];
  need(plan.source_hashes[neutralPairedRuntimeSource]===neutralEntry.after);
- await readBeforeNeutralPairedRuntime(neutralPairedRuntimeSource,await readFile(join(repo,neutralPairedRuntimeSource)));
+ await readBeforeNeutralPairedRuntime(neutralPairedRuntimeSource,await readBeforeSharedAlertProvider(neutralPairedRuntimeSource));
  plan.source_hashes[neutralPairedRuntimeSource]=neutralEntry.before;
  for(const [target,additions] of [[plan.source_hashes,neutral.source_additions],[plan.reference_hashes,neutral.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
