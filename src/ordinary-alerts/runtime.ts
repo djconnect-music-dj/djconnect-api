@@ -12,6 +12,7 @@ const unavailable="ordinary_alert_consent_unavailable";
 type Environment=AppEnv & {
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
  readonly ORDINARY_ALERT_CONSENT_ENABLED?:string;
+ readonly ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED?:string;
 };
 
 /** Approved source boundary for mobile consent. Delivery remains separately owned. */
@@ -21,7 +22,9 @@ export function dispatchOrdinaryAlertConsentRequest(request:Request, environment
  return (async()=>{
   try {
    const env=environment as Environment, db=env.DB;
-   const current=()=>env.DB===db && env.NATIVE_PAIRED_TRANSPORT_ENABLED==="1" && env.ORDINARY_ALERT_CONSENT_ENABLED==="1";
+   const macEnabled=env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1";
+   const current=()=>env.DB===db && env.NATIVE_PAIRED_TRANSPORT_ENABLED==="1" && env.ORDINARY_ALERT_CONSENT_ENABLED==="1"
+    && (env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1")===macEnabled;
    need(current(),unavailable,503);
    need(request.method==="POST" && request.url===origin+resource && !request.headers.has("origin")
     && !request.headers.has("cookie"),"ordinary_alert_consent_route",404);
@@ -29,7 +32,7 @@ export function dispatchOrdinaryAlertConsentRequest(request:Request, environment
    need(bearer,unavailable,401);
    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(10_000)]);
    const input=await boundedWork(readFirstKeyBody(request,resource===path?8192:4096,true),signal);
-   const registry=createBoundOrdinaryAlertConsentRegistry(db,current,now);
+   const registry=createBoundOrdinaryAlertConsentRegistry(db,current,now,macEnabled);
    let result;
    if (resource===path+"/challenge") result=await registry.issue(bearer,input,signal);
    else if (resource===path+"/status") result=await registry.readback(bearer,input,signal);

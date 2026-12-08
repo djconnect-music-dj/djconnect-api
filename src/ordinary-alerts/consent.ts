@@ -71,12 +71,14 @@ interface ProfileBinding {
 
 type CurrentBinding = ProfileBinding & {recipient_generation:number};
 
-function decodeOriginal(value:unknown): Original {
+function decodeOriginal(value:unknown, macEnabled:boolean): Original {
  const rotating=value!==null && typeof value==="object" && Object.getOwnPropertyDescriptor(value,"action")?.value==="rotate";
  closed(value,rotating ? rotationFields : originalFields);
  need(value.version===1
   && (value.apns_environment==="sandbox" || value.apns_environment==="production")
-  && value.client_type==="ios" && typeof value.device_id==="string" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(value.device_id)
+  && (value.client_type==="ios" && typeof value.device_id==="string" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(value.device_id)
+    || macEnabled && value.client_type==="macos" && value.apns_environment==="sandbox"
+     && typeof value.device_id==="string" && /^djconnect-macos-[A-Za-z0-9]{12}$/.test(value.device_id))
   && typeof value.operation_id==="string" && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value.operation_id));
  for (const field of ["transport_operation_id","ha_install_id","install_credential_id","pairing_generation"] as const) id(value[field]);
  hex(value.profile_binding);
@@ -99,16 +101,21 @@ function decodeOriginal(value:unknown): Original {
  return Object.freeze({...value,previous:value.previous===null ? null : Object.freeze({...value.previous})}) as unknown as ChannelChoice;
 }
 
-const recipientWhere = "ha_install_id=? AND device_id=? AND client_type='ios' AND apns_environment=?\n"
- + "AND topic='dev.djconnect.ios' AND app_bundle_id='dev.djconnect.ios' AND disabled=0 AND invalid=0\n"
+const recipientWhere = (kind:Original["client_type"]) => {
+ const [type,bundle]=kind==="macos" ? ["macos","dev.djconnect.mac"] : ["ios","dev.djconnect.ios"];
+ return `ha_install_id=? AND device_id=? AND client_type='${type}' AND apns_environment=?
+ AND topic='${bundle}' AND app_bundle_id='${bundle}' AND disabled=0 AND invalid=0
+`
+
  + "AND apns_token IS NULL AND apns_token_ciphertext IS NOT NULL AND apns_token_nonce IS NOT NULL AND apns_token_key_version IS NOT NULL";
+};
 const bindingWhere="ha_install_id=? AND device_id=?";
 const bindingFields=["profile_binding","registration_id","credential_id","pair_binding","pairing_generation",
  "core_key_thumbprint","apns_environment","apns_token_hash","ha_user_hash"] as const;
 const bindingMatch=bindingWhere+" AND "+bindingFields.map(field=>field+"=?").join(" AND ")+" AND recipient_generation=?";
 const bindingOwnerFields=bindingFields.filter(field=>field!=="registration_id" && field!=="apns_token_hash");
 const bindingOwnerMatch=bindingWhere+" AND "+bindingOwnerFields.map(field=>field+"=?").join(" AND ");
-const uniqueReceiver="(SELECT count(*) FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type='ios'"
+const uniqueReceiver=(kind:Original["client_type"])=>`(SELECT count(*) FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type='${kind==="macos"?"macos":"ios"}'`
  +" AND disabled=0 AND invalid=0)=1";
 const scopeSQL = 'ha_install_id=? AND device_id=? AND profile_binding=? AND channel=?';
 const latest = 'SELECT registration_id,consent_generation,state FROM ordinary_alert_consent_receipts WHERE '
@@ -126,17 +133,17 @@ export function ordinaryAlertConsentSigningBytes(challenge: Challenge, original:
 /** Source-only broker ledger. An HTTP owner must provide the raw registration
  * token separately and project confirmed choices onto delivery. */
 export function createOrdinaryAlertConsentRegistry(db:D1Database, now=Date.now) {
- return createConsentRegistry(db,now,false,()=>true);
+ return createConsentRegistry(db,now,false,()=>true,false);
 }
 
 /** Source-owned composition for the independently bound ordinary iOS recipient. */
-export function createBoundOrdinaryAlertConsentRegistry(db:D1Database, current:()=>boolean, now=Date.now) {
- return createConsentRegistry(db,now,true,current);
+export function createBoundOrdinaryAlertConsentRegistry(db:D1Database, current:()=>boolean, now=Date.now, macEnabled=false) {
+ return createConsentRegistry(db,now,true,current,macEnabled);
 }
 
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:false,current:()=>boolean):ConsentRegistry<Receipt>;
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:true,current:()=>boolean):ConsentRegistry<Receipt | RotationReceipt>;
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,current:()=>boolean):ConsentRegistry<Receipt | RotationReceipt> {
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:false,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt>;
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:true,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt | RotationReceipt>;
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt | RotationReceipt> {
  let last = 0;
  function time(signal:AbortSignal) {
   const at=now();
@@ -184,7 +191,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
      recipientDigest,savedBinding,bindingValues};
    }
   }
-  const recipientFilter=recipientWhere+(bindProfile ? "" : " AND moment_owner_hash=?");
+  const recipientFilter=recipientWhere(original.client_type)+(bindProfile ? "" : " AND moment_owner_hash=?");
   const recipientKey=[...receiver,original.apns_environment,...(bindProfile ? [] : [original.profile_binding])];
   const lookup=original.action==="withdraw" ? "id=?" : "apns_token_hash=?";
   const coordinate=original.action==="withdraw"
@@ -227,7 +234,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
     gates.push("NOT EXISTS(SELECT 1 FROM ordinary_alert_profile_bindings WHERE "+bindingWhere+")");
     values.push(...receiver);
    }
-   gates.push(uniqueReceiver);
+   gates.push(uniqueReceiver(original.client_type));
    values.push(...receiver);
   }
   const recipientDigest=bindProfile ? await sha256Hex(canonical(["DJC-ORDINARY-ALERT-RECIPIENT-V1",
@@ -238,7 +245,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   closed(proof,["version","original","challenge","core_signature_b64url"]);
   need(proof.version===1 && typeof proof.core_signature_b64url==="string",error,403);
   const signature=bytes(proof.core_signature_b64url,64) as Uint8Array<ArrayBuffer>;
-  const original=decodeOriginal(proof.original);
+  const original=decodeOriginal(proof.original,macEnabled);
   closed(proof.challenge,challengeFields);
   const challenge=Object.freeze({...proof.challenge}) as unknown as Challenge;
   const digest=await sha256Hex(canonical(original));
@@ -258,7 +265,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
 
  return Object.freeze({
   async issue(bearer:string,input:unknown,signal:AbortSignal):Promise<Challenge> {
-   const original=decodeOriginal(input);
+   const original=decodeOriginal(input,macEnabled);
    const auth=await authorize(bearer,original,signal);
    const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
    const nonceHash=await sha256Hex(nonce);
