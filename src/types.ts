@@ -235,7 +235,6 @@ export interface ApnsResult {
 	ok: boolean;
 	status: number;
 	reason?: string;
-	endpoint: string;
 }
 
 export interface PushFailureSummary {

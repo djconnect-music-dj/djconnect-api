@@ -102,7 +102,7 @@
     "coordinator/installation-registry/source-manifest.json": "6bdc7843a3c8d5f76f8faf4fcf9a3b8e00cb09b3b52af5b03ab5bc592683289e",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "687b166bc8690119737cf8744481bbe5a276012d4cf861a6b25cbc5ad6fe3eb9",
+    "qualification/watch-moment/source-manifest.json": "e265fa13054ae9e0b1dfe962cb927ea3e7b4a460b5c3c1a51c3bd5e66b7a47f0",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -169,7 +169,7 @@
     "migrations/0021_app_moment_owner.sql": "15f2859a7de6f09bb80100c724aee9092c068a84e442278d77dd360ea3072c35",
     "migrations/0022_app_moment_producers.sql": "9a8a99528b4ba32120b5212ddec58d825efcd438e4df9a468c49ec8a398012d0",
     "migrations/0023_host_app_wake_receiving.sql": "7b694eee0df41d4f395f91b37f9341a5eba4adc4ee8a206cb46768205ae9e70d",
-    "src/types.ts": "ec367eaa41036ddc48b1017020c2f249ee5521d54f4dc9841b9b10cd53ea70ad",
+    "src/types.ts": "e8f63da110d6276c668cf3d03c1793073ea8679c2e1839e55ab13b076e15515b",
     "src/watch-lifecycle/restore-dispatch.ts": "773e7bf63339459fb678a832bfe4191c0e78bc2a42675f107e0eee0507a73845",
     "src/watch-moment/callback-signer.ts": "175ac8b19908a90ad1fc9a786b44bb516fada4639235e3979622f99bfe62baf0",
     "src/watch-moment/core-authority.ts": "8b183ac6ea4a59400ce597132864d8c01089e6df05c9afd9228a6f2e721b5fab",
@@ -227,7 +227,8 @@
     "docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
     "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff",
-    "docs/rendezvous/workflow-action-dependency-source-delta-v1.json": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28"
+    "docs/rendezvous/workflow-action-dependency-source-delta-v1.json": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
+    "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51"
   },
   "schema_version": 1,
   "secret_names": [
@@ -339,7 +340,7 @@
     "src/validation.ts": "1d6cbe02accd6d63825375229116ea6f9e2f22ad99366988d9445b10ed7d2dd6",
     "src/handlers/admin.ts": "713ec573444a1d94120a4d7eb20ed1c7c85d6ca087f7d71cff7f35041b36abc4",
     "src/handlers/install.ts": "cb3aba1d0209b08f4ec44b3619890de0fd614309a2e4033e685a57f58d263cc7",
-    "src/apns.ts": "e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82",
+    "src/apns.ts": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
     "src/services/pushDelivery.ts": "8f75bf80aab5da5edf64db16161cc35df214bac7c6123d084eb756eb047e3330",
     "src/handlers/push.ts": "9c0a3ca29ef51e88b9c0626b8ac1a221d07c9e18855e6eef6d201c9f66a15109",
     "src/releaseMetadata.ts": "803c64b994c895b93b6b34a78b5c81cdc82bf90e9a8c689c05ea07b2e047a416",
@@ -576,7 +577,9 @@
     "paired_transport_renewal_delta_sha256": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff",
     "paired_transport_renewal_source_map_sha256": "fc7755731b3c04e04864df02cfeedb3ec457b7420a4084f640c19c2d69692ab8",
     "workflow_action_dependency_delta_sha256": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
-    "workflow_action_dependency_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e"
+    "workflow_action_dependency_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e",
+    "shared_alert_provider_delta_sha256": "7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51",
+    "shared_alert_provider_source_map_sha256": "29ccb7df60e4cd3bd52333d9b8d723dc2bee78ba8a3a6eff5cbdf0b4fee01649"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

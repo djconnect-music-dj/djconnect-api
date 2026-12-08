@@ -3129,8 +3129,41 @@ def workflow_action_dependency_delta():
     return delta
 
 
-def read_before_workflow_pin_refresh(name):
+SHARED_ALERT_PROVIDER_PATH = 'docs/rendezvous/shared-alert-provider-source-delta-v1.json'
+SHARED_ALERT_PROVIDER_PIN = '7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51'
+SHARED_ALERT_PROVIDER_MAP = '29ccb7df60e4cd3bd52333d9b8d723dc2bee78ba8a3a6eff5cbdf0b4fee01649'
+SHARED_ALERT_PROVIDER_INPUTS = {
+    'changes': {'src/apns.ts'},
+    'reference_changes': {'src/types.ts', 'qualification/watch-moment/source-manifest.json'},
+}
+SOURCE_PROVENANCE.update(shared_alert_provider_delta_sha256=SHARED_ALERT_PROVIDER_PIN,
+                         shared_alert_provider_source_map_sha256=SHARED_ALERT_PROVIDER_MAP)
+
+
+def shared_alert_provider_delta():
+    delta = pinned_working_proof(SHARED_ALERT_PROVIDER_PATH, SHARED_ALERT_PROVIDER_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', *SHARED_ALERT_PROVIDER_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_SHARED_ALERT_PROVIDER_SOURCE_ONLY'
+            and delta['base_source'] == 'b99371efd41ef6ef84454e5ae0309e9ee822ccfe'
+            and delta['baseline_source_map_sha256'] == WORKFLOW_ACTION_DEPENDENCY_MAP
+            and delta['effective_source_map_sha256'] == SHARED_ALERT_PROVIDER_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in SHARED_ALERT_PROVIDER_INPUTS.items()))
+    return delta
+
+
+def read_before_shared_alert_provider(name):
     raw = safe_path(name).read_bytes()
+    for role, paths in SHARED_ALERT_PROVIDER_INPUTS.items():
+        if name in paths:
+            return restore_pinned_dependency_input(raw, shared_alert_provider_delta()[role][name])
+    return raw
+
+
+def read_before_workflow_pin_refresh(name):
+    raw = read_before_shared_alert_provider(name)
     for role, paths in WORKFLOW_ACTION_DEPENDENCY_INPUTS.items():
         if name in paths:
             change = workflow_action_dependency_delta()[role][name]
@@ -3736,6 +3769,13 @@ def baseline():
         read_before_workflow_pin_refresh(name)
     require(source_map_digest(sources) == WORKFLOW_ACTION_DEPENDENCY_MAP)
     refs[WORKFLOW_ACTION_DEPENDENCY_PATH] = WORKFLOW_ACTION_DEPENDENCY_PIN
+    shared_alert = shared_alert_provider_delta()
+    for mapping, changes in ((sources, shared_alert['changes']), (refs, shared_alert['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_shared_alert_provider(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == SHARED_ALERT_PROVIDER_MAP)
+    refs[SHARED_ALERT_PROVIDER_PATH] = SHARED_ALERT_PROVIDER_PIN
     return sources, refs
 
 

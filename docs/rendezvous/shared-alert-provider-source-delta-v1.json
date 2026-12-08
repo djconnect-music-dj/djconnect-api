@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_SHARED_ALERT_PROVIDER_SOURCE_ONLY",
+  "base_source": "b99371efd41ef6ef84454e5ae0309e9ee822ccfe",
+  "baseline_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e",
+  "effective_source_map_sha256": "29ccb7df60e4cd3bd52333d9b8d723dc2bee78ba8a3a6eff5cbdf0b4fee01649",
+  "production_effect_authorized": false,
+  "changes": {
+    "src/apns.ts": {
+      "before": "e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82",
+      "after": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
+      "revert": [
+        {
+          "offset": 2557,
+          "remove": 723,
+          "restore": ""
+        },
+        {
+          "offset": 3557,
+          "remove": 65,
+          "restore": "\t\treturn { ok: false, status: 0, reason: \"TokenDecryptFailed\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 3647,
+          "remove": 65,
+          "restore": "\t\treturn { ok: false, status: 0, reason: \"MissingDeviceToken\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 3882,
+          "remove": 36,
+          "restore": "\t\treturn { ok: true, status: 200, endpoint };\n"
+        },
+        {
+          "offset": 4156,
+          "remove": 83,
+          "restore": "\tif (!credentials) return { ok: false, status: 0, reason: \"ProviderUnavailable\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 4536,
+          "remove": 22,
+          "restore": ""
+        },
+        {
+          "offset": 4758,
+          "remove": 416,
+          "restore": "\tlet reason: string | undefined;\n\tif (!response.ok) {\n\t\tconst body = (await response.json().catch(() => undefined)) as { reason?: string } | undefined;\n\t\treason = body?.reason ?? `HTTP_${response.status}`;\n"
+        },
+        {
+          "offset": 5177,
+          "remove": 281,
+          "restore": "\n\treturn { ok: response.ok, status: response.status, reason, endpoint };\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "src/types.ts": {
+      "before": "ec367eaa41036ddc48b1017020c2f249ee5521d54f4dc9841b9b10cd53ea70ad",
+      "after": "e8f63da110d6276c668cf3d03c1793073ea8679c2e1839e55ab13b076e15515b",
+      "revert": [
+        {
+          "offset": 5539,
+          "remove": 0,
+          "restore": "\tendpoint: string;\n"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "687b166bc8690119737cf8744481bbe5a276012d4cf861a6b25cbc5ad6fe3eb9",
+      "after": "e265fa13054ae9e0b1dfe962cb927ea3e7b4a460b5c3c1a51c3bd5e66b7a47f0",
+      "revert": [
+        {
+          "offset": 1968,
+          "remove": 87,
+          "restore": "    \"src/apns.ts\": \"e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82\",\n"
+        },
+        {
+          "offset": 2733,
+          "remove": 88,
+          "restore": "    \"src/types.ts\": \"ec367eaa41036ddc48b1017020c2f249ee5521d54f4dc9841b9b10cd53ea70ad\",\n"
+        }
+      ]
+    }
+  }
+}

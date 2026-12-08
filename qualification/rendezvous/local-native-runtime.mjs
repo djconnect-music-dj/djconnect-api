@@ -842,8 +842,35 @@ async function workflowActionDependencyLayer(){
  return delta;
 }
 
-async function readBeforeWorkflowPinRefresh(name){
+const sharedAlertProviderPath='docs/rendezvous/shared-alert-provider-source-delta-v1.json';
+const sharedAlertProviderPin='7d9b4bfa14c68f9093fc50c6d3e610a135a1faad251db336e73014b93e315a51';
+const sharedAlertProviderInputs={
+ changes:['src/apns.ts'],
+ reference_changes:['src/types.ts','qualification/watch-moment/source-manifest.json'],
+};
+
+async function sharedAlertProviderLayer(){
+ const raw=await readFile(join(repo,sharedAlertProviderPath));
+ need(sha(raw)===sharedAlertProviderPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(sharedAlertProviderInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_SHARED_ALERT_PROVIDER_SOURCE_ONLY' &&
+      delta.base_source==='b99371efd41ef6ef84454e5ae0309e9ee822ccfe' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(sharedAlertProviderInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeSharedAlertProvider(name){
  const raw=await readFile(join(repo,name));
+ const role=Object.keys(sharedAlertProviderInputs).find(key=>sharedAlertProviderInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await sharedAlertProviderLayer())[role][name];
+ return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
+}
+
+async function readBeforeWorkflowPinRefresh(name){
+ const raw=await readBeforeSharedAlertProvider(name);
  const role=Object.keys(workflowActionDependencyInputs).find(key=>workflowActionDependencyInputs[key].includes(name));
  if(!role)return raw;
  const change=(await workflowActionDependencyLayer())[role][name];
@@ -1131,6 +1158,19 @@ export async function sourceSnapshot(){
  const workflow=await runtimeDependencyLowerChainLayer();
  const renewal=await pairedTransportRenewalLayer();
  const actionRefresh=await workflowActionDependencyLayer();
+ const sharedAlert=await sharedAlertProviderLayer();
+ need(sharedAlert.baseline_source_map_sha256===actionRefresh.effective_source_map_sha256 &&
+      plan.reference_hashes[sharedAlertProviderPath]===sharedAlertProviderPin &&
+      plan.source_provenance.shared_alert_provider_delta_sha256===sharedAlertProviderPin &&
+      plan.source_provenance.shared_alert_provider_source_map_sha256===sharedAlert.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===sharedAlert.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,sharedAlert.changes],[plan.reference_hashes,sharedAlert.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeSharedAlertProvider(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[sharedAlertProviderPath];
  need(actionRefresh.baseline_source_map_sha256===renewal.effective_source_map_sha256 &&
       plan.reference_hashes[workflowActionDependencyPath]===workflowActionDependencyPin &&
       plan.source_provenance.workflow_action_dependency_delta_sha256===workflowActionDependencyPin &&
