@@ -299,7 +299,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${ordinaryPairedMobileDistributionSQL}`)
      .bind(...scope,appleKeyHash,...principal).first();
     if (exists && live()) return Response.json({version:1,state:"retained"},{headers:responseHeaders});
-    const verify = createWidgetFirstKeyAppleVerifier(target.apple,row.challenge_expires_at_ms);
+    const verify = createWidgetFirstKeyAppleVerifier(target.apple, {originalChallengeExpiry: row.challenge_expires_at_ms});
     const evidence = consumeFirstKeyApple(await verify(attestation,proof.key_id_b64,transcript,deadline,request.signal),
      transcript,proof.key_id_b64);
     need(evidence && live() && Date.now()<deadline,"native_transport_apple_proof_required",403);

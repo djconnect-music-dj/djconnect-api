@@ -226,7 +226,7 @@
     "docs/rendezvous/paired-transport-expiry-source-delta-v1.json": "82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b",
     "docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
-    "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76"
+    "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff"
   },
   "schema_version": 1,
   "secret_names": [
@@ -389,11 +389,11 @@
     "migrations/0015_native_installation_surface_roles.sql": "42ee202234bc5edd153b1d3169a9cd3489dbe83acb3693ebe88a2842af139e5e",
     "migrations/0016_native_installation_apple_key.sql": "58424fc807c75c7e91c41abb68e2cf5331c6e4b650c615474861d2eaa75dac5b",
     "migrations/0017_native_installation_role_challenges.sql": "9cba75a3c56b6d8d65c75f76315ca478651b10f43bffb95c1a42a449a48f439a",
-    "src/native-push/first-key-apple.ts": "acf5ed073e47ef2e9a526f990da4b640617d4dbca38e58811015228fed6e9d3c",
+    "src/native-push/first-key-apple.ts": "42d0d48c9633797ab94994f18206778e4628bc2fa795a5ee3c602f1adeb75e19",
     "src/native-push/first-key-service.ts": "67639ff3927f3f8ec37bf13168030a2c3c94826c90d3773d3a64ed8527f28545",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
     "src/native-push/installation-dispatch.ts": "d83d55e66758a158aa907d2cb9501296b3bd9632c586c157f8935baa9d9faf40",
-    "src/native-push/installation-first-key.ts": "453bf441212b0e0e8eda7f98c2a244db3852d4575e55254b6df5f4a3deabcf66",
+    "src/native-push/installation-first-key.ts": "41ebdfb8bf9aec889b2102a8b8694a36d6e2b25c3987903099fe07579aacf1b5",
     "src/native-push/installation-policy.ts": "3ed5295ed112053d00af0a33304dc1d9b3212a3a249457b2ad8a15a93604b5b9",
     "src/native-push/installation-publisher.ts": "1ba6d1f0c14e2145abb32de473c45ec10a69e31ad80bc35eb092bc91f551e104",
     "src/native-push/installation-reauthorization.ts": "a692ecc41065a317c1910b2f1eae8320d8a4cc693cc93d67ecc933132eeaa236",
@@ -401,7 +401,7 @@
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
     "src/host-wake-receiving/ordinary-distribution.ts": "3a646a52855b6b138bf874acffd0452b9bbf9c4e3e830a6889786a203d6cc667",
-    "src/native-push/paired-transport.ts": "89db3123bcefec96672c06338b52aa5572512535854eee00911b24abf2f98086",
+    "src/native-push/paired-transport.ts": "94fa86098a1fb4a62d2e81350bb4b8167f1188deb1b13fa062a84bd660883007",
     "src/live-activity/ordinary-runtime.ts": "6a1fe82b1618bd62aa6a92f4650dd4adec7aad2b1ed1486510ebaca070a5ae0f",
     "src/live-activity/ordinary-target.ts": "9856d0f66c4397730d526ce1198e332c44df524e6008f5eab5bd69d264c9716f",
     "src/live-activity/ordinary-end.ts": "56a097ca330cf0598354983fe0f4a30d0ff5b6922e4d6d16e053913916dbb443",
@@ -572,8 +572,8 @@
     "paired_transport_expiry_source_map_sha256": "5c7e19af639bde801b05406eeabc7fb08167d816d2d163d462d2f9143098c6a2",
     "runtime_dependency_lower_chain_delta_sha256": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
     "runtime_dependency_lower_chain_source_map_sha256": "ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c",
-    "paired_transport_renewal_delta_sha256": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76",
-    "paired_transport_renewal_source_map_sha256": "ff0966c40881a4f2f208fd8e47ce0d47cbcb5e0228da7f9caaa50459895f8e6f"
+    "paired_transport_renewal_delta_sha256": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff",
+    "paired_transport_renewal_source_map_sha256": "fc7755731b3c04e04864df02cfeedb3ec457b7420a4084f640c19c2d69692ab8"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
