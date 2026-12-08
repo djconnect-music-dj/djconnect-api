@@ -1,0 +1,442 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION",
+  "base_source": "281e54f042c271900f8ce79f204c8225067fa6c2",
+  "baseline_source_map_sha256": "595fcc29c2eb69d2f1319b9ea05d5434d2a37b42c58267df1a39ec808891c86c",
+  "effective_source_map_sha256": "68dad77ad34a45d00979c4160df13c8877dc56ad02310ab2aed2df5c00287145",
+  "production_effect_authorized": false,
+  "changes": {
+    ".github/workflows/ci-cd.yml": {
+      "before": "0be97161b2314e8bbbe03772b8995be0dca698d52a22b8ff7d9cadb9df9dc9ff",
+      "after": "fffea5e0662f11b9aa066686adff3b4a7dda88beae1bd86635de9e94b3da5ef0",
+      "revert": [
+        {
+          "offset": 1527,
+          "remove": 74,
+          "restore": "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    ".github/workflows/api-release-artifact.yml": {
+      "before": "012378d1e952a3edadf736dd7fccee300e3cd5e3311c673cf84f204ea6d15fc8",
+      "after": "f869729da9cd34af6e58c082395fe47e8205c2c4793a4caefd9287957f39e2ba",
+      "revert": [
+        {
+          "offset": 461,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "93fea61b51264fa13d6dddab197888381751c993db77c1f092fce8e26fc7e30f",
+      "after": "2d4e9172d33193db2665da85726b9993df9137e95466ddf7a6db6f3b9c263580",
+      "revert": [
+        {
+          "offset": 9176,
+          "remove": 121,
+          "restore": "    \".github/workflows/host-app-wake-receiving.yml\": \"b5b58104dedb47a98b8bd3eef64ffeb0a9f2a9eec4a22f604c7bafd251bcc843\",\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake/source-manifest.json": {
+      "before": "e808b4406361e724349a39c5f62ebf49e16a1ab64af86deb21f3b9ad46249e63",
+      "after": "0b689c3b2254ade58af99858da7c86786a848eb77c5e9540749020521a9c0dda",
+      "revert": [
+        {
+          "offset": 210,
+          "remove": 118,
+          "restore": "    \".github/workflows/host-app-wake-source.yml\": \"bbdc3b4b89e355e47d268f6bf1c36a710562184dbdf764518c607c4c5a68fd1b\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-principal/source-manifest.json": {
+      "before": "ff0dcb0c7d28574fdd1985af22062be3cd8b0fc743cf430e0118cddbff11b6d7",
+      "after": "99cfe7169392d34adfe3012b4da95eb32462f57cbfd709b18f676ba4f0cd5348",
+      "revert": [
+        {
+          "offset": 464,
+          "remove": 125,
+          "restore": "    \".github/workflows/installation-principal-data.yml\": \"d72ed71fdac862494130c3265dff68650db57407d24660e06dbe2dc710a639ab\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-registry/source-manifest.json": {
+      "before": "6960508ae04246dd53bec93390650664d4ba0440221b6a71b6d0296577991a93",
+      "after": "f1dacc43262c067c73918bc01fdc290d1172df7995e5bd41bfc47313667f7a9e",
+      "revert": [
+        {
+          "offset": 390,
+          "remove": 132,
+          "restore": "    \".github/workflows/installation-registry-transactions.yml\": \"301b51fcb39d5a8a11b2b8a4eba78f3816b37efacb2fef8403825cf130cd5f3e\",\n"
+        }
+      ]
+    },
+    "coordinator/principal-possession/source-manifest.json": {
+      "before": "9c8c008495a4c8d1455eb84c89f980911bcbe9696931cf272d256093d3cfd7ee",
+      "after": "f672603f43216fbd8f11d0505395f3e58a6f68921b0e286896355753d8590b98",
+      "revert": [
+        {
+          "offset": 1422,
+          "remove": 123,
+          "restore": "    \".github/workflows/principal-possession-data.yml\": \"2244bda80be5b2851cdeede0f1a4767447a9a4eece3a7620616135b9213dadfb\",\n"
+        }
+      ]
+    },
+    "coordinator/rich-delivery/source-manifest.json": {
+      "before": "592c5856680a6d335578fadd4637a2dc97ee0ee02921295217f741ef3bdae9f3",
+      "after": "036c89e9acf96b853c0ffde05d16e1cd4b835f7af755641e23a55c5e723618c4",
+      "revert": [
+        {
+          "offset": 288,
+          "remove": 119,
+          "restore": "    \".github/workflows/rich-delivery-adapter.yml\": \"92df2e92edb1e222ad447d1449b7bd076be8e12ad47010206f409c42e86ccffe\",\n"
+        }
+      ]
+    },
+    "coordinator/rich-session/source-manifest.json": {
+      "before": "f376dfbe3e0e335b67ea90f10e3a9620509f4669caa5113ab717c379425d50ca",
+      "after": "c22f1882e49e931bfc116c887d2db0323d1398f0bdb91c94ae473f8c9ff64f2a",
+      "revert": [
+        {
+          "offset": 467,
+          "remove": 123,
+          "restore": "    \".github/workflows/rich-session-data-profile.yml\": \"adfcc32b931999261299b5b6f038ebc166fa5b4c2781dc0e1c1ca79f07081718\",\n"
+        }
+      ]
+    },
+    "coordinator/worker-do/source-manifest.json": {
+      "before": "98717fda4d912cce418f1a888846f74dd5999d9756634fbc462930f70d18adea",
+      "after": "b9697a896fea70d8f1e59769c52c26affc1f2211bdbdfaaa1d7a51ca7b5765c3",
+      "revert": [
+        {
+          "offset": 1619,
+          "remove": 123,
+          "restore": "    \".github/workflows/worker-do-registry-source.yml\": \"b92235c93ff1a277d35800f2cc6637c2d8f88e230bed2656cc9b711d60d2eea2\",\n"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "9f12180f1048fb6aed4e5a6755395581655016291fb8aea7df8299879fee3993",
+      "after": "3668901c3946d2321e4e738bab0dde2c1fe34c751dbc90705c48f4dcd501f57a",
+      "revert": [
+        {
+          "offset": 949,
+          "remove": 123,
+          "restore": "    \".github/workflows/watch-moment-alert-source.yml\": \"da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007\",\n"
+        }
+      ]
+    }
+  },
+  "other_changes": {
+    ".github/workflows/api-production-readiness.yml": {
+      "before": "82cca6b753ec1caf97e026adfdb38bf69785c828ad533a98250ec249066c6e0a",
+      "after": "72795f96461d86ef2e9598d6130cbdb380e248bbb61f1e048e00c90c66713a7c",
+      "revert": [
+        {
+          "offset": 441,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/deploy-moment-private-workers.yml": {
+      "before": "f356479a696aec750047ecd0e1a926646b7d540c5f9d75310645bb5ac42348c9",
+      "after": "8ad02ee1bf56291528068afa521db0bafd7770cf95793ada3774181efb91ca77",
+      "revert": [
+        {
+          "offset": 3843,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/enroll-private-moment-producer.yml": {
+      "before": "371e715fbcba7d977a59d7f02a0051a6429f87e21f341a0d9b7f5daf27b9e721",
+      "after": "95f60d421c66ea789eb8b1cf5aacddc9082343a157f3d48cd0431479e2e1b88f",
+      "revert": [
+        {
+          "offset": 4509,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/host-app-wake-receiving.yml": {
+      "before": "b5b58104dedb47a98b8bd3eef64ffeb0a9f2a9eec4a22f604c7bafd251bcc843",
+      "after": "5394e1aee33b66efb8706a1216fab62b124c32a47c83aaf100088ba2514191b4",
+      "revert": [
+        {
+          "offset": 1205,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/host-app-wake-source.yml": {
+      "before": "bbdc3b4b89e355e47d268f6bf1c36a710562184dbdf764518c607c4c5a68fd1b",
+      "after": "0819b9260e245b356cfe5e96b29aa70830f6330fa437dc0ec9b6a8ce06562cb2",
+      "revert": [
+        {
+          "offset": 797,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/host-wake-private-worker-artifact.yml": {
+      "before": "5926bbada8570db8d883b619dc6523cf18c033d64bd30773b383263d38da20b2",
+      "after": "1c69f0acf794b81221ecdb6baee7b196077625932bdb8cf50b660d7986f80a3d",
+      "revert": [
+        {
+          "offset": 827,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/ingest-ordinary-host-wake-distributions.yml": {
+      "before": "5cec820c6069e64e7187ec4db983c4ede2aa4b8c3709fdad40adc4a560ee1733",
+      "after": "f0a50ca4d7f04dfcb33ebff529e27edd2696b9a613b18ebc22c9046c98f9316e",
+      "revert": [
+        {
+          "offset": 865,
+          "remove": 96,
+          "restore": "        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0\n"
+        }
+      ]
+    },
+    ".github/workflows/installation-principal-data.yml": {
+      "before": "d72ed71fdac862494130c3265dff68650db57407d24660e06dbe2dc710a639ab",
+      "after": "6334843d03ab58481c94a7e48ce4540d0b8ed4d3260b58739f64608f1271d10e",
+      "revert": [
+        {
+          "offset": 828,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/installation-registry-transactions.yml": {
+      "before": "301b51fcb39d5a8a11b2b8a4eba78f3816b37efacb2fef8403825cf130cd5f3e",
+      "after": "b69228a76d23fefc4d6f00f26baf4258edcfbced45907f1f09a91bfdab74cab5",
+      "revert": [
+        {
+          "offset": 844,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/local-native-qualification.yml": {
+      "before": "71343b258c95a94bc1937b5f8d75d5eba5265099b9472d4e06a0992e3579abb5",
+      "after": "41f8fbb22d721f6db287158199cc3f606035f46774ab3ea447e169ce42b52a8a",
+      "revert": [
+        {
+          "offset": 542,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        },
+        {
+          "offset": 9056,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/moment-private-worker-artifact.yml": {
+      "before": "946c07a51955e1ecb68333914a768934ce0da7dd64a6ed3cc496c25869c1f641",
+      "after": "91a7072dadf583d07c6367847bdebf4212b9fa2e1d3d3ae321906efd44fa41b0",
+      "revert": [
+        {
+          "offset": 756,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/native-proof-data-journal.yml": {
+      "before": "598caa7e6d1083f2f794dea058275e38516fe94187cef415f7b8935b6aeb2f09",
+      "after": "bc34d0f87a6eaaac8e36729b2eb2f09a5b5a889aba041249ac150388ab8eb773",
+      "revert": [
+        {
+          "offset": 1022,
+          "remove": 74,
+          "restore": "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/native-proof-transcript.yml": {
+      "before": "b29a9e065be9605aa3ea827b670ff8345cc899eea1cba9d34c14f87abe76783e",
+      "after": "5e55cf22cfd06c0096c86e6d19a8fa2a40247e57d1546ff4175cc22dd04c29cb",
+      "revert": [
+        {
+          "offset": 1021,
+          "remove": 74,
+          "restore": "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/principal-possession-data.yml": {
+      "before": "2244bda80be5b2851cdeede0f1a4767447a9a4eece3a7620616135b9213dadfb",
+      "after": "07d36b6220c83e763f460b625f4a4a599eafb340edfe607ec0024d12897ba189",
+      "revert": [
+        {
+          "offset": 810,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/push-coordinator-source.yml": {
+      "before": "27fa53d49a1b92f3d8bbd850b257df4afebc7bd5ac712224e6a3afe5e3b513fb",
+      "after": "c226097e7ba95e4ac11af5e7a530a7796f340c221bb1efad4c6a2b9df814accc",
+      "revert": [
+        {
+          "offset": 997,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/rendezvous-qa-build.yml": {
+      "before": "5596625649f62b3bd7a07d11f941808937da054c9845038e37ff2c7d6d240775",
+      "after": "93b05c9ecfa1850783b840ab1c4a1d1d370fa99667d07bf7ab5b2e2923b39c8c",
+      "revert": [
+        {
+          "offset": 291,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/rich-delivery-adapter.yml": {
+      "before": "92df2e92edb1e222ad447d1449b7bd076be8e12ad47010206f409c42e86ccffe",
+      "after": "79605d035d741740e6a092843ec7473c0ab5156876e10918ec95a7c6cfb17036",
+      "revert": [
+        {
+          "offset": 798,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/rich-session-data-profile.yml": {
+      "before": "adfcc32b931999261299b5b6f038ebc166fa5b4c2781dc0e1c1ca79f07081718",
+      "after": "ad49719356f584fa34d3b8a1dc42e735c5e949a4879b472c35b8dda227de0dd9",
+      "revert": [
+        {
+          "offset": 812,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/rotate-private-moment-producer-origin.yml": {
+      "before": "f66dd60f0fb037f3b358331031fa4dca6c88d2127a8ffd39d9af4650c4e6031c",
+      "after": "5e9e5b59dc52493e74787c114930be833bdaf3ec1d46d042536fcd87ca1f497b",
+      "revert": [
+        {
+          "offset": 6110,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        },
+        {
+          "offset": 13231,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/stage-moment-callback-custody.yml": {
+      "before": "9c34a251ee9978662b2fc43e01a67832daed220b06890a63dc2dcfcdab753534",
+      "after": "4c98594d83f8a8007eb830fd88b10d7f6c74e7dcd58aeed7e8b54a38951b1ad5",
+      "revert": [
+        {
+          "offset": 776,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/surface-enrollment-source.yml": {
+      "before": "053eeba6766dc90fb6028f8ef56882d160591ea6c96787102c4efc9f5b9d3364",
+      "after": "48adc1908dfadfd0d14f0d5a429567f4141cb526ad1788774a4a35aedee00b4f",
+      "revert": [
+        {
+          "offset": 1012,
+          "remove": 74,
+          "restore": "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/tde-observe.yml": {
+      "before": "c652952b036927dfe9f4853f80d96749e06c766b32de1f17f005157a7da6765d",
+      "after": "e5888b147749963f4aa5a47fc69f7eb62740f2741291c35cece06ea0542787d0",
+      "revert": [
+        {
+          "offset": 645,
+          "remove": 74,
+          "restore": "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/upgrade-moment-private-authority.yml": {
+      "before": "066d36d78895c1f1ceb15b68252ee0aa4905855a077080bcb13ff7d40413249a",
+      "after": "d42bbab70729f1c685f48a5120d93cce6351201cbcbbffffdd0400b2809264d7",
+      "revert": [
+        {
+          "offset": 3725,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/watch-moment-alert-source.yml": {
+      "before": "da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007",
+      "after": "5ce98bcf1348dcc59d4cbb05f7380585a8baa927ae0b9836ecc6888333cbe87e",
+      "revert": [
+        {
+          "offset": 913,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/widget-first-key-source.yml": {
+      "before": "e31e922a7fecd5b68c045364ccd6dc7d8b788f954e9bb0ec19b2a1ba510d4c9c",
+      "after": "a701774751d9e1cad2336105a04855394b12282d2e89c19cff0821cf6f75b735",
+      "revert": [
+        {
+          "offset": 827,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    ".github/workflows/worker-do-registry-source.yml": {
+      "before": "b92235c93ff1a277d35800f2cc6637c2d8f88e230bed2656cc9b711d60d2eea2",
+      "after": "ee4b69d2ccc8bb63268947dab1e68a098cd2f17665c16fc7176c4ae419e16ae0",
+      "revert": [
+        {
+          "offset": 824,
+          "remove": 74,
+          "restore": "      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n"
+        }
+      ]
+    },
+    "coordinator/source-manifest.json": {
+      "before": "ff0698c6b9bd02aa14d05f4fbacce046c87a219095c88096f072a66b386cc359",
+      "after": "f8f57c5453d455a7ccd985872dc10307073e47381e5916429252804cc53e802d",
+      "revert": [
+        {
+          "offset": 840,
+          "remove": 121,
+          "restore": "    \".github/workflows/push-coordinator-source.yml\": \"27fa53d49a1b92f3d8bbd850b257df4afebc7bd5ac712224e6a3afe5e3b513fb\",\n"
+        }
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@
   "rich_contract_sha256": "2a4a4a4f49e0f6d5a1015169ff63b27091f80d6d857423940a0381d955bbb499",
   "esbuild_version": "0.28.1",
   "inputs_sha256": {
-    ".github/workflows/rich-delivery-adapter.yml": "92df2e92edb1e222ad447d1449b7bd076be8e12ad47010206f409c42e86ccffe",
+    ".github/workflows/rich-delivery-adapter.yml": "79605d035d741740e6a092843ec7473c0ab5156876e10918ec95a7c6cfb17036",
     "coordinator/rich-delivery/README.md": "41fb9c3d8e7b7f01d3b6fa79b514673f93e00cf104520fb754d39a29c08c18ff",
     "coordinator/rich-delivery/adapter.ts": "52fa46903f0a3068a78c0f2c3b036603d6ce90d1da2d2c22e4d2a3b164f3c800",
     "coordinator/rich-delivery/build-source.mjs": "e1c72056c6a4e6c8ec24c70eb4656e7d20cbb37f155ac65415277fb6c6747b45",

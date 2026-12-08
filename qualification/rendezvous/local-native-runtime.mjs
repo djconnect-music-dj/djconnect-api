@@ -781,8 +781,77 @@ async function applePushWorkerRedirectLayer(){
  return delta;
 }
 
-async function readBeforeApplePushWorkerRedirect(name){
+const workflowActionDependencyPath='docs/rendezvous/workflow-action-dependency-source-delta-v1.json';
+const workflowActionDependencyPin='a73c91951be225e6abbac2cee6cefd71d4b963a0e4844841f0b7cb20ef43fb01';
+const workflowActionDependencyInputs={
+ "changes": [
+  ".github/workflows/ci-cd.yml"
+ ],
+ "reference_changes": [
+  ".github/workflows/api-release-artifact.yml",
+  "coordinator/host-app-wake-receiving/runtime/source-inputs.json",
+  "coordinator/host-app-wake/source-manifest.json",
+  "coordinator/installation-principal/source-manifest.json",
+  "coordinator/installation-registry/source-manifest.json",
+  "coordinator/principal-possession/source-manifest.json",
+  "coordinator/rich-delivery/source-manifest.json",
+  "coordinator/rich-session/source-manifest.json",
+  "coordinator/worker-do/source-manifest.json",
+  "qualification/watch-moment/source-manifest.json"
+ ],
+ "other_changes": [
+  ".github/workflows/api-production-readiness.yml",
+  ".github/workflows/deploy-moment-private-workers.yml",
+  ".github/workflows/enroll-private-moment-producer.yml",
+  ".github/workflows/host-app-wake-receiving.yml",
+  ".github/workflows/host-app-wake-source.yml",
+  ".github/workflows/host-wake-private-worker-artifact.yml",
+  ".github/workflows/ingest-ordinary-host-wake-distributions.yml",
+  ".github/workflows/installation-principal-data.yml",
+  ".github/workflows/installation-registry-transactions.yml",
+  ".github/workflows/local-native-qualification.yml",
+  ".github/workflows/moment-private-worker-artifact.yml",
+  ".github/workflows/native-proof-data-journal.yml",
+  ".github/workflows/native-proof-transcript.yml",
+  ".github/workflows/principal-possession-data.yml",
+  ".github/workflows/push-coordinator-source.yml",
+  ".github/workflows/rendezvous-qa-build.yml",
+  ".github/workflows/rich-delivery-adapter.yml",
+  ".github/workflows/rich-session-data-profile.yml",
+  ".github/workflows/rotate-private-moment-producer-origin.yml",
+  ".github/workflows/stage-moment-callback-custody.yml",
+  ".github/workflows/surface-enrollment-source.yml",
+  ".github/workflows/tde-observe.yml",
+  ".github/workflows/upgrade-moment-private-authority.yml",
+  ".github/workflows/watch-moment-alert-source.yml",
+  ".github/workflows/widget-first-key-source.yml",
+  ".github/workflows/worker-do-registry-source.yml",
+  "coordinator/source-manifest.json"
+ ]
+};
+
+async function workflowActionDependencyLayer(){
+ const raw=await readFile(join(repo,workflowActionDependencyPath));
+ need(sha(raw)===workflowActionDependencyPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized',...Object.keys(workflowActionDependencyInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION' &&
+      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(workflowActionDependencyInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeWorkflowActionDependency(name){
  const raw=await readFile(join(repo,name));
+ const role=Object.keys(workflowActionDependencyInputs).find(key=>workflowActionDependencyInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await workflowActionDependencyLayer())[role][name];
+ return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
+ const raw=await readBeforeWorkflowActionDependency(name);
  if(!applePushWorkerRedirectInputs.changes.includes(name) &&
     !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
  const delta=await applePushWorkerRedirectLayer();
@@ -955,6 +1024,20 @@ export async function sourceSnapshot(){
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
  const redirect=await applePushWorkerRedirectLayer();
+ const workflow=await workflowActionDependencyLayer();
+ need(workflow.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+      plan.reference_hashes[workflowActionDependencyPath]===workflowActionDependencyPin &&
+      plan.source_provenance.workflow_action_dependency_delta_sha256===workflowActionDependencyPin &&
+      plan.source_provenance.workflow_action_dependency_source_map_sha256===workflow.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===workflow.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,workflow.changes],[plan.reference_hashes,workflow.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeWorkflowActionDependency(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ for(const name of Object.keys(workflow.other_changes))await readBeforeWorkflowActionDependency(name);
+ delete plan.reference_hashes[workflowActionDependencyPath];
  need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
       plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
       plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&

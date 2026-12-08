@@ -3,7 +3,7 @@
   "base": "e39d5a7b03e1b8b194e4c8b0d0ad05a5f494ecb8",
   "esbuild_version": "0.28.1",
   "inputs_sha256": {
-    ".github/workflows/host-app-wake-source.yml": "bbdc3b4b89e355e47d268f6bf1c36a710562184dbdf764518c607c4c5a68fd1b",
+    ".github/workflows/host-app-wake-source.yml": "0819b9260e245b356cfe5e96b29aa70830f6330fa437dc0ec9b6a8ce06562cb2",
     "LICENSE": "9056c5ecea9aa888ff0a79e9b07a91470a5c2e782dc9ba1774dce70aae031d44",
     "coordinator/host-app-wake/README.md": "d899c15beaa1c5c16989ea17d03a49871dbbbab01941a142cb86dd74935453e1",
     "coordinator/host-app-wake/build-source.mjs": "b601d707935b9d2ddb2df521c0f79a0d7a1eea72262239f55c353d81b398ab76",
