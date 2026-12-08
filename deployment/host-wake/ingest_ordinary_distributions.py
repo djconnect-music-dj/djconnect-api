@@ -7,7 +7,7 @@ import sys
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from ordinary_macos_signed_distribution import MAC_ARTIFACT, MAC_WORKFLOW_PATH, verify_macos_distribution_ingest
+from ordinary_macos_signed_distribution import MAC_ARTIFACT, MAC_WORKFLOW_PATH, read_core_manifest, verify_macos_distribution_ingest
 from ordinary_signed_distribution import ARTIFACT, TESTFLIGHT_WORKFLOW_PATH, verify_ordinary_distribution_ingest
 from verified_iphone_release import (
     IPAD_WORKFLOW_PATH, REPOSITORY, REPOSITORY_ID, WORKFLOW_PATH, ReleaseRejected, canonical, decode, github_read, require,
@@ -67,7 +67,7 @@ def _eligible_runs(workflow, read_release):
             break
 
 
-def catch_up_ordinary_distributions(read_release, query, *, include_mac=False):
+def catch_up_ordinary_distributions(read_release, query, *, include_mac=False, read_mac_manifest=read_core_manifest):
     completed, seen = {"retained": 0, "already_retained": 0, "not_published": 0, "rejected": 0}, set()
     for workflow in (*WORKFLOW_PATHS, MAC_WORKFLOW_PATH) if include_mac else WORKFLOW_PATHS:
         is_mac = workflow == MAC_WORKFLOW_PATH
@@ -105,6 +105,7 @@ def catch_up_ordinary_distributions(read_release, query, *, include_mac=False):
                         continue
                     candidate = verify(
                         run_id, lambda query_path: data if query_path == path else read_release(query_path),
+                        **({"read_manifest": read_mac_manifest} if is_mac else {}),
                     )
                     require(candidate.parameters[:2] == coords, "distribution_attempt_changed")
                     rows = query(candidate.sql, candidate.parameters)

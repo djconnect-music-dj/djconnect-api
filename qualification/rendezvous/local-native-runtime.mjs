@@ -843,7 +843,7 @@ async function workflowActionDependencyLayer(){
 }
 
 const sharedAlertProviderPath='docs/rendezvous/shared-alert-provider-source-delta-v1.json';
-const sharedAlertProviderPin='320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d';
+const sharedAlertProviderPin='52014bf2e97c835875540669a9c0bc987f64f42c85b73817bcd1e5dd04ef6827';
 const sharedAlertProviderInputs={
  changes:[
   'src/apns.ts',

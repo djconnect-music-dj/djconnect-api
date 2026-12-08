@@ -733,8 +733,8 @@
   "effective_source_map_sha256": "e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3",
   "production_effect_authorized": false,
   "reference_additions": {
-    "deployment/host-wake/ingest_ordinary_distributions.py": "2d2edaaca9e3f2c866843c4feb49458ca86a3ad03be2752433d46442f3c68de1",
-    "deployment/host-wake/ordinary_macos_signed_distribution.py": "610ce0505d18aa10b627cfa3796c12bd5e0a3b5f78dd162109f1453ab64d4577",
+    "deployment/host-wake/ingest_ordinary_distributions.py": "85821e47ed60c10b0c33db3325a80dd17307214f7f4d8a63891aca46f070a207",
+    "deployment/host-wake/ordinary_macos_signed_distribution.py": "7de14d8419b6f099992f193930c86317ef211ca83a4b928d596bb0b5416ed2db",
     "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7"
   },
   "reference_changes": {

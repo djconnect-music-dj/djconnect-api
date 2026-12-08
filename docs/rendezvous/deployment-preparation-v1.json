@@ -228,9 +228,9 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
     "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff",
     "docs/rendezvous/workflow-action-dependency-source-delta-v1.json": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
-    "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d",
-    "deployment/host-wake/ingest_ordinary_distributions.py": "2d2edaaca9e3f2c866843c4feb49458ca86a3ad03be2752433d46442f3c68de1",
-    "deployment/host-wake/ordinary_macos_signed_distribution.py": "610ce0505d18aa10b627cfa3796c12bd5e0a3b5f78dd162109f1453ab64d4577",
+    "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "52014bf2e97c835875540669a9c0bc987f64f42c85b73817bcd1e5dd04ef6827",
+    "deployment/host-wake/ingest_ordinary_distributions.py": "85821e47ed60c10b0c33db3325a80dd17307214f7f4d8a63891aca46f070a207",
+    "deployment/host-wake/ordinary_macos_signed_distribution.py": "7de14d8419b6f099992f193930c86317ef211ca83a4b928d596bb0b5416ed2db",
     "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7"
   },
   "schema_version": 1,
@@ -586,7 +586,7 @@
     "paired_transport_renewal_source_map_sha256": "fc7755731b3c04e04864df02cfeedb3ec457b7420a4084f640c19c2d69692ab8",
     "workflow_action_dependency_delta_sha256": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
     "workflow_action_dependency_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e",
-    "shared_alert_provider_delta_sha256": "320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d",
+    "shared_alert_provider_delta_sha256": "52014bf2e97c835875540669a9c0bc987f64f42c85b73817bcd1e5dd04ef6827",
     "shared_alert_provider_source_map_sha256": "e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3"
   },
   "status": "NOT_AUTHORIZED",
