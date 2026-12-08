@@ -482,12 +482,32 @@ class PreparationTests(unittest.TestCase):
         redirect = v.apple_push_worker_redirect_delta()
         self.assertIs(redirect['production_effect_authorized'], False)
         self.assertEqual(redirect['baseline_source_map_sha256'], delta['effective_source_map_sha256'])
-        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), redirect['effective_source_map_sha256'])
+        refresh = v.workflow_action_dependency_delta()
+        current = self.plan['source_hashes']
+        self.assertEqual(v.source_map_digest(current), refresh['effective_source_map_sha256'])
+        previous = dict(current)
+        for name, change in refresh['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_workflow_action_dependency(name)), change['before'])
+            previous[name] = change['before']
+        self.assertEqual(v.source_map_digest(previous), redirect['effective_source_map_sha256'])
         self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),
                          delta['changes']['src/apns.ts']['before'])
         changed = copy.deepcopy(self.plan)
         changed['reference_hashes']['deployment/apple-push-production.json'] = '0' * 64
         self.rejects(changed)
+
+    def test_latest_dependency_refresh_keeps_qualification_closed_and_exact(self):
+        delta = v.workflow_action_dependency_delta()
+        self.assertIs(delta['production_effect_authorized'], False)
+        result = v.validate(self.plan)
+        self.assertIs(result['activation_allowed'], False)
+        self.assertEqual(result['open_gate_count'], 22)
+        promoted = {**delta, 'production_effect_authorized': True}
+        self.rejects_changed_proof(v.WORKFLOW_ACTION_DEPENDENCY_PATH, promoted)
+        changed = copy.deepcopy(delta)
+        changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
+        self.rejects_changed_proof(v.WORKFLOW_ACTION_DEPENDENCY_PATH, changed)
 
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()
