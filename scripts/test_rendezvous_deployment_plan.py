@@ -230,6 +230,8 @@ class PreparationTests(unittest.TestCase):
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
                          v.PAIRED_TRANSPORT_RENEWAL_PATH, *v.PAIRED_TRANSPORT_RENEWAL_CHANGES,
                          *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS, *v.PAIRED_TRANSPORT_RENEWAL_REFERENCES,
+                         v.WORKFLOW_ACTION_DEPENDENCY_PATH,
+                         *(name for paths in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS.values() for name in paths),
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
                          'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json',
                          *(name for paths in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.values() for name in paths),
@@ -385,6 +387,11 @@ class PreparationTests(unittest.TestCase):
             pinned.update(renewal['source_additions'])
             for changes in (renewal['changes'], renewal['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
+                pinned.update({name: change['after'] for name, change in workflow[role].items()})
+            action_refresh = v.workflow_action_dependency_delta()
+            pinned[v.WORKFLOW_ACTION_DEPENDENCY_PATH] = v.WORKFLOW_ACTION_DEPENDENCY_PIN
+            for role in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS:
+                pinned.update({name: change['after'] for name, change in action_refresh[role].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -500,6 +507,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        action_refresh = v.workflow_action_dependency_delta()
+        self.assertEqual(action_refresh['baseline_source_map_sha256'], renewal['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(current), action_refresh['effective_source_map_sha256'])
+        for name, change in action_refresh['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_workflow_pin_refresh(name)), change['before'])
+            current[name] = change['before']
         self.assertEqual(v.source_map_digest(current), renewal['effective_source_map_sha256'])
         for name, change in renewal['changes'].items():
             self.assertEqual(current[name], change['after'])
@@ -535,6 +549,18 @@ class PreparationTests(unittest.TestCase):
         changed = copy.deepcopy(delta)
         changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
         self.rejects_changed_proof(v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH, changed)
+
+    def test_workflow_action_refresh_keeps_qualification_closed_and_exact(self):
+        delta = v.workflow_action_dependency_delta()
+        self.assertIs(delta['production_effect_authorized'], False)
+        result = v.validate(self.plan)
+        self.assertIs(result['activation_allowed'], False)
+        self.assertEqual(result['open_gate_count'], 22)
+        promoted = {**delta, 'production_effect_authorized': True}
+        self.rejects_changed_proof(v.WORKFLOW_ACTION_DEPENDENCY_PATH, promoted)
+        changed = copy.deepcopy(delta)
+        changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
+        self.rejects_changed_proof(v.WORKFLOW_ACTION_DEPENDENCY_PATH, changed)
 
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()

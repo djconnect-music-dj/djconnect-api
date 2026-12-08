@@ -3061,8 +3061,85 @@ def paired_transport_renewal_delta():
     return delta
 
 
-def read_before_paired_transport_renewal(name):
+WORKFLOW_ACTION_DEPENDENCY_PATH = 'docs/rendezvous/workflow-action-dependency-source-delta-v1.json'
+WORKFLOW_ACTION_DEPENDENCY_PIN = '4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28'
+WORKFLOW_ACTION_DEPENDENCY_MAP = '5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e'
+WORKFLOW_ACTION_DEPENDENCY_INPUTS = {
+    'changes': {
+        '.github/workflows/ci-cd.yml',
+    },
+    'reference_changes': {
+        '.github/workflows/api-release-artifact.yml',
+        'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+        'coordinator/host-app-wake/source-manifest.json',
+        'coordinator/installation-principal/source-manifest.json',
+        'coordinator/installation-registry/source-manifest.json',
+        'coordinator/principal-possession/source-manifest.json',
+        'coordinator/rich-delivery/source-manifest.json',
+        'coordinator/rich-session/source-manifest.json',
+        'coordinator/worker-do/source-manifest.json',
+        'qualification/watch-moment/source-manifest.json',
+    },
+    'other_changes': {
+        '.github/workflows/api-production-readiness.yml',
+        '.github/workflows/deploy-moment-private-workers.yml',
+        '.github/workflows/enroll-private-moment-producer.yml',
+        '.github/workflows/host-app-wake-receiving.yml',
+        '.github/workflows/host-app-wake-source.yml',
+        '.github/workflows/host-wake-private-worker-artifact.yml',
+        '.github/workflows/ingest-ordinary-host-wake-distributions.yml',
+        '.github/workflows/installation-principal-data.yml',
+        '.github/workflows/installation-registry-transactions.yml',
+        '.github/workflows/local-native-qualification.yml',
+        '.github/workflows/moment-private-worker-artifact.yml',
+        '.github/workflows/native-proof-data-journal.yml',
+        '.github/workflows/native-proof-transcript.yml',
+        '.github/workflows/principal-possession-data.yml',
+        '.github/workflows/push-coordinator-source.yml',
+        '.github/workflows/rendezvous-qa-build.yml',
+        '.github/workflows/rich-delivery-adapter.yml',
+        '.github/workflows/rich-session-data-profile.yml',
+        '.github/workflows/rotate-private-moment-producer-origin.yml',
+        '.github/workflows/stage-moment-callback-custody.yml',
+        '.github/workflows/surface-enrollment-source.yml',
+        '.github/workflows/tde-observe.yml',
+        '.github/workflows/upgrade-moment-private-authority.yml',
+        '.github/workflows/watch-moment-alert-source.yml',
+        '.github/workflows/widget-first-key-source.yml',
+        '.github/workflows/worker-do-registry-source.yml',
+        'coordinator/source-manifest.json',
+    },
+}
+SOURCE_PROVENANCE.update(workflow_action_dependency_delta_sha256=WORKFLOW_ACTION_DEPENDENCY_PIN,
+                         workflow_action_dependency_source_map_sha256=WORKFLOW_ACTION_DEPENDENCY_MAP)
+
+
+def workflow_action_dependency_delta():
+    delta = pinned_working_proof(WORKFLOW_ACTION_DEPENDENCY_PATH, WORKFLOW_ACTION_DEPENDENCY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized',
+                           *WORKFLOW_ACTION_DEPENDENCY_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION'
+            and delta['base_source'] == 'f49965c3c590a77c8bd88112bfcf891e022620bb'
+            and delta['baseline_source_map_sha256'] == PAIRED_TRANSPORT_RENEWAL_MAP
+            and delta['effective_source_map_sha256'] == WORKFLOW_ACTION_DEPENDENCY_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in WORKFLOW_ACTION_DEPENDENCY_INPUTS.items()))
+    return delta
+
+
+def read_before_workflow_pin_refresh(name):
     raw = safe_path(name).read_bytes()
+    for role, paths in WORKFLOW_ACTION_DEPENDENCY_INPUTS.items():
+        if name in paths:
+            change = workflow_action_dependency_delta()[role][name]
+            return restore_pinned_dependency_input(raw, change)
+    return raw
+
+
+def read_before_paired_transport_renewal(name):
+    raw = read_before_workflow_pin_refresh(name)
     if name not in PAIRED_TRANSPORT_RENEWAL_CHANGES | PAIRED_TRANSPORT_RENEWAL_REFERENCES:
         return raw
     delta = paired_transport_renewal_delta()
@@ -3650,6 +3727,15 @@ def baseline():
         sources[name] = pin
     require(source_map_digest(sources) == PAIRED_TRANSPORT_RENEWAL_MAP)
     refs[PAIRED_TRANSPORT_RENEWAL_PATH] = PAIRED_TRANSPORT_RENEWAL_PIN
+    action_refresh = workflow_action_dependency_delta()
+    for mapping, changes in ((sources, action_refresh['changes']), (refs, action_refresh['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_workflow_pin_refresh(name)))
+            mapping[name] = change['after']
+    for name in action_refresh['other_changes']:
+        read_before_workflow_pin_refresh(name)
+    require(source_map_digest(sources) == WORKFLOW_ACTION_DEPENDENCY_MAP)
+    refs[WORKFLOW_ACTION_DEPENDENCY_PATH] = WORKFLOW_ACTION_DEPENDENCY_PIN
     return sources, refs
 
 
