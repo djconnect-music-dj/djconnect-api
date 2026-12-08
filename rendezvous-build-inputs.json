@@ -8,7 +8,7 @@
     "djc-enrollment-trust": "./src/rendezvous/trust.ts"
   },
   "dependencies": {
-    "cbor": "10.0.12",
+    "cbor": "11.0.1",
     "asn1js": "4.1.0",
     "pkijs": "4.0.1"
   },

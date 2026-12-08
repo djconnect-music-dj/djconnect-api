@@ -54,7 +54,7 @@
     "coordinator/rich-session/qualification/vitest.config.mts": "4f43bcab8272f20b48cf518d8cbca709bb76f0262422656e0b1f4fd929983d5a",
     "coordinator/rich-session/qualification/worker.ts": "927409c6726c9462921b4e4b9e0abda01dc472a4f6094fc29dedfc3bd249c4fa",
     "coordinator/rich-session/qualification/wrangler.jsonc": "3cf49517fd574002f1b88f73ba40d9dabe444e1a2a86a1665a9610be00edcbd5",
-    "package-lock.json": "de2920258217344b975af61f1b473e99a69006b8eac6127b8cceefe2363ade5c",
+    "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
   }
