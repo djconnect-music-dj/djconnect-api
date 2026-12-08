@@ -3130,7 +3130,7 @@ def workflow_action_dependency_delta():
 
 
 SHARED_ALERT_PROVIDER_PATH = 'docs/rendezvous/shared-alert-provider-source-delta-v1.json'
-SHARED_ALERT_PROVIDER_PIN = '155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c'
+SHARED_ALERT_PROVIDER_PIN = '320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d'
 SHARED_ALERT_PROVIDER_MAP = 'e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3'
 SHARED_ALERT_PROVIDER_INPUTS = {
     'changes': {
@@ -3153,6 +3153,7 @@ SHARED_ALERT_PROVIDER_INPUTS = {
         'src/watch-moment/portable-composition.ts',
     },
     'reference_changes': {
+        'deployment/apple-push-production.json',
         'qualification/watch-moment/source-manifest.json',
         'src/types.ts',
         'src/watch-moment/producer-proof.ts',

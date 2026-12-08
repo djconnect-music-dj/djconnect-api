@@ -220,7 +220,7 @@
     "docs/rendezvous/ordinary-ask-dj-outbound-source-delta-v1.json": "2c123bd71a7a74b4f1391533093161dc15a9f548654400cef656f590c39f7019",
     "migrations/0035_ordinary_ask_dj_deliveries.sql": "9382b844f43e9fd48e94ac4f0d78b51ec30f9618cdf1bf0ca2d564e1a2df3edd",
     "docs/rendezvous/ordinary-paired-enrollment-source-delta-v1.json": "6817ad0add564265afb7f10eb728347cd77f388b5b43e2c3885ba825f6d1cd0a",
-    "deployment/apple-push-production.json": "bfe5fde420007045a4747a15e27c380c224f0a181ed92a3fc45cfe3aceff0644",
+    "deployment/apple-push-production.json": "868c183dd9a8b598704c279f4a972c7a776de9a5d9f3d99d0acd1ed49c3630dd",
     "docs/rendezvous/ordinary-apple-push-production-source-delta-v1.json": "7ea397f5292e865c4549c2b8916d65360d2bc498f8f144a8292820e392e8e64f",
     "docs/rendezvous/apple-push-worker-redirect-source-delta-v1.json": "3c4c91d3c6e8dfb7599c8c5dc79e09657d2310c0392fd7828759109529ccdf72",
     "docs/rendezvous/paired-transport-expiry-source-delta-v1.json": "82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b",
@@ -228,7 +228,7 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
     "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "fb9585a41eb4f6bcde9ec86971949e751e72691d35e2916614be686eea1703ff",
     "docs/rendezvous/workflow-action-dependency-source-delta-v1.json": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
-    "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c",
+    "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d",
     "deployment/host-wake/ingest_ordinary_distributions.py": "2d2edaaca9e3f2c866843c4feb49458ca86a3ad03be2752433d46442f3c68de1",
     "deployment/host-wake/ordinary_macos_signed_distribution.py": "610ce0505d18aa10b627cfa3796c12bd5e0a3b5f78dd162109f1453ab64d4577",
     "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7"
@@ -586,7 +586,7 @@
     "paired_transport_renewal_source_map_sha256": "fc7755731b3c04e04864df02cfeedb3ec457b7420a4084f640c19c2d69692ab8",
     "workflow_action_dependency_delta_sha256": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
     "workflow_action_dependency_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e",
-    "shared_alert_provider_delta_sha256": "155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c",
+    "shared_alert_provider_delta_sha256": "320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d",
     "shared_alert_provider_source_map_sha256": "e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3"
   },
   "status": "NOT_AUTHORIZED",

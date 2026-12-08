@@ -843,7 +843,7 @@ async function workflowActionDependencyLayer(){
 }
 
 const sharedAlertProviderPath='docs/rendezvous/shared-alert-provider-source-delta-v1.json';
-const sharedAlertProviderPin='155aca0e606b6d73cbdb6590b14100a40fdd5c564c2b8dca3674685b33c3229c';
+const sharedAlertProviderPin='320bffbc71f7297eac8fc467bf420f381c88fc3ccb749725b04beba463edb85d';
 const sharedAlertProviderInputs={
  changes:[
   'src/apns.ts',
@@ -865,6 +865,7 @@ const sharedAlertProviderInputs={
   'src/watch-moment/portable-composition.ts',
  ],
  reference_changes:[
+  'deployment/apple-push-production.json',
   'qualification/watch-moment/source-manifest.json',
   'src/types.ts',
   'src/watch-moment/producer-proof.ts',
@@ -1303,7 +1304,7 @@ export async function sourceSnapshot(){
    target[name]=change.before;
   }
   for(const [name,pin] of Object.entries(additions)){
-   need(target[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   need(target[name]===pin && sha(await readBeforeApplePushWorkerRedirect(name))===pin);
    delete target[name];
   }
  }

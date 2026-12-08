@@ -738,6 +738,17 @@
     "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7"
   },
   "reference_changes": {
+    "deployment/apple-push-production.json": {
+      "after": "868c183dd9a8b598704c279f4a972c7a776de9a5d9f3d99d0acd1ed49c3630dd",
+      "before": "bfe5fde420007045a4747a15e27c380c224f0a181ed92a3fc45cfe3aceff0644",
+      "revert": [
+        {
+          "offset": 218,
+          "remove": 92,
+          "restore": "    \"ORDINARY_ACTIVITYKIT_ENABLED\": \"1\"\n"
+        }
+      ]
+    },
     "qualification/watch-moment/source-manifest.json": {
       "after": "e265fa13054ae9e0b1dfe962cb927ea3e7b4a460b5c3c1a51c3bd5e66b7a47f0",
       "before": "687b166bc8690119737cf8744481bbe5a276012d4cf861a6b25cbc5ad6fe3eb9",

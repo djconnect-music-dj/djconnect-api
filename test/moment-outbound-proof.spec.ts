@@ -12,6 +12,7 @@ import distributionSchema from "../migrations/0026_ordinary_host_wake_distributi
 import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import macDistributionSchema from "../migrations/0037_ordinary_macos_alert_distributions.sql?raw";
 import {selectOrdinaryMacSignedDistribution} from "../src/native-push/ordinary-mac-distribution";
+import applePushArtifactProfile from "../deployment/apple-push-production.json";
 import renewalSchema from "../migrations/0036_paired_transport_apple_status.sql?raw";
 import challengeSchema from "../migrations/0030_portable_moment_outbound_challenges.sql?raw";
 import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?raw";
@@ -258,7 +259,8 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  afterEach(() => vi.restoreAllMocks());
 
  it("qualifies a separate Mac host release from pairing through signed consent and both exact alerts", async()=>{
-  const flags={...portableFlags,ORDINARY_ASK_DJ_ENABLED:"1",ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED:"1"};
+  const flags={...portableFlags,...applePushArtifactProfile.vars};
+  expect(flags.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED).toBe("1");
   const mac=(path:string,body:unknown)=>post(path,body,credential.token,env.DB,flags);
   const ownDevice="djconnect-macos-ABCDEFGHIJKL", bundle="dev.djconnect.mac";
   const spki=await crypto.subtle.exportKey("spki",core.publicKey);
@@ -287,6 +289,8 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   await env.DB.prepare("DELETE FROM ordinary_macos_alert_distributions WHERE signed_receipt_sha256=?").bind(wrongDigest).run();
   expect((await post(pairRoute+"challenge",pairOriginal)).status).toBe(503);
   expect((await mac(pairRoute+"challenge",{...pairOriginal,apns_environment:"production"})).status).toBe(503);
+  await expect(selectOrdinaryMacSignedDistribution(env.DB,"production",signed.build,Date.now()+5000)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
   const pairing=await mac(pairRoute+"challenge",pairOriginal);
   expect(pairing.status).toBe(200);
   const coreProof=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,pairedTransportSigningBytes(await pairing.json(),pairOriginal));

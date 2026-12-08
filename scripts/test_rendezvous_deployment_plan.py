@@ -591,6 +591,17 @@ class PreparationTests(unittest.TestCase):
         changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
         self.rejects_changed_proof(v.SHARED_ALERT_PROVIDER_PATH, changed)
 
+    def test_artifact_profile_enables_only_scoped_macos_development_over_historical_policy(self):
+        name = 'deployment/apple-push-production.json'
+        historical = v.read_before_shared_alert_provider(name)
+        profile = v.decode(historical)
+        self.assertEqual(v.digest(historical), v.ordinary_apple_push_production_delta()['reference_additions'][name])
+        self.assertNotIn('ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED', profile['vars'])
+        profile['vars']['ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED'] = '1'
+        self.assertEqual(v.decode(v.safe_path(name).read_bytes()), profile)
+        self.assertEqual(self.plan['reference_hashes'][name], v.digest(v.safe_path(name).read_bytes()))
+        self.assertIs(v.validate(self.plan)['activation_allowed'], False)
+
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()
         name = v.PORTABLE_MOMENTS_RUNTIME_SOURCE
