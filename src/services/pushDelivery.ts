@@ -22,7 +22,7 @@ function allowsAskDJ(registration: { categories_json: string }, privateReply: bo
 
 export async function isAlertRecipientCurrent(db: D1Database, registration: Registration, credentialId: string,
 	requireUnclaimedAskDJ = false): Promise<boolean> {
-	const excludeOrdinary = requireUnclaimedAskDJ && registration.client_type === "ios";
+	const excludeOrdinary = requireUnclaimedAskDJ && (registration.client_type === "ios" || registration.client_type === "macos");
 	const claimFence = excludeOrdinary ? ` AND NOT EXISTS (${ordinaryAskDJDecisionSQL})` : "";
 	const row = await db.prepare(`SELECT 1 FROM registrations
 		WHERE id = ? AND ha_install_id = ? AND apns_token_nonce IS ? AND categories_json = ? AND disabled = 0 AND invalid = 0

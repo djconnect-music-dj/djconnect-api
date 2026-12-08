@@ -1,0 +1,188 @@
+import {rejectRedirect} from "../fetch-redirect";
+import {base64Url,sha256Hex} from "../crypto";
+import {authenticateInstallation} from "../native-push/installation-publisher";
+import {readFirstKeyBody} from "../native-push/first-key-service";
+import {ACTIVITY_UPDATE_SCOPE,selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
+import {unseal} from "../surface-push/crypto";
+import {closed,hex,id} from "../surface-push/issuer-wire";
+import {openRealmProvider} from "../surface-push/realm-provider";
+import {encodeRichActivityUpdate,RICH_ACTIVITY_PROFILE} from "../surface-push/rich-activity-fragments";
+import {canonical,need} from "../surface-push/wire";
+import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
+import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,prove,retained,scope,sqlNow,targetScope,uuid,
+ type ActivityProvider,type Attempt,type Realm,type Target} from "./ordinary-dispatch-support";
+import {activityTargetTokenAAD} from "./ordinary-target";
+import type {ActivityTargetOriginal} from "./ordinary-target-wire";
+
+export const ACTIVITY_UPDATE_PATH="/v1/push/live-activity/ordinary/update";
+const foundGrant=retained+` AND json_extract(a.original_json,'$.update_scope')='${ACTIVITY_UPDATE_SCOPE}'
+ AND json_extract(d.receipt_json,'$.activitykit_update_scope')='${ACTIVITY_UPDATE_SCOPE}'`;
+const noTerminal=`NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
+const updateScope=targetScope+" AND consent_generation=?";
+const newer=`NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state<>'pending'
+ AND (revision>=? OR source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))`;
+
+export function activityUpdateSigningBytes(challenge:unknown,request:unknown):Uint8Array<ArrayBuffer> {
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-ORDINARY-ACTIVITY-UPDATE-V1","POST",ACTIVITY_UPDATE_PATH,challenge,request,
+ ])));
+}
+
+function neutralBody(attributes:string,observed:number,expires:number,at:number):string {
+ const epoch=978_307_200;
+ const state=canonical({observedAt:observed/1000-epoch,expiresAt:expires/1000-epoch});
+ const bytes=Uint8Array.from(atob(attributes.replaceAll("-","+").replaceAll("_","/")),char=>char.charCodeAt(0));
+ const carrier=canonical({schema_version:1,profile_id:RICH_ACTIVITY_PROFILE,attributes_utf8_b64u:attributes,
+  content_state_utf8_b64u:base64Url(state),source_observed_at_ms:observed,source_expires_at_ms:expires});
+ return encodeRichActivityUpdate(new TextEncoder().encode(carrier),{attributes:bytes,observed,expires},"update",at);
+}
+
+/** Neutral freshness only for the existing ActivityKit target. No presentation
+ * fields reach APNs; the exact local opt-in and protected build receipt must
+ * still be current when the one-shot signed effect is durably claimed. */
+export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonly<Partial<Record<Realm,ActivityProvider>>>,
+ encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {
+ return async (request:Request):Promise<Response|undefined> => {
+  const path=new URL(request.url).pathname;
+  if (path!==ACTIVITY_UPDATE_PATH && path!==ACTIVITY_UPDATE_PATH+"/challenge") return undefined;
+  const isChallenge=path.endsWith("/challenge");
+  let window:RequestWindow|undefined;
+  let claimed:{attempt:string[];claimID:string}|undefined;
+  try {
+   need(request.method==="POST" && request.url===origin+path && !request.headers.has("origin") && !request.headers.has("cookie"));
+   const w=new RequestWindow(now,request.signal); window=w;
+   const live=()=>current()&&!w.signal.aborted;
+   const credential=await authenticateInstallation(request,db,live);
+   const input=await w.run(()=>readFirstKeyBody(request,4096,true));
+   if (!isChallenge) {
+    closed(input,["version","request","challenge_id","role_core_signature_b64url"]);
+    need(input.version===1); uuid(input.challenge_id);
+   }
+   const value=isChallenge ? input : (input as Record<string,unknown>).request;
+   closed(value,["version","event","transport_operation_id","activity_id","registration_operation_id","operation_id",
+    "session_binding_sha256","consent_generation","original_authorize_request_sha256","issued_at_ms","expires_at_ms",
+    "revision","source_observed_at_ms","source_expires_at_ms"]);
+   need(value.version===1 && value.event==="update" && live());
+   id(value.transport_operation_id); parseActivityID(value.activity_id); uuid(value.registration_operation_id); uuid(value.operation_id);
+   hex(value.session_binding_sha256); uuid(value.consent_generation); hex(value.original_authorize_request_sha256);
+   const {issued,expires}=clocks(value,w.check());
+   const revision=value.revision, observed=value.source_observed_at_ms, sourceExpires=value.source_expires_at_ms;
+   need(typeof revision==="number" && Number.isSafeInteger(revision) && revision>0 &&
+    typeof observed==="number" && Number.isSafeInteger(observed) && observed>=0 && observed<=issued && observed<=w.check() &&
+    typeof sourceExpires==="number" && Number.isSafeInteger(sourceExpires) && observed<sourceExpires &&
+    sourceExpires-observed<=120_000 && Math.floor(sourceExpires/1000)>Math.floor(w.check()/1000));
+   const sourceTimestamp=Math.floor(observed/1000);
+   const target=[credential.id,value.transport_operation_id,value.activity_id];
+   const attempt=[...target,value.operation_id];
+   const updateIdentity=[...target,value.consent_generation];
+   const identity=[...target,value.registration_operation_id,value.consent_generation,value.session_binding_sha256,
+    credential.token_hash,credential.ha_install_id];
+   const exact=await w.run(()=>db.prepare(`SELECT a.original_json,a.attributes_utf8_b64u,a.distribution_receipt_sha256,a.expires_at_ms,
+    a.token_ciphertext,a.token_nonce,r.role_core_public_key_spki_b64,r.role_core_key_thumbprint,p.evidence_expires_at_ms,d.build ${foundGrant}`)
+    .bind(...identity).first<Target>());
+   need(exact && live() && sourceExpires<=exact.expires_at_ms);
+   const original=JSON.parse(exact.original_json) as ActivityTargetOriginal;
+   need(original.activity_id===value.activity_id && original.transport_operation_id===value.transport_operation_id &&
+    original.operation_id===value.registration_operation_id && original.original_authorize_request_sha256===value.original_authorize_request_sha256 &&
+    original.role_core_key_thumbprint===exact.role_core_key_thumbprint && original.consent_generation===value.consent_generation &&
+    original.session_binding_sha256===value.session_binding_sha256 && original.update_scope===ACTIVITY_UPDATE_SCOPE &&
+    observed>=original.issued_at_ms);
+   const deadline=Math.min(expires,w.check()+5000,exact.expires_at_ms,exact.evidence_expires_at_ms,sourceExpires);
+   const requestJSON=canonical(value), digest=await w.run(()=>sha256Hex(requestJSON));
+   if (isChallenge) {
+    const challenge={version:1,challenge_id:crypto.randomUUID(),nonce_b64url:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
+     request_sha256:digest,deadline_ms:deadline};
+    const [,created]=await w.run(()=>db.batch([
+     db.prepare(`DELETE FROM ordinary_activity_update_attempts WHERE ${scope}
+      AND (activity_expires_at_ms<=${sqlNow} OR (state='pending' AND deadline_ms<=${sqlNow}))`)
+      .bind(credential.id,value.transport_operation_id),
+     db.prepare(`INSERT INTO ordinary_activity_update_attempts
+      (credential_id,transport_operation_id,activity_id,operation_id,consent_generation,revision,source_timestamp,
+       activity_expires_at_ms,request_json,challenge_json,deadline_ms,state)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,'pending'
+      WHERE EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=?)
+      AND ${noTerminal} AND ${newer} AND ?>${sqlNow}
+      AND (SELECT count(*) FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state='pending')<4
+      ON CONFLICT DO NOTHING`)
+      .bind(...attempt,value.consent_generation,revision,sourceTimestamp,exact.expires_at_ms,requestJSON,canonical(challenge),
+       deadline,...identity,exact.original_json,exact.distribution_receipt_sha256,...target,...updateIdentity,revision,sourceTimestamp,deadline,...updateIdentity),
+    ]));
+    need(created.meta.changes===1 && live() && w.check()<deadline);
+    return Response.json(challenge,{headers});
+   }
+   closed(input,["version","request","challenge_id","role_core_signature_b64url"]);
+   const pending=await w.run(()=>db.prepare(`SELECT request_json,challenge_json,deadline_ms FROM ordinary_activity_update_attempts
+    WHERE ${attemptScope} AND state='pending' AND deadline_ms>${sqlNow}`).bind(...attempt).first<Attempt>());
+   need(pending?.request_json===requestJSON && live() && pending.deadline_ms<=deadline);
+   const challenge=JSON.parse(pending.challenge_json);
+   need(challenge.challenge_id===input.challenge_id && challenge.request_sha256===digest && challenge.deadline_ms===pending.deadline_ms);
+   await prove(exact.role_core_public_key_spki_b64,input.role_core_signature_b64url,activityUpdateSigningBytes(challenge,value),w);
+   const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:exact.build,
+    expiresAt:pending.deadline_ms},now));
+   need(release.signedEnvironmentReceiptSha256===exact.distribution_receipt_sha256 && release.activitykitUpdateScope===ACTIVITY_UPDATE_SCOPE);
+   const selected=providers[release.environment];
+   need(selected?.environment===release.environment && selected.topic===ACTIVITY_APNS_TOPIC && selected.APNS_TEAM_ID===release.team);
+   const config=Object.freeze({...selected});
+   const guard=()=>{
+    const at=w.check();
+    need(live() && Math.floor(at/1000)<Math.floor(pending.deadline_ms/1000) && at>=issued && providers[release.environment]===selected &&
+     Object.entries(config).every(([name,expected])=>selected[name as keyof ActivityProvider]===expected));
+    return at;
+   };
+   const token=await w.run(()=>unseal(exact.token_ciphertext,exact.token_nonce,encryptionKey(),
+    activityTargetTokenAAD(credential.id,exact.original_json)));
+   need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
+   const body=neutralBody(exact.attributes_utf8_b64u,observed,sourceExpires,guard());
+   const provider=openRealmProvider(release.environment,config,guard);
+   let authorization:string;
+   try {authorization=await w.run(()=>provider.authorizeProvider());}
+   finally {provider.close();}
+   const claimID=crypto.randomUUID();
+   const targetFence=`EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
+    AND a.token_nonce=? AND r.role_core_public_key_spki_b64=?)`;
+   const targetFenceArguments=[...identity,exact.original_json,exact.distribution_receipt_sha256,
+    exact.token_ciphertext,exact.token_nonce,exact.role_core_public_key_spki_b64];
+   guard();
+   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_activity_update_attempts SET state='dispatch_started',claim_id=?
+    WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow}
+    AND ${noTerminal} AND ${newer} AND ${targetFence}`)
+    .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...updateIdentity,revision,sourceTimestamp,...targetFenceArguments).run());
+   need(mark.meta.changes===1);
+   claimed={attempt,claimID};
+   // Narrow the revocation/rotation edge after the one-shot reservation.
+   const fence=await w.run(()=>db.prepare(`SELECT 1 WHERE ${targetFence} AND ${noTerminal}
+    AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=?
+     AND state='dispatch_started' AND deadline_ms>${sqlNow})`)
+    .bind(...targetFenceArguments,...target,...attempt,claimID).first());
+   need(fence);
+   const at=guard();
+   const url=(release.environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+token;
+   const outcome=await fetcher(url,{method:"POST",redirect:"manual",signal:AbortSignal.any([w.signal,AbortSignal.timeout(pending.deadline_ms-at)]),
+    headers:{authorization:"bearer "+authorization,"apns-push-type":"liveactivity","apns-topic":ACTIVITY_APNS_TOPIC,"apns-priority":"5",
+     "apns-expiration":String(Math.floor(pending.deadline_ms/1000)),"content-type":"application/json"},body});
+   rejectRedirect(outcome);
+   const status=outcome.status; need(Number.isInteger(status)&&status>=100&&status<=599);
+   const state=status===200?"provider_accepted":"provider_rejected";
+   const finish=db.prepare(`UPDATE ordinary_activity_update_attempts SET state=?,provider_status=?
+    WHERE ${attemptScope} AND claim_id=? AND state='dispatch_started'`).bind(state,status,...attempt,claimID);
+   const prune=db.prepare(`DELETE FROM ordinary_activity_update_attempts WHERE ${updateScope}
+    AND revision<? AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=? AND state=?)`)
+    .bind(...updateIdentity,revision,...attempt,claimID,state);
+   const statements=[finish,prune];
+   if (status===410) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?
+    AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=? AND state=?)`)
+    .bind(...target,value.registration_operation_id,...attempt,claimID,state));
+   const [saved]=await db.batch(statements);
+   need(saved.meta.changes===1);
+   guard();
+   return Response.json({version:1,state,operation_id:value.operation_id,provider_status:status},{headers});
+  } catch {
+   if (claimed) {
+    await db.prepare(`UPDATE ordinary_activity_update_attempts SET state='unknown' WHERE ${attemptScope}
+     AND claim_id=? AND state='dispatch_started'`).bind(...claimed.attempt,claimed.claimID).run().catch(()=>{});
+    return Response.json({version:1,state:"unknown"},{status:202,headers});
+   }
+   return Response.json({error:"live_activity_update_unavailable"},{status:503,headers});
+  } finally {window?.close();}
+ };
+}

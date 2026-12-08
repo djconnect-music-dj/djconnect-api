@@ -18,26 +18,28 @@ type PortableMomentEnvironment = AppEnv & {
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?: string;
  readonly ORDINARY_MOMENTS_ENABLED?: string;
  readonly ORDINARY_ALERT_CONSENT_ENABLED?: string;
+ readonly ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED?: string;
 };
 type PortableRegistration = MomentRegistration & {
  readonly ordinaryAlert: NonNullable<Awaited<ReturnType<typeof admitOrdinaryAlertDelivery>>>;
 };
 
-/** Use the independently enrolled mobile pair and current recipient opt-in. */
+/** Use the independently enrolled Apple pair and current recipient opt-in. */
 export function dispatchPortablePairedMomentsRequest(request: Request, environment: unknown, now = Date.now,
  fetcher: Fetcher = fetch): Promise<Response> | undefined {
  const path = new URL(request.url).pathname;
  if (!path.startsWith(prefix)) return undefined;
  const env = environment as PortableMomentEnvironment;
  const db = env.DB;
+ const [, platform, action] = /^(ios|macos)\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];
+ const clientType=platform==="macos" ? "macos" : "ios";
  const current = () => env.DB === db && env.NATIVE_PAIRED_TRANSPORT_ENABLED === "1"
-  && env.ORDINARY_MOMENTS_ENABLED === "1" && env.ORDINARY_ALERT_CONSENT_ENABLED === "1";
+  && env.ORDINARY_MOMENTS_ENABLED === "1" && env.ORDINARY_ALERT_CONSENT_ENABLED === "1"
+  && (clientType==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1");
  return (async () => {
   try {
+   need(clientType!=="macos" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1", "moment_route", 404);
    need(current(), "moment_unavailable", 503);
-   // The existing verifiable neutral issuer currently admits only the mobile app.
-   const clientType = "ios";
-   const [, action] = /^ios\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];
    need(request.method === "POST" && action && request.url === origin + path &&
     !request.headers.has("origin") && !request.headers.has("cookie"), "moment_route", 404);
    const bearer = /^Bearer (djci_[A-Za-z0-9_-]{43})$/.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -45,7 +47,7 @@ export function dispatchPortablePairedMomentsRequest(request: Request, environme
    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
    const input = await boundedWork(readFirstKeyBody(request, 4096, true), signal);
    need(current(), "moment_unavailable", 503);
-   const outbound = createMomentOutboundProofStore(db, now);
+   const outbound = createMomentOutboundProofStore(db, now, clientType);
    if (action === "challenge") {
     const challenge = await outbound.issue(bearer, input, signal);
     need(current(), "moment_unavailable", 503);

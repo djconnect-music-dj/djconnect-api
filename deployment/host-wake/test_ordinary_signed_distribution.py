@@ -61,6 +61,19 @@ class OrdinarySignedDistributionTests(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT build,apns_environment,ios,ipados FROM ordinary_host_wake_distributions").fetchall(),
                                  [("40677", environment, 1, 1)])
 
+    def test_optional_activity_scope_retains_exact_protected_receipt_only(self):
+        field = "activitykit_update_scope"
+        expected = "neutral_existing_activity_v1"
+        for testflight in (False, True):
+            with self.subTest(testflight=testflight):
+                run, docs = distribution_fixture(testflight=testflight, overrides={field: expected})
+                write = verify_ordinary_distribution_ingest(run, docs.__getitem__)
+                self.assertEqual(decode(write.parameters[10].encode("ascii"))[field], expected)
+        for value in (None, True, "", "start", ["neutral_existing_activity_v1"]):
+            with self.subTest(value=value), self.assertRaisesRegex(ReleaseRejected, "distribution_activitykit_scope_mismatch"):
+                run, docs = distribution_fixture(overrides={field: value})
+                verify_ordinary_distribution_ingest(run, docs.__getitem__)
+
     def test_fails_closed_for_wrong_entitlement_team_workflow_source_or_device_family(self):
         for changes in ({"aps_environment_entitlement": "development"}, {"signed_team_id": "ABCDEFGHIJ"},
                         {"relay_source_sha": "f" * 40}, {"device_families": [1, 1]}, {"device_families": [True, 2]}):

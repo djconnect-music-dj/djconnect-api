@@ -8,6 +8,9 @@ import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import targetSchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import updateSchema from "../migrations/0038_ordinary_activity_updates.sql?raw";
+import {ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
+import {ACTIVITY_UPDATE_PATH,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {unseal} from "../src/surface-push/crypto";
@@ -43,14 +46,15 @@ async function assertion(key:CryptoKey,transcript:Uint8Array<ArrayBuffer>,counte
 }
 
 beforeAll(async ()=>{
- for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema])
+ for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema,updateSchema])
   for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(statement).run();
 });
-it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"]] as const)(
+it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"]] as const)(
  "validates the ordinary Activity target in %s with initial consent case %s", async (environment,mode)=>{
  const entitlement = environment==="sandbox" ? "development" : "production";
  const distribution = environment==="sandbox" ? "development" : "testflight";
+ const [firstBuild,nextBuild] = mode==="update" ? ["92001","92002"] : ["91001","91002"];
  const [core,role,apple] = await Promise.all([issueKey(),issueKey(),issueKey()]);
  const credential=await issueInstallToken(env.DB,{ha_install_id:"selected-ha"});
  const pair = {owner_binding:"a".repeat(64),device_binding:"b".repeat(64),client_type:"ios",apns_environment:environment,
@@ -65,15 +69,16 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   receipt_json,evidence_expires_at_ms) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
   .bind(credential.id,credential.tokenHash,"selected-ha",transport,pair.pairing_generation,"c".repeat(64),canonical(pair),
    "{}",evidenceExpires,await spki(core.publicKey),await sha256Hex(appleID),canonical(receipt),evidenceExpires).run();
- for (const build of ["91001","91002"]) {
+ for (const build of [firstBuild,nextBuild]) {
   const evidence={schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
    signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
-   distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2]};
+   distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2],
+   ...(mode==="update" ? {activitykit_update_scope:ACTIVITY_UPDATE_SCOPE} : {})};
   const body=canonical(evidence);
   await env.DB.prepare("INSERT OR IGNORE INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind((environment==="sandbox"?"1":"2")+build,"1",evidence.candidate_sha,evidence.signed_bundle_id,build,evidence.signed_team_id,evidence.distribution,
     environment,evidence.signed_artifact_sha256,await sha256Hex(body),body,1,1).run();
-  if (build==="91001") await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
+  if (build===firstBuild) await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
    .bind(await sha256Hex(body),credential.id).run();
  }
  const attributes=new TextEncoder().encode('{"presentationID":"actual-local-presentation"}');
@@ -85,7 +90,8 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   original_authorize_request_sha256:"3".repeat(64),activity_id:"actual-ActivityKit.id",presentation_id:"actual-local-presentation",
   presentation_generation:"presentation-gen",attributes_utf8_sha256:(await digest(attributes)).toHex(),
   native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),expected_registration_operation_id:null,
-  issued_at_ms:now,expires_at_ms:now+10_000,original_activity_expires_at_ms:now+50_000};
+  issued_at_ms:mode==="update"?now-6500:now,expires_at_ms:mode==="update"?now+8000:now+10_000,original_activity_expires_at_ms:now+50_000,
+  ...(mode==="update" ? {update_scope:ACTIVITY_UPDATE_SCOPE} : {})};
  const encryption=base64Encode(new Uint8Array(32).fill(23));
  const provider=await issueKey();
  const encodedProvider=base64Encode(await crypto.subtle.exportKey("pkcs8",provider.privateKey));
@@ -105,6 +111,13 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect((await readiness(env)).status).toBe(503);
  expect((await readiness(api,"other-operation")).status).toBe(503);
  expect((await readiness(api,transport,environment==="sandbox"?"production":"sandbox")).status).toBe(503);
+ const retirePairedRelease=(retired:boolean)=>env.DB.prepare(
+  "UPDATE ordinary_host_wake_distributions SET retired=? WHERE apns_environment=? AND build=?")
+  .bind(retired?1:0,environment,firstBuild).run();
+ await retirePairedRelease(true);
+ expect((await readiness()).status).toBe(503);
+ expect((await send("challenge",original))?.status).toBe(503);
+ await retirePairedRelease(false);
  const ready=await readiness();
  expect(ready.status).toBe(200);
  expect(ready.headers.get("cache-control")).toBe("no-store");
@@ -129,8 +142,8 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect((await send("challenge",original,withoutProvider)).status).toBe(503);
  expect((await send("challenge",{...original,token_role:"host_app_wake"}))?.status).toBe(503);
  expect((await send("challenge",{...original,owner_binding_sha256:"9".repeat(64)}))?.status).toBe(503);
- const first=await makeProof(original,1,"91001","11".repeat(32),true);
- if (mode!=="register") {
+ const first=await makeProof(original,1,firstBuild,"11".repeat(32),true);
+ if (mode==="before" || mode==="race") {
   const retained=(await env.DB.prepare("SELECT challenge_json FROM ordinary_activity_target_attempts WHERE credential_id=? AND operation_id=?")
    .bind(credential.id,original.operation_id).first<{challenge_json:string}>())!;
   const challenge=JSON.parse(retained.challenge_json) as ActivityTargetChallenge;
@@ -169,19 +182,30 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
 
  const rotated:ActivityTargetOriginal={...original,operation_id:crypto.randomUUID(),expected_registration_operation_id:original.operation_id,
   native_token_sha256:(await digest(new Uint8Array(32).fill(34))).toHex()};
- const update=await makeProof(rotated,2,"91002","22".repeat(32),false);
+ const update=await makeProof(rotated,2,nextBuild,"22".repeat(32),false);
  const success=(await send("confirm",update))!;
  expect(success.status).toBe(200);
- expect(await success.json()).toMatchObject({state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,
+ const targetReceipt=await success.json<Record<string,unknown>>();
+ expect(targetReceipt).toMatchObject({state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,
   registration_operation_id:rotated.operation_id,expires_at_ms:original.original_activity_expires_at_ms});
  expect((await send("confirm",update))?.status).toBe(503);
+ if (mode==="update") expect(targetReceipt.update_scope).toBe(ACTIVITY_UPDATE_SCOPE);
+ else {
+  expect(Object.hasOwn(targetReceipt,"update_scope")).toBe(false);
+  const local=new TextEncoder().encode('{"presentationID":"no-release-scope"}');
+  const ungranted=await makeProof({...rotated,activity_id:"outside-grant",presentation_id:"no-release-scope",
+   presentation_generation:"grant-not-in-release",attributes_utf8_sha256:(await digest(local)).toHex(),
+   update_scope:ACTIVITY_UPDATE_SCOPE,operation_id:crypto.randomUUID(),expected_registration_operation_id:null},
+   3,nextBuild,"22".repeat(32),false,local);
+  expect((await send("confirm",ungranted))?.status).toBe(503);
+ }
  const row=(await env.DB.prepare("SELECT original_json,token_ciphertext,token_nonce FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id)
   .first<{original_json:string;token_ciphertext:string;token_nonce:string}>())!;
  expect(row.token_ciphertext).not.toContain("22".repeat(32));
  expect(await unseal(row.token_ciphertext,row.token_nonce,encryption,activityTargetTokenAAD(credential.id,row.original_json))).toBe("22".repeat(32));
  expect(await env.DB.prepare("SELECT apple_counter FROM ordinary_activity_roles WHERE credential_id=?").bind(credential.id).first()).toEqual({apple_counter:2});
  const deliveries:{url:string;init:RequestInit}[]=[];
- vi.spyOn(globalThis,"fetch").mockImplementation(async (url,init)=>{
+ const providerMock=vi.spyOn(globalThis,"fetch").mockImplementation(async (url,init)=>{
   deliveries.push({url:String(url),init:init!});
   return new Response(null,{status:200});
  });
@@ -202,6 +226,11 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   await crypto.subtle.sign(signing,role.privateKey,transcript))};
  expect((await dispatch("",{...request,role_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,core.privateKey,transcript))}))?.status).toBe(503);
 
+ await retirePairedRelease(true);
+ expect((await dispatch("",request))?.status).toBe(503);
+ expect(deliveries).toHaveLength(0);
+ await retirePairedRelease(false);
+
  let permitted = request;
  if (environment==="production") {
   const close={version:1,transport_operation_id:transport,operation_id:crypto.randomUUID(),consent_generation:original.consent_generation,
@@ -216,7 +245,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   const recreated={...original,operation_id:crypto.randomUUID(),consent_generation:crypto.randomUUID(),activity_id:"new-ActivityKit.id",
    presentation_id:"new-local-presentation",presentation_generation:"new-presentation-gen",native_token_sha256:rotated.native_token_sha256,
    attributes_utf8_sha256:(await digest(recreatedAttributes)).toHex()};
-  const newRegistration=await makeProof(recreated,3,"91002","22".repeat(32),false,recreatedAttributes);
+  const newRegistration=await makeProof(recreated,3,nextBuild,"22".repeat(32),false,recreatedAttributes);
   expect((await send("confirm",newRegistration))?.status).toBe(200);
   const newEnd={...command,activity_id:recreated.activity_id,registration_operation_id:recreated.operation_id,
    consent_generation:recreated.consent_generation,operation_id:crypto.randomUUID()};
@@ -225,6 +254,67 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   const newChallenge=await newNonce.json<{challenge_id:string}>();
   permitted={version:1,request:newEnd,challenge_id:newChallenge.challenge_id,role_core_signature_b64url:base64Url(
    await crypto.subtle.sign(signing,role.privateKey,activityEndSigningBytes(newChallenge,newEnd)))};
+ }
+ const updateSend=(route:string,input:unknown)=>worker.fetch(new Request("https://api.djconnect.dev"+ACTIVITY_UPDATE_PATH+route,
+  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}),api,createExecutionContext());
+ const current=Date.now();
+ const updateCommand={...permitted.request,event:"update",operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current,expires_at_ms:current+12_000,
+  source_observed_at_ms:Math.floor(current/1000)*1000-5000,source_expires_at_ms:current+30_000};
+ if (mode!=="update") {
+  expect((await updateSend("/challenge",updateCommand))?.status).toBe(503);
+ } else {
+  for (const bad of [{event:"start"},{activity_id:"another-activity"},{registration_operation_id:original.operation_id},
+   {consent_generation:crypto.randomUUID()},{session_binding_sha256:"9".repeat(64)},{now_playing:"never sent"},
+   {source_expires_at_ms:current}]) expect((await updateSend("/challenge",{...updateCommand,...bad}))?.status).toBe(503);
+  const proof=async(command:typeof updateCommand)=>{
+   const nonce=(await updateSend("/challenge",command))!;
+   expect(nonce.status).toBe(200);
+   const witness=await nonce.json<{challenge_id:string}>();
+   return {witness,value:{version:1,request:command,challenge_id:witness.challenge_id,role_core_signature_b64url:base64Url(
+    await crypto.subtle.sign(signing,role.privateKey,activityUpdateSigningBytes(witness,command)))}};
+  };
+  const authorized=await proof(updateCommand);
+  const endSignature=base64Url(await crypto.subtle.sign(signing,role.privateKey,activityEndSigningBytes(authorized.witness,updateCommand)));
+  expect((await updateSend("",{...authorized.value,role_core_signature_b64url:endSignature}))?.status).toBe(503);
+  expect((await updateSend("",{...authorized.value,request:{...updateCommand,revision:7}}))?.status).toBe(503);
+  await retirePairedRelease(true);
+  expect((await updateSend("",authorized.value))?.status).toBe(503);
+  await retirePairedRelease(false);
+  expect(deliveries).toHaveLength(0);
+  const replay=(await Promise.all([updateSend("",authorized.value),updateSend("",authorized.value)])).map(response=>response?.status);
+  expect(replay.sort()).toEqual([200,503]);
+  expect(deliveries).toHaveLength(1);
+  const packet=deliveries.pop()!;
+  const providerHeaders=new Headers(packet.init.headers);
+  expect(providerHeaders.get("apns-topic")).toBe("dev.djconnect.ios.push-type.liveactivity");
+  expect(providerHeaders.get("apns-push-type")).toBe("liveactivity");
+  expect(packet.url).toBe((environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"22".repeat(32));
+  expect(JSON.parse(String(packet.init.body))).toEqual({aps:{timestamp:updateCommand.source_observed_at_ms/1000,event:"update",
+   "content-state":{observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
+   "stale-date":Math.floor(updateCommand.source_expires_at_ms/1000)}});
+  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(503);
+  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(503);
+  const next=await proof({...updateCommand,operation_id:crypto.randomUUID(),revision:2,source_observed_at_ms:updateCommand.source_observed_at_ms+1000});
+  let entered!:()=>void, release!:()=>void;
+  const providerEntered=new Promise<void>(resolve=>{entered=resolve;});
+  const providerRelease=new Promise<void>(resolve=>{release=resolve;});
+  providerMock.mockImplementationOnce(async (url,init)=>{
+   deliveries.push({url:String(url),init:init!});
+   entered();
+   await providerRelease;
+   throw new Error("synthetic transport ambiguity");
+  });
+  const uncertain=updateSend("",next.value);
+  try {
+   expect(await Promise.race([providerEntered.then(()=>true),uncertain.then(()=>false)])).toBe(true);
+   expect((await dispatch("",permitted))?.status).toBe(503);
+  } finally {release();}
+  const ambiguous=(await uncertain)!;
+  expect(ambiguous.status).toBe(202);
+  expect(await ambiguous.json()).toEqual({version:1,state:"unknown"});
+  expect((await updateSend("",next.value))?.status).toBe(503);
+  expect(deliveries).toHaveLength(1);
+  deliveries.pop();
  }
  const outcomes=(await Promise.all([dispatch("",permitted),dispatch("",permitted)])).map(response=>response?.status);
  expect(outcomes.sort()).toEqual([200,503]);
@@ -239,5 +329,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect(aps.event).toBe("end");
  expect(Object.keys(aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);
  expect((await dispatch("",permitted))?.status).toBe(503);
+ expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:3,
+  source_observed_at_ms:updateCommand.source_observed_at_ms+2000}))?.status).toBe(503);
  expect((await send("challenge",{...original,operation_id:crypto.randomUUID()}))?.status).toBe(503);
 });

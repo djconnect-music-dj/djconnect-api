@@ -4,6 +4,7 @@ import {canonical, need} from "../surface-push/wire";
 import type {OrdinaryPairedAlertIdentity} from "./paired-authority";
 
 export const outboundAskDJPath="/v1/push/ask-dj/outbound/ios";
+export const outboundMacAskDJPath="/v1/push/ask-dj/outbound/macos";
 export const outboundAskDJAudience="djconnect-ordinary-ask-dj-outbound";
 export const outboundAskDJUnavailable="ordinary_ask_dj_unavailable";
 export const outboundAskDJChallengeMs=5_000;
@@ -42,25 +43,26 @@ function decodeNotification(value:unknown):AskDJNotification {
  return Object.freeze({...value}) as unknown as AskDJNotification;
 }
 
-export function decodeAskDJOriginal(value:unknown):AskDJOriginal {
+export function decodeAskDJOriginal(value:unknown,platform:OrdinaryPairedAlertIdentity["client_type"]="ios"):AskDJOriginal {
  closed(value,fields);
  const notification=decodeNotification(value.notification);
  for (const field of ["ha_install_id","install_credential_id","transport_operation_id","pairing_generation"] as const) id(value[field]);
  hex(value.profile_binding);
  const created=value.created_at_ms, expires=value.expires_at_ms;
- need(value.version===1 && value.client_type==="ios" && typeof value.device_id==="string" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(value.device_id)
-  && (value.apns_environment==="sandbox" || value.apns_environment==="production")
+ need(value.version===1 && value.client_type===platform && typeof value.device_id==="string"
+  && (platform==="macos" ? /^djconnect-macos-[A-Za-z0-9]{12}$/ : /^djconnect-ios-[A-Za-z0-9]{12}$/).test(value.device_id)
+  && (value.apns_environment==="sandbox" || platform==="ios" && value.apns_environment==="production")
   && typeof created==="number" && Number.isSafeInteger(created) && created>0
   && typeof expires==="number" && Number.isSafeInteger(expires) && expires>created && expires-created<=outboundAskDJExpiryMs
   && (notification.kind!=="private_reply" || expires%1000===0));
  return Object.freeze({...value,notification}) as unknown as AskDJOriginal;
 }
 
-export async function decodeAskDJProof(value:unknown) {
+export async function decodeAskDJProof(value:unknown,platform:OrdinaryPairedAlertIdentity["client_type"]="ios") {
  closed(value,["version","original","challenge","core_signature_b64url"]);
  need(value.version===1 && typeof value.core_signature_b64url==="string",outboundAskDJUnavailable,403);
  const signature=bytes(value.core_signature_b64url,64) as Uint8Array<ArrayBuffer>;
- const original=decodeAskDJOriginal(value.original);
+ const original=decodeAskDJOriginal(value.original,platform);
  closed(value.challenge,challengeFields);
  const challenge=Object.freeze({...value.challenge}) as unknown as AskDJChallenge;
  const originalSha256=await sha256Hex(canonical(original));
@@ -72,7 +74,7 @@ export async function decodeAskDJProof(value:unknown) {
 }
 
 export function ordinaryAskDJSigningBytes(challenge:AskDJChallenge,original:AskDJOriginal) {
- return Uint8Array.from(new TextEncoder().encode(canonical([domain,"POST",outboundAskDJPath+"/dispatch",challenge,original])));
+ return Uint8Array.from(new TextEncoder().encode(canonical([domain,"POST",(original.client_type==="macos" ? outboundMacAskDJPath : outboundAskDJPath)+"/dispatch",challenge,original])));
 }
 
 export function askDJPublicationKey(original:AskDJOriginal) {

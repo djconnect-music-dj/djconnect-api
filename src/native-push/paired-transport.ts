@@ -6,6 +6,7 @@ import { consumeFirstKeyApple, createWidgetFirstKeyAppleVerifier } from "./first
 import { readFirstKeyBody } from "./first-key-service";
 import { authenticateInstallation } from "./installation-publisher";
 import { widgetInstallationTarget } from "./installation-policy";
+import {ordinaryMacCatalog,ordinaryPairedMacDistributionSQL,selectOrdinaryMacSignedDistribution} from "./ordinary-mac-distribution";
 import { refreshAppleReceiptCertificateStatus } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 
@@ -17,7 +18,10 @@ const nowSQL = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 const active = "EXISTS(SELECT 1 FROM install_tokens WHERE id=? AND token_hash=? AND ha_install_id=? AND disabled=0)";
 const mobileCatalog = `FROM ordinary_host_wake_distributions d WHERE d.apns_environment=? AND d.retired=0 AND
  d.bundle_id='dev.djconnect.ios' AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1)`;
-const catalogAvailable = `EXISTS(SELECT 1 ${mobileCatalog})`;
+const catalogFor = (clientType: "ios"|"macos") => clientType==="ios" ? mobileCatalog : ordinaryMacCatalog;
+const pairReleaseSQL = (macEnabled: boolean) => macEnabled
+ ? `((json_extract(p.original_json,'$.client_type')='ios' AND ${ordinaryPairedMobileDistributionSQL})
+  OR ${ordinaryPairedMacDistributionSQL})` : ordinaryPairedMobileDistributionSQL;
 const originalGuard = "credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=? AND retired=0";
 const originalFields = ["version", "operation_id", "pairing_generation", "pair_binding", "owner_binding",
  "device_binding", "core_key_thumbprint", "client_type", "apns_environment"] as const;
@@ -54,13 +58,12 @@ export function pairedTransportRenewalBytes(operation: string, pairBinding: stri
 
 async function renewAppleStatus(db: D1Database, scope: [string, string, string, string], pairBinding: string,
  previousExpiry: number, signature: Uint8Array<ArrayBuffer>,
- request: Request, live: () => boolean) {
+ request: Request, live: () => boolean, macEnabled: boolean) {
  const [credentialId, credentialHash, installation, operation] = scope;
  const exactPair = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.pair_binding=?
   AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL
-  AND json_extract(p.original_json,'$.client_type')='ios'
   AND EXISTS(SELECT 1 FROM install_tokens t WHERE t.id=p.credential_id AND t.ha_install_id=p.ha_install_id
-   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${ordinaryPairedMobileDistributionSQL}`;
+   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${pairReleaseSQL(macEnabled)}`;
  const params = [credentialId,credentialHash,installation,operation,pairBinding];
  const window = new RequestWindow(Date.now, AbortSignal.any([request.signal,AbortSignal.timeout(8_000)]));
  const reply = (expiry: number) => Response.json({
@@ -142,7 +145,8 @@ async function digestBytes(value: Uint8Array<ArrayBuffer>): Promise<string> {
 /** Device-bound transport proof. Positive setup requires the protected mobile
  * distribution catalog. This receipt never conveys opt-in, dispatch, recipient
  * or native role authority. */
-export function createPairedTransportEnrollment(db: D1Database, current: () => boolean) {
+export function createPairedTransportEnrollment(db: D1Database, current: () => boolean, macEnabled=false) {
+ const activeCatalogPair=pairReleaseSQL(macEnabled);
  return async (request: Request): Promise<Response> => {
   const live = () => current() && !request.signal.aborted;
   try {
@@ -168,7 +172,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const expiry = input.previous_evidence_expires_at_ms;
     need(typeof expiry === "number" && Number.isSafeInteger(expiry) && expiry > 0 && typeof input.core_signature_b64url === "string");
     const signature = Uint8Array.from(bytes(input.core_signature_b64url,64));
-    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live);
+    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live,macEnabled);
    }
 
    if (action === "challenge") {
@@ -177,8 +181,10 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      (input.apns_environment === "sandbox" || input.apns_environment === "production"));
     for (const name of ["pair_binding", "owner_binding", "device_binding", "core_key_thumbprint"]) hex(input[name]);
     const target = widgetInstallationTarget(input.client_type, input.apns_environment);
-    need(input.client_type === "ios" && target && live(), "native_transport_apple_policy_unavailable", 503);
-    const catalog = await db.prepare(`SELECT 1 ${mobileCatalog} LIMIT 1`).bind(input.apns_environment).first();
+    need((input.client_type === "ios" || macEnabled && input.apns_environment === "sandbox") && target && live(), "native_transport_apple_policy_unavailable", 503);
+    const selectedCatalog = catalogFor(input.client_type);
+    const catalogAvailable = `EXISTS(SELECT 1 ${selectedCatalog})`;
+    const catalog = await db.prepare(`SELECT 1 ${selectedCatalog} LIMIT 1`).bind(input.apns_environment).first();
     need(catalog && live(), "native_transport_apple_policy_unavailable", 503);
     const applePolicyHash = await sha256Hex(canonical(target.apple));
     const original = canonical(input);
@@ -222,7 +228,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
       WHEN p.retired=1 OR (p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}) THEN 'expired'
       WHEN p.receipt_json IS NULL THEN 'pending'
       WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL}
-       OR NOT ${ordinaryPairedMobileDistributionSQL} THEN 'stale' ELSE 'registered' END state,
+       OR NOT ${activeCatalogPair} THEN 'stale' ELSE 'registered' END state,
       CASE WHEN p.receipt_json IS NULL THEN p.challenge_expires_at_ms ELSE p.evidence_expires_at_ms END expires_at_ms
      FROM install_tokens t LEFT JOIN native_paired_transport_originals p ON p.credential_id=t.id AND p.credential_hash=t.token_hash
       AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
@@ -248,7 +254,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms,
     apple_policy_sha256,apple_key_sha256,distribution_receipt_sha256
     FROM native_paired_transport_originals p WHERE ${originalGuard} AND ${active}
-      AND ${restore ? `p.receipt_json IS NOT NULL AND ${ordinaryPairedMobileDistributionSQL}`
+      AND ${restore ? `p.receipt_json IS NOT NULL AND ${activeCatalogPair}`
        : `(challenge_expires_at_ms>${nowSQL} OR evidence_expires_at_ms>${nowSQL})`}`)
     .bind(...scope, ...principal).first<OriginalRow>();
    const deadline = restore ? Date.now()+8_000 : row?.receipt_json ? row.evidence_expires_at_ms : row?.challenge_expires_at_ms;
@@ -274,13 +280,14 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    if (row.receipt_json && !restore) {
     const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals p
      WHERE ${originalGuard} AND ${active} AND receipt_json=? AND apple_key_sha256=?
-      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${ordinaryPairedMobileDistributionSQL}`)
+      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${activeCatalogPair}`)
      .bind(...scope, ...principal, row.receipt_json, appleKeyHash, deadline).first<{receipt_json: string}>();
     need(recovered && live() && Date.now() < deadline, "native_transport_original_conflict", 409);
     return Response.json(JSON.parse(recovered.receipt_json), {headers: responseHeaders});
    }
-   need(original.client_type === "ios" &&
-    (original.apns_environment === "sandbox" || original.apns_environment === "production"), "native_transport_apple_proof_required", 403);
+   need((original.client_type === "ios" && (original.apns_environment === "sandbox" || original.apns_environment === "production")
+    || macEnabled && original.client_type === "macos" && original.apns_environment === "sandbox"), "native_transport_apple_proof_required", 403);
+   const releaseCatalog=catalogFor(original.client_type);
    const target = widgetInstallationTarget(original.client_type, original.apns_environment);
    need(target && await sha256Hex(canonical(target.apple)) === row.apple_policy_sha256 && live(),
     "native_transport_apple_policy_unavailable", 503);
@@ -296,7 +303,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const exists = await db.prepare(`SELECT 1 FROM native_paired_transport_originals p
      JOIN native_paired_transport_apple_status s USING(credential_id,operation_id)
      WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
-     AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${ordinaryPairedMobileDistributionSQL}`)
+     AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${activeCatalogPair}`)
      .bind(...scope,appleKeyHash,...principal).first();
     if (exists && live()) return Response.json({version:1,state:"retained"},{headers:responseHeaders});
     const verify = createWidgetFirstKeyAppleVerifier(target.apple, {originalChallengeExpiry: row.challenge_expires_at_ms});
@@ -312,10 +319,10 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const currentReceipt=canonical({...first,evidence_expires_at_ms:expiry});
     const exact = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
      AND p.retired=0 AND p.apple_key_sha256=? AND p.distribution_receipt_sha256=?
-     AND ${active} AND ${ordinaryPairedMobileDistributionSQL}
-     AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256
-       AND d.build=? AND d.retired=0)`;
-    const exactParams=[...scope,appleKeyHash,row.distribution_receipt_sha256,...principal,signedBuild];
+     AND ${active} AND ${activeCatalogPair}
+     AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=p.distribution_receipt_sha256
+       AND d.build=?)`;
+    const exactParams=[...scope,appleKeyHash,row.distribution_receipt_sha256,...principal,original.apns_environment,signedBuild];
     const [updated,retained]=await db.batch([
      db.prepare(`UPDATE native_paired_transport_originals AS p SET receipt_json=?,evidence_expires_at_ms=?
       WHERE ${exact} AND p.receipt_json=? AND p.evidence_expires_at_ms=? AND ?>${nowSQL}
@@ -332,7 +339,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      "native_transport_apple_renewal_unavailable",409);
     return Response.json({version:1,state:"retained"},{headers:responseHeaders});
    }
-   const available = await db.prepare(`SELECT 1 ${mobileCatalog} LIMIT 1`).bind(original.apns_environment).first();
+   const available = await db.prepare(`SELECT 1 ${releaseCatalog} LIMIT 1`).bind(original.apns_environment).first();
    need(available && live(), "native_transport_apple_policy_unavailable", 503);
    const verify = createWidgetFirstKeyAppleVerifier(target.apple);
    const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
@@ -344,10 +351,12 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    const catalogDeadline = Math.min(row.challenge_expires_at_ms, expires);
    const {bundle_version: signedBuild} = JSON.parse(evidence.policy_json);
    need(typeof signedBuild === "string", "native_transport_apple_policy_unavailable", 503);
-   const releases = await Promise.allSettled((["ios","ipados"] as const).map(platform =>
-    selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:original.apns_environment},
-     assertedBundleVersion:signedBuild,expiresAt:catalogDeadline})));
-   const distribution = releases.find(result => result.status === "fulfilled");
+   const distribution = original.client_type==="macos"
+    ? await selectOrdinaryMacSignedDistribution(db,original.apns_environment,signedBuild,catalogDeadline)
+    : (await Promise.allSettled((["ios","ipados"] as const).map(platform =>
+       selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:original.apns_environment},
+        assertedBundleVersion:signedBuild,expiresAt:catalogDeadline}))))
+       .find(result=>result.status==="fulfilled")?.value;
    need(distribution && live() && Date.now() < catalogDeadline, "native_transport_apple_policy_unavailable", 503);
    const receipt = canonical({version: 1, state: "registered", audience, operation_id: input.operation_id,
     ha_install_id: credential.ha_install_id, install_credential_id: credential.id,
@@ -357,10 +366,10 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     SET core_public_spki=?,evidence_expires_at_ms=?,apple_key_sha256=?,receipt_json=?,distribution_receipt_sha256=?
     WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=? AND apple_policy_sha256=?
      AND challenge_expires_at_ms>${nowSQL} AND ?>${nowSQL}
-     AND EXISTS(SELECT 1 ${mobileCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)
-    .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.value.signedEnvironmentReceiptSha256, ...scope, ...principal,
+     AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)
+    .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.signedEnvironmentReceiptSha256, ...scope, ...principal,
      row.original_json, row.challenge_json, row.apple_policy_sha256, expires, original.apns_environment,
-     distribution.value.signedEnvironmentReceiptSha256, signedBuild);
+     distribution.signedEnvironmentReceiptSha256, signedBuild);
    const {issuer_b64,signer_b64} = evidence.receipt_certificates;
    const retain = db.prepare(`INSERT INTO native_paired_transport_apple_status
      (credential_id,operation_id,first_receipt_json,issuer_b64,signer_b64,apple_evidence_expires_at_ms)

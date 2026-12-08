@@ -1,0 +1,810 @@
+{
+  "base_source": "b99371efd41ef6ef84454e5ae0309e9ee822ccfe",
+  "baseline_source_map_sha256": "5fec7892995c81c9698cb57b902af33ec230d04589d6b492f11d865a4899098e",
+  "changes": {
+    "src/apns.ts": {
+      "after": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
+      "before": "e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82",
+      "revert": [
+        {
+          "offset": 2557,
+          "remove": 723,
+          "restore": ""
+        },
+        {
+          "offset": 3557,
+          "remove": 65,
+          "restore": "\t\treturn { ok: false, status: 0, reason: \"TokenDecryptFailed\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 3647,
+          "remove": 65,
+          "restore": "\t\treturn { ok: false, status: 0, reason: \"MissingDeviceToken\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 3882,
+          "remove": 36,
+          "restore": "\t\treturn { ok: true, status: 200, endpoint };\n"
+        },
+        {
+          "offset": 4156,
+          "remove": 83,
+          "restore": "\tif (!credentials) return { ok: false, status: 0, reason: \"ProviderUnavailable\", endpoint: \"\" };\n"
+        },
+        {
+          "offset": 4536,
+          "remove": 22,
+          "restore": ""
+        },
+        {
+          "offset": 4758,
+          "remove": 416,
+          "restore": "\tlet reason: string | undefined;\n\tif (!response.ok) {\n\t\tconst body = (await response.json().catch(() => undefined)) as { reason?: string } | undefined;\n\t\treason = body?.reason ?? `HTTP_${response.status}`;\n"
+        },
+        {
+          "offset": 5177,
+          "remove": 281,
+          "restore": "\n\treturn { ok: response.ok, status: response.status, reason, endpoint };\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-distribution.ts": {
+      "after": "0d14cdd920760a5debd8bfb0a85b2c9c92fcdf9d708bdeabff6e4df8eb182dbc",
+      "before": "3a646a52855b6b138bf874acffd0452b9bbf9c4e3e830a6889786a203d6cc667",
+      "revert": [
+        {
+          "offset": 431,
+          "remove": 69,
+          "restore": ""
+        },
+        {
+          "offset": 4040,
+          "remove": 182,
+          "restore": "  signedEnvironmentReceiptSha256: found.signed_receipt_sha256});\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-end.ts": {
+      "after": "b28b6c16baa541fa85d3aa541a4bccfb3cc3de5a197b507f593d93b5af4bf0e7",
+      "before": "56a097ca330cf0598354983fe0f4a30d0ff5b6922e4d6d16e053913916dbb443",
+      "revert": [
+        {
+          "offset": 388,
+          "remove": 59,
+          "restore": "import {bytes,closed,hex,id} from \"../surface-push/issuer-wire\";\n"
+        },
+        {
+          "offset": 513,
+          "remove": 0,
+          "restore": "import type {ProviderConfiguration} from \"../surface-push/provider\";\n"
+        },
+        {
+          "offset": 885,
+          "remove": 309,
+          "restore": ""
+        },
+        {
+          "offset": 1271,
+          "remove": 0,
+          "restore": "const origin = \"https://api.djconnect.dev\";\nconst headers = {\"cache-control\":\"no-store\",\"referrer-policy\":\"no-referrer\",\"x-content-type-options\":\"nosniff\"};\nconst sqlNow = \"CAST(unixepoch('subsec')*1000 AS INTEGER)\";\nconst scope = \"credential_id=? AND transport_operation_id=?\";\nconst targetScope = scope+\" AND activity_id=?\";\nconst attemptScope = scope+\" AND activity_id=? AND operation_id=?\";\nconst retained = `FROM ordinary_activity_targets a\n JOIN ordinary_activity_roles r ON r.credential_id=a.credential_id AND r.transport_operation_id=a.transport_operation_id\n JOIN native_paired_transport_originals p ON p.credential_id=a.credential_id AND p.operation_id=a.transport_operation_id\n JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash\n JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256\n WHERE a.credential_id=? AND a.transport_operation_id=? AND a.activity_id=? AND a.registration_operation_id=?\n AND a.consent_generation=? AND a.session_binding_sha256=? AND a.expires_at_ms>${sqlNow} AND p.credential_hash=? AND p.ha_install_id=?\n AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0\n AND r.apple_key_sha256=p.apple_key_sha256 AND d.retired=0\n AND NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals w WHERE w.credential_id=a.credential_id\n  AND w.transport_operation_id=a.transport_operation_id AND w.consent_generation=a.consent_generation)`;\n"
+        },
+        {
+          "offset": 1386,
+          "remove": 0,
+          "restore": "export const ACTIVITY_APNS_TOPIC = \"dev.djconnect.ios.push-type.liveactivity\";\ntype Realm = \"sandbox\"|\"production\";\nexport interface ActivityProvider extends ProviderConfiguration {readonly environment:Realm;readonly topic:typeof ACTIVITY_APNS_TOPIC}\ninterface Target {\n original_json:string; attributes_utf8_b64u:string; distribution_receipt_sha256:string; expires_at_ms:number;\n token_ciphertext:string; token_nonce:string; role_core_public_key_spki_b64:string; role_core_key_thumbprint:string;\n evidence_expires_at_ms:number; build:string;\n}\ninterface Attempt { request_json:string; challenge_json:string; deadline_ms:number }\n\nfunction uuid(value:unknown):asserts value is string {\n need(typeof value===\"string\" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value));\n}\nfunction clocks(value:Record<string,unknown>,now:number) {\n const issued=value.issued_at_ms, expires=value.expires_at_ms;\n need(typeof issued===\"number\" && Number.isSafeInteger(issued) && issued>=0 && issued<=now+1000 &&\n  typeof expires===\"number\" && Number.isSafeInteger(expires) && now<expires && issued<expires && expires-issued<=15_000);\n return {issued,expires};\n}\n"
+        },
+        {
+          "offset": 1960,
+          "remove": 0,
+          "restore": "}\nasync function prove(publicKey:string,signature:unknown,data:Uint8Array<ArrayBuffer>,window:RequestWindow) {\n need(typeof signature===\"string\");\n const raw=Uint8Array.from(atob(publicKey),char=>char.charCodeAt(0));\n need(raw.length===91);\n const key=await window.run(()=>crypto.subtle.importKey(\"spki\",raw,{name:\"ECDSA\",namedCurve:\"P-256\"},false,[\"verify\"]));\n const proof=bytes(signature,64);\n need(await window.run(()=>crypto.subtle.verify({name:\"ECDSA\",hash:\"SHA-256\"},key,proof,data)));\n}\nfunction parseActivityID(value:unknown):asserts value is string {\n need(typeof value===\"string\" && /^[^\\u0000-\\u0020\\u007f]{1,200}$/u.test(value));\n"
+        },
+        {
+          "offset": 11337,
+          "remove": 317,
+          "restore": "   const body=endBody(retainedTarget.attributes_utf8_b64u,issued,pending.deadline_ms,guard());\n"
+        },
+        {
+          "offset": 12153,
+          "remove": 222,
+          "restore": ""
+        },
+        {
+          "offset": 12560,
+          "remove": 215,
+          "restore": "    .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...identity,retainedTarget.original_json,retainedTarget.distribution_receipt_sha256,\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-runtime.ts": {
+      "after": "344fe2737b8351db3a40455a9b50372f57c227804894bf277c81a0cf59050000",
+      "before": "6a1fe82b1618bd62aa6a92f4650dd4adec7aad2b1ed1486510ebaca070a5ae0f",
+      "revert": [
+        {
+          "offset": 133,
+          "remove": 131,
+          "restore": "import {selectOrdinarySignedDistribution} from \"../host-wake-receiving/ordinary-distribution\";\n"
+        },
+        {
+          "offset": 782,
+          "remove": 89,
+          "restore": ""
+        },
+        {
+          "offset": 6923,
+          "remove": 168,
+          "restore": "      AND json_extract(p.receipt_json,'$.client_type')='ios' AND json_extract(p.receipt_json,'$.apns_environment')=?`)\n"
+        },
+        {
+          "offset": 7515,
+          "remove": 73,
+          "restore": "      p.challenge_json,w.consent_generation,e.provider_status\n"
+        },
+        {
+          "offset": 7780,
+          "remove": 123,
+          "restore": "      LEFT JOIN ordinary_activity_end_attempts e ON 0 LIMIT 0`).all());\n"
+        },
+        {
+          "offset": 8432,
+          "remove": 200,
+          "restore": ""
+        }
+      ]
+    },
+    "src/live-activity/ordinary-target-wire.ts": {
+      "after": "f692f19fa9ba9547166e1696d56ddb7f3e7509e0f65fc99308cd9b9facefa375",
+      "before": "a00c2de03c205ee5d750583279f40a22a9296c3d8751406fb02bfc9e0ba9ae25",
+      "revert": [
+        {
+          "offset": 119,
+          "remove": 86,
+          "restore": ""
+        },
+        {
+          "offset": 1083,
+          "remove": 54,
+          "restore": ""
+        },
+        {
+          "offset": 2149,
+          "remove": 242,
+          "restore": " closed(value,originalFields);\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-target.ts": {
+      "after": "21a0713484fe2e25ea18aaf3bcd4c28a03136a9e0efbe5b962cbeef3dc056d2d",
+      "before": "9856d0f66c4397730d526ce1198e332c44df524e6008f5eab5bd69d264c9716f",
+      "revert": [
+        {
+          "offset": 280,
+          "remove": 157,
+          "restore": "import { selectOrdinarySignedDistribution } from \"../host-wake-receiving/ordinary-distribution\";\n"
+        },
+        {
+          "offset": 1816,
+          "remove": 207,
+          "restore": "const samePair = `EXISTS(SELECT 1 ${pairJoin} WHERE ${pairedScope} AND ${livePair}\n"
+        },
+        {
+          "offset": 7545,
+          "remove": 186,
+          "restore": "    p.pairing_generation,p.evidence_expires_at_ms ${pairJoin} WHERE ${pairedScope} AND ${livePair}`)\n"
+        },
+        {
+          "offset": 10919,
+          "remove": 63,
+          "restore": "      SELECT ?,?,? WHERE ${samePair} AND ${openAttempt}\n"
+        },
+        {
+          "offset": 12120,
+          "remove": 133,
+          "restore": "     db.prepare(`DELETE FROM ordinary_activity_target_attempts WHERE ${roleScope} AND deadline_ms<=${sqlNow} AND ${samePair}`)\n"
+        },
+        {
+          "offset": 12453,
+          "remove": 106,
+          "restore": "     SELECT ?,?,?,?,?,? WHERE ${samePair} AND ?>${sqlNow} AND ${replaceableTarget} AND ${notClosed}\n"
+        },
+        {
+          "offset": 15810,
+          "remove": 102,
+          "restore": ""
+        },
+        {
+          "offset": 17584,
+          "remove": 139,
+          "restore": "     SELECT ?,?,?,?,?,?,? WHERE ${samePair} AND ${openAttempt} AND ${eligibleDistribution} AND ${replaceableTarget} AND ${notClosed}\n"
+        },
+        {
+          "offset": 18742,
+          "remove": 151,
+          "restore": "     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${samePair} AND ${openAttempt} AND ${eligibleDistribution} AND ${replaceableTarget} AND ${notClosed}\n"
+        },
+        {
+          "offset": 20250,
+          "remove": 197,
+          "restore": "    apns_environment:release.environment,expires_at_ms:original.original_activity_expires_at_ms},{headers});\n"
+        }
+      ]
+    },
+    "src/native-push/installation-dispatch.ts": {
+      "after": "efcc96592049e63ffc8790d3ae405f2386b82c1b25fefe5bb4e32e3160a4d2c0",
+      "before": "d83d55e66758a158aa907d2cb9501296b3bd9632c586c157f8935baa9d9faf40",
+      "revert": [
+        {
+          "offset": 677,
+          "remove": 142,
+          "restore": "type NativeInstallationEnvironment = AppEnv & { NATIVE_PAIRED_TRANSPORT_ENABLED?: string };\n"
+        },
+        {
+          "offset": 1576,
+          "remove": 307,
+          "restore": "  return createPairedTransportEnrollment(db, () => current() && selected.NATIVE_PAIRED_TRANSPORT_ENABLED === \"1\")(request);\n"
+        }
+      ]
+    },
+    "src/native-push/paired-transport.ts": {
+      "after": "eca7c1e46c2ceebae9ab3e95f3b5fe4325683197f893206639e87a06b3662a0c",
+      "before": "94fa86098a1fb4a62d2e81350bb4b8167f1188deb1b13fa062a84bd660883007",
+      "revert": [
+        {
+          "offset": 608,
+          "remove": 133,
+          "restore": ""
+        },
+        {
+          "offset": 1588,
+          "remove": 350,
+          "restore": "const catalogAvailable = `EXISTS(SELECT 1 ${mobileCatalog})`;\n"
+        },
+        {
+          "offset": 3442,
+          "remove": 63,
+          "restore": " request: Request, live: () => boolean) {\n"
+        },
+        {
+          "offset": 3787,
+          "remove": 0,
+          "restore": "  AND json_extract(p.original_json,'$.client_type')='ios'\n"
+        },
+        {
+          "offset": 3894,
+          "remove": 92,
+          "restore": "   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${ordinaryPairedMobileDistributionSQL}`;\n"
+        },
+        {
+          "offset": 9309,
+          "remove": 161,
+          "restore": "export function createPairedTransportEnrollment(db: D1Database, current: () => boolean) {\n"
+        },
+        {
+          "offset": 11249,
+          "remove": 105,
+          "restore": "    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live);\n"
+        },
+        {
+          "offset": 11796,
+          "remove": 406,
+          "restore": "    need(input.client_type === \"ios\" && target && live(), \"native_transport_apple_policy_unavailable\", 503);\n    const catalog = await db.prepare(`SELECT 1 ${mobileCatalog} LIMIT 1`).bind(input.apns_environment).first();\n"
+        },
+        {
+          "offset": 15609,
+          "remove": 77,
+          "restore": "       OR NOT ${ordinaryPairedMobileDistributionSQL} THEN 'stale' ELSE 'registered' END state,\n"
+        },
+        {
+          "offset": 17695,
+          "remove": 76,
+          "restore": "      AND ${restore ? `p.receipt_json IS NOT NULL AND ${ordinaryPairedMobileDistributionSQL}`\n"
+        },
+        {
+          "offset": 19773,
+          "remove": 99,
+          "restore": "      AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${ordinaryPairedMobileDistributionSQL}`)\n"
+        },
+        {
+          "offset": 20176,
+          "remove": 335,
+          "restore": "   need(original.client_type === \"ios\" &&\n    (original.apns_environment === \"sandbox\" || original.apns_environment === \"production\"), \"native_transport_apple_proof_required\", 403);\n"
+        },
+        {
+          "offset": 21723,
+          "remove": 87,
+          "restore": "     AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${ordinaryPairedMobileDistributionSQL}`)\n"
+        },
+        {
+          "offset": 23085,
+          "remove": 299,
+          "restore": "     AND ${active} AND ${ordinaryPairedMobileDistributionSQL}\n     AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256\n       AND d.build=? AND d.retired=0)`;\n    const exactParams=[...scope,appleKeyHash,row.distribution_receipt_sha256,...principal,signedBuild];\n"
+        },
+        {
+          "offset": 24639,
+          "remove": 117,
+          "restore": "   const available = await db.prepare(`SELECT 1 ${mobileCatalog} LIMIT 1`).bind(original.apns_environment).first();\n"
+        },
+        {
+          "offset": 25674,
+          "remove": 476,
+          "restore": "   const releases = await Promise.allSettled(([\"ios\",\"ipados\"] as const).map(platform =>\n    selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:original.apns_environment},\n     assertedBundleVersion:signedBuild,expiresAt:catalogDeadline})));\n   const distribution = releases.find(result => result.status === \"fulfilled\");\n"
+        },
+        {
+          "offset": 27104,
+          "remove": 256,
+          "restore": "     AND EXISTS(SELECT 1 ${mobileCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)\n    .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.value.signedEnvironmentReceiptSha256, ...scope, ...principal,\n"
+        },
+        {
+          "offset": 27465,
+          "remove": 64,
+          "restore": "     distribution.value.signedEnvironmentReceiptSha256, signedBuild);\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/ask-dj-outbound.ts": {
+      "after": "7793ca87134b28b759c2fa2515cd047314cb897f278aed3686e7fb8f48683f2a",
+      "before": "393bfeefeaabc4c388710cc1bd0218319dff2c41b17883dd8839e11a89c26f6a",
+      "revert": [
+        {
+          "offset": 660,
+          "remove": 139,
+          "restore": " outboundAskDJAudience, outboundAskDJChallengeMs, outboundAskDJExpiryMs, outboundAskDJPath, outboundAskDJUnavailable,\n"
+        },
+        {
+          "offset": 2194,
+          "remove": 241,
+          "restore": " if (![outboundAskDJPath+\"/challenge\",outboundAskDJPath+\"/dispatch\",outboundAskDJPath+\"/status\"].includes(resource)) return undefined;\n"
+        },
+        {
+          "offset": 2531,
+          "remove": 142,
+          "restore": "   const current=()=>env.DB===db && ordinaryAskDJEnabled(env);\n"
+        },
+        {
+          "offset": 3414,
+          "remove": 237,
+          "restore": "   const issuing=resource===outboundAskDJPath+\"/challenge\";\n   const reading=resource===outboundAskDJPath+\"/status\";\n   const proof=issuing ? null : await decodeAskDJProof(input);\n   const original=proof?.original ?? decodeAskDJOriginal(input);\n"
+        },
+        {
+          "offset": 4980,
+          "remove": 61,
+          "restore": "    need(recipient,noAdmission,403);\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/ask-dj-wire.ts": {
+      "after": "27b6ac9ad6d5a2c1a1a9a8c72131dd9be7fb2dc897664869db6089b36e6a3988",
+      "before": "3dea9481302e6ff3a5da5d07a9a37a921a9eedb760ed80b7d2990eb732850976",
+      "revert": [
+        {
+          "offset": 292,
+          "remove": 68,
+          "restore": ""
+        },
+        {
+          "offset": 2420,
+          "remove": 125,
+          "restore": "export function decodeAskDJOriginal(value:unknown):AskDJOriginal {\n"
+        },
+        {
+          "offset": 2859,
+          "remove": 318,
+          "restore": " need(value.version===1 && value.client_type===\"ios\" && typeof value.device_id===\"string\" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(value.device_id)\n  && (value.apns_environment===\"sandbox\" || value.apns_environment===\"production\")\n"
+        },
+        {
+          "offset": 3523,
+          "remove": 114,
+          "restore": "export async function decodeAskDJProof(value:unknown) {\n"
+        },
+        {
+          "offset": 3899,
+          "remove": 62,
+          "restore": " const original=decodeAskDJOriginal(value.original);\n"
+        },
+        {
+          "offset": 4591,
+          "remove": 186,
+          "restore": " return Uint8Array.from(new TextEncoder().encode(canonical([domain,\"POST\",outboundAskDJPath+\"/dispatch\",challenge,original])));\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/consent.ts": {
+      "after": "7f792e2f5e880103fe9df9a2d18517ad679efa1fceaf055779d1a0809e2818b6",
+      "before": "9c3e03e28738eaedd80ccbdb08c5c7874e0ca84a11b9d3baf2a3217a06c354c2",
+      "revert": [
+        {
+          "offset": 3261,
+          "remove": 71,
+          "restore": "function decodeOriginal(value:unknown): Original {\n"
+        },
+        {
+          "offset": 3624,
+          "remove": 319,
+          "restore": "  && value.client_type===\"ios\" && typeof value.device_id===\"string\" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(value.device_id)\n"
+        },
+        {
+          "offset": 5234,
+          "remove": 333,
+          "restore": "const recipientWhere = \"ha_install_id=? AND device_id=? AND client_type='ios' AND apns_environment=?\\n\"\n + \"AND topic='dev.djconnect.ios' AND app_bundle_id='dev.djconnect.ios' AND disabled=0 AND invalid=0\\n\"\n"
+        },
+        {
+          "offset": 5706,
+          "remove": 3,
+          "restore": ""
+        },
+        {
+          "offset": 6293,
+          "remove": 179,
+          "restore": "const uniqueReceiver=\"(SELECT count(*) FROM registrations WHERE ha_install_id=? AND device_id=? AND client_type='ios'\"\n"
+        },
+        {
+          "offset": 7631,
+          "remove": 60,
+          "restore": " return createConsentRegistry(db,now,false,()=>true);\n"
+        },
+        {
+          "offset": 7778,
+          "remove": 189,
+          "restore": "export function createBoundOrdinaryAlertConsentRegistry(db:D1Database, current:()=>boolean, now=Date.now) {\n return createConsentRegistry(db,now,true,current);\n"
+        },
+        {
+          "offset": 7970,
+          "remove": 470,
+          "restore": "function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:false,current:()=>boolean):ConsentRegistry<Receipt>;\nfunction createConsentRegistry(db:D1Database,now:()=>number,bindProfile:true,current:()=>boolean):ConsentRegistry<Receipt | RotationReceipt>;\nfunction createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,current:()=>boolean):ConsentRegistry<Receipt | RotationReceipt> {\n"
+        },
+        {
+          "offset": 11121,
+          "remove": 110,
+          "restore": "  const recipientFilter=recipientWhere+(bindProfile ? \"\" : \" AND moment_owner_hash=?\");\n"
+        },
+        {
+          "offset": 14121,
+          "remove": 53,
+          "restore": "   gates.push(uniqueReceiver);\n"
+        },
+        {
+          "offset": 14867,
+          "remove": 60,
+          "restore": "  const original=decodeOriginal(proof.original);\n"
+        },
+        {
+          "offset": 16068,
+          "remove": 52,
+          "restore": "   const original=decodeOriginal(input);\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/delivery.ts": {
+      "after": "95e99f2a70871445c4adcfbafaa82f0c799c153e7fdd5bdadef77278adec98d3",
+      "before": "c5349394c2b3f202e39f4035f91075b9ade75a92de1a7faa7382990f6df1a775",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 189,
+          "restore": ""
+        },
+        {
+          "offset": 1005,
+          "remove": 246,
+          "restore": "const admittedRecipient=`\n"
+        },
+        {
+          "offset": 2003,
+          "remove": 0,
+          "restore": " JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0\n  AND d.bundle_id='dev.djconnect.ios' AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1)\n  AND d.apns_environment=b.apns_environment\n"
+        },
+        {
+          "offset": 2121,
+          "remove": 195,
+          "restore": "  AND (p.operation_id=? AND ${activePair})\n  AND (json_extract(p.original_json,'$.client_type')='ios' AND json_extract(p.original_json,'$.apns_environment')=b.apns_environment\n"
+        },
+        {
+          "offset": 2867,
+          "remove": 139,
+          "restore": "   AND current_recipient.client_type='ios' AND current_recipient.app_bundle_id='dev.djconnect.ios'\n   AND current_recipient.topic='dev.djconnect.ios')\n"
+        },
+        {
+          "offset": 3539,
+          "remove": 127,
+          "restore": "   AND candidate.device_id=b.device_id AND candidate.client_type='ios' AND candidate.disabled=0 AND candidate.invalid=0)=1\n"
+        },
+        {
+          "offset": 4190,
+          "remove": 3,
+          "restore": ""
+        },
+        {
+          "offset": 4481,
+          "remove": 261,
+          "restore": " if (r.client_type!==\"ios\" || !/^djconnect-ios-[A-Za-z0-9]{12}$/.test(r.device_id) || !/^[0-9a-f]{64}$/.test(producer.profileBinding)\n"
+        },
+        {
+          "offset": 4994,
+          "remove": 115,
+          "restore": "  sha256Hex(canonical([\"DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1\",r.ha_install_id,\"ios\",r.device_id])),\n"
+        },
+        {
+          "offset": 5114,
+          "remove": 141,
+          "restore": " const filter=admittedRecipient+(kind.channel===\"ask_dj\" && kind.privateReply ? \" AND choice.private_reply_readback=1\" : \"\");\n"
+        },
+        {
+          "offset": 6592,
+          "remove": 59,
+          "restore": ""
+        },
+        {
+          "offset": 7091,
+          "remove": 88,
+          "restore": "/** A durable ON or OFF reserves an iOS device for signed delivery. A different\n"
+        },
+        {
+          "offset": 7537,
+          "remove": 129,
+          "restore": " if (r.client_type!==\"ios\") return false;\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/paired-authority.ts": {
+      "after": "0d70ee42b64d85bf13d95830c9125f6287cb5b5a51e6fd353a3523a0bd0a91c1",
+      "before": "c426ce203c16e32fc43686e31220f2f2816b93c1b4012680bb9f4958064b0d2d",
+      "revert": [
+        {
+          "offset": 149,
+          "remove": 91,
+          "restore": ""
+        },
+        {
+          "offset": 597,
+          "remove": 40,
+          "restore": " readonly client_type: \"ios\";\n"
+        },
+        {
+          "offset": 974,
+          "remove": 134,
+          "restore": "const pairedSelect=`FROM native_paired_transport_originals p JOIN install_tokens t\n"
+        },
+        {
+          "offset": 1423,
+          "remove": 323,
+          "restore": " AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${ordinaryPairedMobileDistributionSQL}`;\nconst livePair=\"EXISTS(SELECT 1 \"+pairedSelect+\" AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?\"\n"
+        },
+        {
+          "offset": 2629,
+          "remove": 122,
+          "restore": ""
+        },
+        {
+          "offset": 3149,
+          "remove": 180,
+          "restore": " const pair=await db.prepare(\"SELECT p.core_public_spki,p.original_json,p.receipt_json,p.evidence_expires_at_ms,p.distribution_receipt_sha256 \"+pairedSelect)\n"
+        },
+        {
+          "offset": 4017,
+          "remove": 136,
+          "restore": "  sha256Hex(canonical([\"DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1\",original.ha_install_id,\"ios\",original.device_id])),\n"
+        },
+        {
+          "offset": 4158,
+          "remove": 124,
+          "restore": " need(saved.version===1 && saved.client_type===\"ios\" && saved.operation_id===original.transport_operation_id\n"
+        },
+        {
+          "offset": 4921,
+          "remove": 104,
+          "restore": "  && receipt.client_type===\"ios\" && receipt.apns_environment===original.apns_environment\n"
+        },
+        {
+          "offset": 5187,
+          "remove": 131,
+          "restore": "  activeFence:{sql:livePair,values:[...principal,pair.core_public_spki,pair.original_json,pair.receipt_json,\n"
+        }
+      ]
+    },
+    "src/ordinary-alerts/runtime.ts": {
+      "after": "6a15ff5b8528dd76882a80cd7541d284f708537ddf7be48f9e50789e3f688eae",
+      "before": "1dc1fda5f6c04783de0a9cedc19c21dcb82009ec0eaf9052240d299069472f91",
+      "revert": [
+        {
+          "offset": 731,
+          "remove": 59,
+          "restore": ""
+        },
+        {
+          "offset": 1226,
+          "remove": 266,
+          "restore": "   const current=()=>env.DB===db && env.NATIVE_PAIRED_TRANSPORT_ENABLED===\"1\" && env.ORDINARY_ALERT_CONSENT_ENABLED===\"1\";\n"
+        },
+        {
+          "offset": 2018,
+          "remove": 86,
+          "restore": "   const registry=createBoundOrdinaryAlertConsentRegistry(db,current,now);\n"
+        }
+      ]
+    },
+    "src/services/pushDelivery.ts": {
+      "after": "258edc22c4292baa84fd489ac760480adea1f5c165d2736caec1051a15155d75",
+      "before": "8f75bf80aab5da5edf64db16161cc35df214bac7c6123d084eb756eb047e3330",
+      "revert": [
+        {
+          "offset": 1062,
+          "remove": 128,
+          "restore": "\tconst excludeOrdinary = requireUnclaimedAskDJ && registration.client_type === \"ios\";\n"
+        }
+      ]
+    },
+    "src/watch-moment/outbound-proof.ts": {
+      "after": "38a28ba1ec30e5fd9145a00fcb2bdc8698f9605273b8f3380b458adf4c419332",
+      "before": "0532d100551f9e4163f222c8b7a9b9cbd50fe3712efe1285c9b6b44b0616dfba",
+      "revert": [
+        {
+          "offset": 50,
+          "remove": 189,
+          "restore": ""
+        },
+        {
+          "offset": 511,
+          "remove": 141,
+          "restore": "const AUDIENCE = \"djconnect-moment-outbound-paired-transport\";\n"
+        },
+        {
+          "offset": 827,
+          "remove": 119,
+          "restore": "const signedMobileCatalog = `EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d\n WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'\n AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;\nconst active = `EXISTS(SELECT 1 FROM native_paired_transport_originals p JOIN install_tokens t\n"
+        },
+        {
+          "offset": 1334,
+          "remove": 55,
+          "restore": " AND p.distribution_receipt_sha256=? AND ${signedMobileCatalog})`;\n"
+        },
+        {
+          "offset": 2832,
+          "remove": 300,
+          "restore": "export function createMomentOutboundProofStore(db: D1Database, now = Date.now) {\n"
+        },
+        {
+          "offset": 3595,
+          "remove": 151,
+          "restore": "  need(/^djconnect-ios-[A-Za-z0-9]{12}$/.test(event.device_id), \"moment_recipient\", 403);\n"
+        },
+        {
+          "offset": 4543,
+          "remove": 20,
+          "restore": "   AND ${signedMobileCatalog}`)\n"
+        },
+        {
+          "offset": 4839,
+          "remove": 127,
+          "restore": "  need(original.client_type === \"ios\" && (environment === \"sandbox\" || environment === \"production\") &&\n"
+        },
+        {
+          "offset": 5372,
+          "remove": 83,
+          "restore": "   receipt.client_type === \"ios\" && receipt.apns_environment === environment &&\n"
+        },
+        {
+          "offset": 5754,
+          "remove": 122,
+          "restore": "   sha256Hex(canonical([\"DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1\", event.ha_install_id, \"ios\", event.device_id])),\n"
+        }
+      ]
+    },
+    "src/watch-moment/portable-composition.ts": {
+      "after": "b47c28ee7189da8dc2eeeed55e706ac746f7d3794ba8e5143cc5c4cd39cf5061",
+      "before": "7e9ef70024bd58a6c2e8763679ce8af2847409c2bad9177c1ce59785af8b01d3",
+      "revert": [
+        {
+          "offset": 1124,
+          "remove": 60,
+          "restore": ""
+        },
+        {
+          "offset": 1336,
+          "remove": 79,
+          "restore": "/** Use the independently enrolled mobile pair and current recipient opt-in. */\n"
+        },
+        {
+          "offset": 1753,
+          "remove": 163,
+          "restore": ""
+        },
+        {
+          "offset": 2000,
+          "remove": 168,
+          "restore": "  && env.ORDINARY_MOMENTS_ENABLED === \"1\" && env.ORDINARY_ALERT_CONSENT_ENABLED === \"1\";\n"
+        },
+        {
+          "offset": 2199,
+          "remove": 105,
+          "restore": ""
+        },
+        {
+          "offset": 2351,
+          "remove": 0,
+          "restore": "   // The existing verifiable neutral issuer currently admits only the mobile app.\n   const clientType = \"ios\";\n   const [, action] = /^ios\\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];\n"
+        },
+        {
+          "offset": 2889,
+          "remove": 73,
+          "restore": "   const outbound = createMomentOutboundProofStore(db, now);\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3",
+  "production_effect_authorized": false,
+  "reference_additions": {
+    "deployment/host-wake/ingest_ordinary_distributions.py": "85821e47ed60c10b0c33db3325a80dd17307214f7f4d8a63891aca46f070a207",
+    "deployment/host-wake/ordinary_macos_signed_distribution.py": "7de14d8419b6f099992f193930c86317ef211ca83a4b928d596bb0b5416ed2db",
+    "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7"
+  },
+  "reference_changes": {
+    "deployment/apple-push-production.json": {
+      "after": "868c183dd9a8b598704c279f4a972c7a776de9a5d9f3d99d0acd1ed49c3630dd",
+      "before": "bfe5fde420007045a4747a15e27c380c224f0a181ed92a3fc45cfe3aceff0644",
+      "revert": [
+        {
+          "offset": 218,
+          "remove": 92,
+          "restore": "    \"ORDINARY_ACTIVITYKIT_ENABLED\": \"1\"\n"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "after": "e265fa13054ae9e0b1dfe962cb927ea3e7b4a460b5c3c1a51c3bd5e66b7a47f0",
+      "before": "687b166bc8690119737cf8744481bbe5a276012d4cf861a6b25cbc5ad6fe3eb9",
+      "revert": [
+        {
+          "offset": 1968,
+          "remove": 87,
+          "restore": "    \"src/apns.ts\": \"e400898d32d2a26e529567628c4a31251035e9775d9639ebcc69b4be0426dc82\",\n"
+        },
+        {
+          "offset": 2733,
+          "remove": 88,
+          "restore": "    \"src/types.ts\": \"ec367eaa41036ddc48b1017020c2f249ee5521d54f4dc9841b9b10cd53ea70ad\",\n"
+        }
+      ]
+    },
+    "src/types.ts": {
+      "after": "e8f63da110d6276c668cf3d03c1793073ea8679c2e1839e55ab13b076e15515b",
+      "before": "ec367eaa41036ddc48b1017020c2f249ee5521d54f4dc9841b9b10cd53ea70ad",
+      "revert": [
+        {
+          "offset": 5539,
+          "remove": 0,
+          "restore": "\tendpoint: string;\n"
+        }
+      ]
+    },
+    "src/watch-moment/producer-proof.ts": {
+      "after": "967a2960cbe7d74d9dc6fc67b9bdd3ae8541c39e0561cf1b250ffcdc0cd980a0",
+      "before": "cd43f1c8f8298700966b122d41d7be4fecaba6dc47b7ad7f8a7e5fbb1122d345",
+      "revert": [
+        {
+          "offset": 4550,
+          "remove": 403,
+          "restore": ""
+        },
+        {
+          "offset": 5044,
+          "remove": 252,
+          "restore": "\t\tsend: existingRelaySender(env, now, fetcher),\n"
+        },
+        {
+          "offset": 5566,
+          "remove": 69,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "schema_version": 1,
+  "scope": "EXACT_APPLE_PUSH_SCOPED_SOURCE_ONLY",
+  "source_additions": {
+    "migrations/0037_ordinary_macos_alert_distributions.sql": "063120ef2475f6e1349d0c839e5e45ebc97819e9738f9db2436baf99cf04cc6e",
+    "migrations/0038_ordinary_activity_updates.sql": "e36f0f5c45fc6a812686291599b0f7873431d0acdd7a50e001f4d10b2d0c27c7",
+    "src/live-activity/ordinary-dispatch-support.ts": "d3d2971e440f31375aa064442f141d01bfe1f87833a17db17f6b220faaba6feb",
+    "src/live-activity/ordinary-update.ts": "d7b67277b0cde38ff33b1f9fa60cb0be0a573f629958a27c4a0cef377088c3a4",
+    "src/native-push/ordinary-mac-distribution.ts": "1ab42375ed5e484bc22e5774661e50bc8e552c6cf39b99853bf4ed11cedcb3b9"
+  }
+}

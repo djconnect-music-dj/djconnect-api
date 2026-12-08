@@ -7,6 +7,7 @@ import sys
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from ordinary_macos_signed_distribution import MAC_ARTIFACT, MAC_WORKFLOW_PATH, read_core_manifest, verify_macos_distribution_ingest
 from ordinary_signed_distribution import ARTIFACT, TESTFLIGHT_WORKFLOW_PATH, verify_ordinary_distribution_ingest
 from verified_iphone_release import (
     IPAD_WORKFLOW_PATH, REPOSITORY, REPOSITORY_ID, WORKFLOW_PATH, ReleaseRejected, canonical, decode, github_read, require,
@@ -16,6 +17,7 @@ DATABASE_ID = "476a564f-08b2-4966-83b0-1221e2a4d063"
 WORKFLOW_PATHS = (WORKFLOW_PATH, IPAD_WORKFLOW_PATH, TESTFLIGHT_WORKFLOW_PATH)
 _PAGE_SIZE, _PAGES, _MAX_UNPUBLISHED_LOOKUPS = 10, 3, 24
 _FIND = "SELECT signed_receipt_sha256 FROM ordinary_host_wake_distributions WHERE run_id=? AND run_attempt=?"
+_FIND_MAC = "SELECT signed_receipt_sha256 FROM ordinary_macos_alert_distributions WHERE run_id=? AND run_attempt=?"
 
 
 class _DenyRedirect(HTTPRedirectHandler):
@@ -65,9 +67,14 @@ def _eligible_runs(workflow, read_release):
             break
 
 
-def catch_up_ordinary_distributions(read_release, query):
+def catch_up_ordinary_distributions(read_release, query, *, include_mac=False, read_mac_manifest=read_core_manifest):
     completed, seen = {"retained": 0, "already_retained": 0, "not_published": 0, "rejected": 0}, set()
-    for workflow in WORKFLOW_PATHS:
+    for workflow in (*WORKFLOW_PATHS, MAC_WORKFLOW_PATH) if include_mac else WORKFLOW_PATHS:
+        is_mac = workflow == MAC_WORKFLOW_PATH
+        find, artifact_name, verify, digest_index = (
+            (_FIND_MAC, MAC_ARTIFACT, verify_macos_distribution_ingest, 2) if is_mac else
+            (_FIND, ARTIFACT, verify_ordinary_distribution_ingest, 9)
+        )
         attempted = 0
         try:
             for run_id, attempt in _eligible_runs(workflow, read_release):
@@ -76,7 +83,7 @@ def catch_up_ordinary_distributions(read_release, query):
                     continue
                 seen.add(coords)
                 try:
-                    previous = query(_FIND, coords)
+                    previous = query(find, coords)
                     if previous:
                         # Includes retired rows. A replay may never restore release evidence.
                         require(len(previous) == 1 and isinstance(previous[0], dict) and
@@ -92,18 +99,19 @@ def catch_up_ordinary_distributions(read_release, query):
                     data = read_release(path)
                     artifacts = decode(data).get("artifacts")
                     require(isinstance(artifacts, list) and len(artifacts) <= 100, "incomplete_release_artifact_index")
-                    entries = [item for item in artifacts if isinstance(item, dict) and item.get("name") == ARTIFACT]
+                    entries = [item for item in artifacts if isinstance(item, dict) and item.get("name") == artifact_name]
                     if not entries or (len(entries) == 1 and entries[0].get("expired") is True):
                         completed["not_published"] += 1
                         continue
-                    candidate = verify_ordinary_distribution_ingest(
+                    candidate = verify(
                         run_id, lambda query_path: data if query_path == path else read_release(query_path),
+                        **({"read_manifest": read_mac_manifest} if is_mac else {}),
                     )
                     require(candidate.parameters[:2] == coords, "distribution_attempt_changed")
                     rows = query(candidate.sql, candidate.parameters)
                     require(rows == [{"run_id": coords[0], "run_attempt": coords[1]}], "catalog_write_unconfirmed")
-                    readback = query(_FIND, coords)
-                    require(readback == [{"signed_receipt_sha256": candidate.parameters[9]}], "catalog_readback_mismatch")
+                    readback = query(find, coords)
+                    require(readback == [{"signed_receipt_sha256": candidate.parameters[digest_index]}], "catalog_readback_mismatch")
                     completed["retained"] += 1
                 except ReleaseRejected:
                     completed["rejected"] += 1
@@ -119,7 +127,7 @@ def main():
         account = os.environ.get("HOST_WAKE_DISTRIBUTION_CLOUDFLARE_ACCOUNT_ID")
         github_token = os.environ.get("GH_TOKEN", "")
         require(bool(github_token), "release_read_custody_unavailable")
-        report = catch_up_ordinary_distributions(github_read, catalog_query_port(account, token))
+        report = catch_up_ordinary_distributions(github_read, catalog_query_port(account, token), include_mac=True)
         print(json.dumps(report, sort_keys=True))
         return 1 if report["rejected"] else 0
     except ReleaseRejected:

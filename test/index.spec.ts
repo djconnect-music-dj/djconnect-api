@@ -1427,6 +1427,42 @@ describe("DJConnect API worker", () => {
 		expect(await refreshed.json()).toMatchObject({ id: receipt.id, apns_token_hash: receipt.apns_token_hash });
 	});
 
+	it.each([
+		{ status: 201, reason: "HTTP_201" },
+		{ status: 307, reason: "HTTP_307" },
+		{ status: 400, reason: "HTTP_400" },
+	])("does not interpret HTTP $status as APNs acceptance or expose provider response text", async ({ status, reason }) => {
+		const installation = "example-ha-install";
+		const installAuth = await issueInstallAuth(installation);
+		const siblingAuth = await issueInstallAuth("another-ha-install");
+		const device = "djconnect-ios-ABCDEFGHIJKL";
+		const recipient = { device_id: device, apns_token: "example-provider-route-test" };
+		await registerDevice(installAuth, recipient);
+		await registerDevice(siblingAuth, { ...recipient, ha_install_id: "another-ha-install", apns_token: "example-sibling-target" });
+		const providerText = "example-unexpected-provider-value";
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+			new Response(JSON.stringify({ reason: providerText }), { status, headers: { Location: "https://redirect.invalid/" } }),
+		);
+		const request = {
+			ha_install_id: installation, event_type: "ask_dj_response",
+		};
+		const reply = await dispatch("/v1/push/event", request, installAuth);
+		expect(reply.status).toBe(200);
+		expect(await reply.json()).toMatchObject({ matched: 1, delivered: 0, failed: 1 });
+		expect(provider).toHaveBeenCalledOnce();
+		expect(provider).toHaveBeenCalledWith(
+			"https://api.sandbox.push.apple.com/3/device/example-provider-route-test",
+			expect.objectContaining({ method: "POST", redirect: "manual" }),
+		);
+		expect(await env.DB.prepare("SELECT apns_status, apns_reason FROM push_delivery_failures").first()).toEqual({
+			apns_status: status, apns_reason: reason,
+		});
+		expect(await env.DB.prepare("SELECT disabled,invalid,last_error_code,last_success_at FROM registrations WHERE ha_install_id=?")
+			.bind(installation).first()).toEqual({ disabled: 0, invalid: 0, last_error_code: reason, last_success_at: null });
+		expect(await env.DB.prepare("SELECT last_error_code,last_success_at FROM registrations WHERE ha_install_id=?")
+			.bind("another-ha-install").first()).toEqual({ last_error_code: null, last_success_at: null });
+	});
+
 	it("audits mixed APNs success and failure counts", async () => {
 		const installAuth = await issueInstallAuth("example-ha-install");
 		await registerDevice(installAuth, {

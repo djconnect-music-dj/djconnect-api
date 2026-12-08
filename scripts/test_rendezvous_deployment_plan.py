@@ -230,6 +230,8 @@ class PreparationTests(unittest.TestCase):
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
                          v.PAIRED_TRANSPORT_RENEWAL_PATH, *v.PAIRED_TRANSPORT_RENEWAL_CHANGES,
                          *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS, *v.PAIRED_TRANSPORT_RENEWAL_REFERENCES,
+                         v.SHARED_ALERT_PROVIDER_PATH,
+                         *(name for paths in v.SHARED_ALERT_PROVIDER_INPUTS.values() for name in paths),
                          v.WORKFLOW_ACTION_DEPENDENCY_PATH,
                          *(name for paths in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS.values() for name in paths),
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
@@ -392,6 +394,12 @@ class PreparationTests(unittest.TestCase):
             pinned[v.WORKFLOW_ACTION_DEPENDENCY_PATH] = v.WORKFLOW_ACTION_DEPENDENCY_PIN
             for role in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS:
                 pinned.update({name: change['after'] for name, change in action_refresh[role].items()})
+            shared_alert = v.shared_alert_provider_delta()
+            pinned[v.SHARED_ALERT_PROVIDER_PATH] = v.SHARED_ALERT_PROVIDER_PIN
+            for role in ('changes', 'reference_changes'):
+                pinned.update({name: change['after'] for name, change in shared_alert[role].items()})
+            for role in ('source_additions', 'reference_additions'):
+                pinned.update(shared_alert[role])
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -491,7 +499,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
-            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -507,6 +515,15 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        shared_alert = v.shared_alert_provider_delta()
+        self.assertEqual(v.source_map_digest(current), shared_alert['effective_source_map_sha256'])
+        for name, change in shared_alert['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_shared_alert_provider(name)), change['before'])
+            current[name] = change['before']
+        for name, pin in shared_alert['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
         action_refresh = v.workflow_action_dependency_delta()
         self.assertEqual(action_refresh['baseline_source_map_sha256'], renewal['effective_source_map_sha256'])
         self.assertEqual(v.source_map_digest(current), action_refresh['effective_source_map_sha256'])
@@ -561,6 +578,29 @@ class PreparationTests(unittest.TestCase):
         changed = copy.deepcopy(delta)
         changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
         self.rejects_changed_proof(v.WORKFLOW_ACTION_DEPENDENCY_PATH, changed)
+
+    def test_shared_alert_provider_refresh_does_not_authorize_production(self):
+        delta = v.shared_alert_provider_delta()
+        self.assertIs(delta['production_effect_authorized'], False)
+        result = v.validate(self.plan)
+        self.assertIs(result['activation_allowed'], False)
+        self.assertEqual(result['open_gate_count'], 22)
+        promoted = {**delta, 'production_effect_authorized': True}
+        self.rejects_changed_proof(v.SHARED_ALERT_PROVIDER_PATH, promoted)
+        changed = copy.deepcopy(delta)
+        changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
+        self.rejects_changed_proof(v.SHARED_ALERT_PROVIDER_PATH, changed)
+
+    def test_artifact_profile_enables_only_scoped_macos_development_over_historical_policy(self):
+        name = 'deployment/apple-push-production.json'
+        historical = v.read_before_shared_alert_provider(name)
+        profile = v.decode(historical)
+        self.assertEqual(v.digest(historical), v.ordinary_apple_push_production_delta()['reference_additions'][name])
+        self.assertNotIn('ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED', profile['vars'])
+        profile['vars']['ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED'] = '1'
+        self.assertEqual(v.decode(v.safe_path(name).read_bytes()), profile)
+        self.assertEqual(self.plan['reference_hashes'][name], v.digest(v.safe_path(name).read_bytes()))
+        self.assertIs(v.validate(self.plan)['activation_allowed'], False)
 
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()
@@ -954,7 +994,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
-            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:

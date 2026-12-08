@@ -62,6 +62,18 @@ export function isInvalidTokenReason(status: number, reason?: string): boolean {
 	return status === 410 || reason === "BadDeviceToken" || reason === "Unregistered";
 }
 
+// Do not persist or expose arbitrary response text in registration diagnostics.
+const APNS_REASONS = new Set([
+	"BadCollapseId", "BadDeviceToken", "BadExpirationDate", "BadMessageId",
+	"BadPriority", "BadTopic", "DeviceTokenNotForTopic", "DuplicateHeaders",
+	"IdleTimeout", "InvalidPushType", "MissingDeviceToken", "MissingTopic",
+	"PayloadEmpty", "TopicDisallowed", "BadCertificate", "BadCertificateEnvironment",
+	"ExpiredProviderToken", "Forbidden", "InvalidProviderToken", "MissingProviderToken",
+	"UnrelatedKeyIdInToken", "BadPath", "MethodNotAllowed", "ExpiredToken",
+	"Unregistered", "PayloadTooLarge", "TooManyProviderTokenUpdates",
+	"TooManyRequests", "InternalServerError", "ServiceUnavailable", "Shutdown",
+]);
+
 export async function sendApns(
 	env: AppEnv,
 	registration: Registration,
@@ -72,22 +84,22 @@ export async function sendApns(
 	try {
 		deviceToken = await registrationApnsToken(env, registration);
 	} catch {
-		return { ok: false, status: 0, reason: "TokenDecryptFailed", endpoint: "" };
+		return { ok: false, status: 0, reason: "TokenDecryptFailed" };
 	}
 
 	if (!deviceToken) {
-		return { ok: false, status: 0, reason: "MissingDeviceToken", endpoint: "" };
+		return { ok: false, status: 0, reason: "MissingDeviceToken" };
 	}
 
 	const endpoint = apnsEndpoint(registration.apns_environment, deviceToken);
 	if (env.DJCONNECT_SMOKE_TEST_MODE === "enabled" && deviceToken.startsWith("example-")) {
-		return { ok: true, status: 200, endpoint };
+		return { ok: true, status: 200 };
 	}
 
 	const realm = registration.apns_environment;
 	const dedicated = realm === "production" || env.APNS_SANDBOX_KEY_ID !== undefined || env.APNS_SANDBOX_PRIVATE_KEY !== undefined;
 	const credentials = apnsProviderCredentials(env, realm);
-	if (!credentials) return { ok: false, status: 0, reason: "ProviderUnavailable", endpoint: "" };
+	if (!credentials) return { ok: false, status: 0, reason: "ProviderUnavailable" };
 	const provider = dedicated ? openRealmProvider(realm, credentials) : undefined;
 	let token: string;
 	try {
@@ -97,6 +109,7 @@ export async function sendApns(
 	}
 	const response = await fetcher(endpoint, {
 		method: "POST",
+		redirect: "manual",
 		headers: {
 			authorization: `bearer ${token}`,
 			"apns-topic": registration.topic,
@@ -106,13 +119,17 @@ export async function sendApns(
 		body: JSON.stringify(payload),
 	});
 
-	let reason: string | undefined;
-	if (!response.ok) {
-		const body = (await response.json().catch(() => undefined)) as { reason?: string } | undefined;
-		reason = body?.reason ?? `HTTP_${response.status}`;
+	// APNs has exactly one success status. Transport success is not device delivery.
+	if (response.status === 200) return { ok: true, status: 200 };
+	// Do not read an unexpected response body (or follow a Location header).
+	if (response.status < 400 || response.status > 599) {
+		void response.body?.cancel().catch(() => undefined);
+		return { ok: false, status: response.status, reason: `HTTP_${response.status}` };
 	}
-
-	return { ok: response.ok, status: response.status, reason, endpoint };
+	const body = (await response.json().catch(() => undefined)) as { reason?: unknown } | undefined;
+	const reason = typeof body?.reason === "string" && APNS_REASONS.has(body.reason)
+		? body.reason : `HTTP_${response.status}`;
+	return { ok: false, status: response.status, reason };
 }
 
 async function registrationApnsToken(env: AppEnv, registration: Registration): Promise<string | null> {

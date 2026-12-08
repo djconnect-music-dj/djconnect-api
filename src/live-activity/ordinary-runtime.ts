@@ -1,6 +1,6 @@
 import {base64Decode,base64Encode} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
-import {selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
+import {ordinaryPairedMobileDistributionSQL,selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
 import {openRealmProvider} from "../surface-push/realm-provider";
 import {need} from "../surface-push/wire";
 import type {ApnsEnvironment,AppEnv} from "../types";
@@ -8,6 +8,7 @@ import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-w
 import {ACTIVITY_APNS_TOPIC,ACTIVITY_END_PATH,createOrdinaryActivityEndHttp,type ActivityProvider} from "./ordinary-end";
 import {ACTIVITY_ROLE,ACTIVITY_TARGET_PREFIX} from "./ordinary-target-wire";
 import {createOrdinaryActivityTargetHttp} from "./ordinary-target";
+import {ACTIVITY_UPDATE_PATH,createOrdinaryActivityUpdateHttp} from "./ordinary-update";
 
 interface OrdinaryActivityEnvironment extends AppEnv {
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
@@ -100,17 +101,18 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
       AND json_extract(p.receipt_json,'$.ha_install_id')=p.ha_install_id AND json_extract(p.receipt_json,'$.operation_id')=p.operation_id
       AND json_extract(p.receipt_json,'$.pairing_generation')=p.pairing_generation
       AND json_extract(p.receipt_json,'$.evidence_expires_at_ms')=p.evidence_expires_at_ms
-      AND json_extract(p.receipt_json,'$.client_type')='ios' AND json_extract(p.receipt_json,'$.apns_environment')=?`)
+      AND json_extract(p.receipt_json,'$.client_type')='ios' AND json_extract(p.receipt_json,'$.apns_environment')=?
+      AND ${ordinaryPairedMobileDistributionSQL}`)
       .bind(credential.id,credential.token_hash,credential.ha_install_id,transport,realm).first());
      need(await ownPair());
      await admitRealm(platform,realm,window);
      // A read against the expected columns also closes readiness on a Worker
      // whose D1 deployment has not applied the ActivityKit migration.
      await window.run(()=>db.prepare(`SELECT a.registration_operation_id,r.role_core_key_thumbprint,
-      p.challenge_json,w.consent_generation,e.provider_status
+      p.challenge_json,w.consent_generation,e.provider_status,u.revision
       FROM ordinary_activity_targets a LEFT JOIN ordinary_activity_roles r ON 0
       LEFT JOIN ordinary_activity_target_attempts p ON 0 LEFT JOIN ordinary_activity_consent_withdrawals w ON 0
-      LEFT JOIN ordinary_activity_end_attempts e ON 0 LIMIT 0`).all());
+      LEFT JOIN ordinary_activity_end_attempts e ON 0 LEFT JOIN ordinary_activity_update_attempts u ON 0 LIMIT 0`).all());
      need(await ownPair() && current());
      const body={version:1,ready:true,installation_id:credential.ha_install_id,platform,apns_environment:realm,
       token_role:ACTIVITY_ROLE,terminal_end_only:true};
@@ -120,6 +122,9 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
    }
    if (path.startsWith(ACTIVITY_TARGET_PREFIX)) {
     return await createOrdinaryActivityTargetHttp(db,encryptionKey,current,admitRealm)(request) ?? unavailable();
+   }
+   if (path===ACTIVITY_UPDATE_PATH || path===ACTIVITY_UPDATE_PATH+"/challenge") {
+    return await createOrdinaryActivityUpdateHttp(db,providers,encryptionKey,current)(request) ?? unavailable();
    }
    if (path===ACTIVITY_END_PATH || path.startsWith(ACTIVITY_END_PATH+"/")) {
     return await createOrdinaryActivityEndHttp(db,providers,encryptionKey,current)(request) ?? unavailable();

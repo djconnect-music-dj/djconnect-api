@@ -8,7 +8,7 @@ import {boundedWork} from "../watch-moment/service";
 import {admitOrdinaryAlertDelivery, ordinaryAskDJDecisionSQL, ordinaryAskDJEnabled, type OrdinaryAskDJFlags} from "./delivery";
 import {
  askDJPublicationKey, decodeAskDJOriginal, decodeAskDJProof, ordinaryAskDJSigningBytes,
- outboundAskDJAudience, outboundAskDJChallengeMs, outboundAskDJExpiryMs, outboundAskDJPath, outboundAskDJUnavailable,
+ outboundAskDJAudience, outboundAskDJChallengeMs, outboundAskDJExpiryMs, outboundAskDJPath,outboundMacAskDJPath, outboundAskDJUnavailable,
  type AskDJChallenge, type AskDJOriginal,
 } from "./ask-dj-wire";
 import {ordinaryAlertNowSQL as nowSQL, resolveOrdinaryPairedAlertIdentity} from "./paired-authority";
@@ -32,11 +32,15 @@ const livePublication="expires_at_ms>"+nowSQL+" AND challenge_deadline_ms>"+nowS
 export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknown, now=Date.now,
  fetcher:Fetcher=fetch):Promise<Response>|undefined {
  const resource=new URL(request.url).pathname;
- if (![outboundAskDJPath+"/challenge",outboundAskDJPath+"/dispatch",outboundAskDJPath+"/status"].includes(resource)) return undefined;
+ const path=[outboundAskDJPath,outboundMacAskDJPath].find(prefix=>
+  ["challenge","dispatch","status"].some(action=>resource===prefix+"/"+action));
+ if (!path) return undefined;
+ const platform=path===outboundMacAskDJPath ? "macos" : "ios";
  return (async()=>{
   try {
    const env=environment as AppEnv & OrdinaryAskDJFlags, db=env.DB;
-   const current=()=>env.DB===db && ordinaryAskDJEnabled(env);
+   const current=()=>env.DB===db && ordinaryAskDJEnabled(env)
+    && (platform==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1");
    need(current(),outboundAskDJUnavailable,503);
    need(request.method==="POST" && request.url===origin+resource && !request.headers.has("origin")
     && !request.headers.has("cookie"),"ordinary_ask_dj_route",404);
@@ -52,10 +56,10 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    }
    const input=await boundedWork(readFirstKeyBody(request,4096,true),signal);
    time();
-   const issuing=resource===outboundAskDJPath+"/challenge";
-   const reading=resource===outboundAskDJPath+"/status";
-   const proof=issuing ? null : await decodeAskDJProof(input);
-   const original=proof?.original ?? decodeAskDJOriginal(input);
+   const issuing=resource===path+"/challenge";
+   const reading=resource===path+"/status";
+   const proof=issuing ? null : await decodeAskDJProof(input,platform);
+   const original=proof?.original ?? decodeAskDJOriginal(input,platform);
    const at=time();
    need(original.created_at_ms<=at+outboundAskDJChallengeMs
     && (reading ? at-original.expires_at_ms<statusGraceMs : at<original.expires_at_ms),outboundAskDJUnavailable,403);
@@ -73,7 +77,7 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
       AND b.pairing_generation=? AND b.apns_environment=?`)
      .bind(original.ha_install_id,original.device_id,original.profile_binding,identity.credential.id,
       original.pairing_generation,original.apns_environment).first<Registration>();
-    need(recipient,noAdmission,403);
+    need(recipient?.client_type===platform,noAdmission,403);
     const decision=await admitOrdinaryAlertDelivery(db,{
      credentialId:identity.credential.id,transportOperationId:original.transport_operation_id,
      pairingGeneration:original.pairing_generation,profileBinding:original.profile_binding,

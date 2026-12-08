@@ -81,13 +81,25 @@ export function createVerifiedAppMomentDispatch(
 	limits: MomentPorts["limits"], now: MomentPorts["now"] = Date.now, fetcher: Fetcher = fetch,
 ) {
 	const topic = momentAlertTopics[clientType];
+	const unclaimedMacRecipient = async (installation:string,device:string) => {
+		if (clientType!=="macos") return;
+		const decision=await env.DB.prepare("SELECT 1 FROM ordinary_alert_consent_receipts WHERE ha_install_id=? AND device_id=? AND channel=?")
+			.bind(installation,device,CATEGORY).first();
+		need(!decision,"moment_opt_out",403);
+	};
+	const legacySender=existingRelaySender(env,now,fetcher);
 	const handler = createVerifiedMomentHandler({
 		db: env.DB, resolveProducer, limits, now,
-		send: existingRelaySender(env, now, fetcher),
+		send: (registration,payload,ctx)=>legacySender(registration,payload,{...ctx,async beforeFetch(){
+			const admitted=await ctx.beforeFetch();
+			await unclaimedMacRecipient(registration.ha_install_id,registration.device_id);
+			return admitted;
+		}}),
 		assertCurrent() { /* Recipient currentness is fenced in the final D1 query. */ },
 		async admitRecipient(event, action, signal) {
 			need(action === "send" && new RegExp(`^djconnect-${clientType}-[A-Za-z0-9]{12}$`).test(event.device_id),
 				"moment_recipient", 403);
+			await unclaimedMacRecipient(event.ha_install_id,event.device_id);
 			const result = await env.DB.prepare(`SELECT * FROM registrations
 				WHERE ha_install_id=? AND moment_owner_hash=? AND device_id=? AND client_type=?
 				AND topic=? AND app_bundle_id=? AND disabled=0 AND invalid=0 LIMIT 2`)
