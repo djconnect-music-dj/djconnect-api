@@ -2969,8 +2969,42 @@ def apple_push_worker_redirect_delta():
     return delta
 
 
-def read_before_apple_push_worker_redirect(name):
+PAIRED_TRANSPORT_EXPIRY_PATH = 'docs/rendezvous/paired-transport-expiry-source-delta-v1.json'
+PAIRED_TRANSPORT_EXPIRY_SOURCE = 'src/native-push/paired-transport.ts'
+PAIRED_TRANSPORT_EXPIRY_PIN = '82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b'
+PAIRED_TRANSPORT_EXPIRY_MAP = '5c7e19af639bde801b05406eeabc7fb08167d816d2d163d462d2f9143098c6a2'
+SOURCE_PROVENANCE.update(paired_transport_expiry_delta_sha256=PAIRED_TRANSPORT_EXPIRY_PIN,
+                         paired_transport_expiry_source_map_sha256=PAIRED_TRANSPORT_EXPIRY_MAP)
+
+
+def paired_transport_expiry_delta():
+    delta = pinned_working_proof(PAIRED_TRANSPORT_EXPIRY_PATH, PAIRED_TRANSPORT_EXPIRY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PAIRED_TRANSPORT_EXPIRY_SOURCE_ONLY'
+            and delta['base_source'] == '281e54f042c271900f8ce79f204c8225067fa6c2'
+            and delta['baseline_source_map_sha256'] == APPLE_PUSH_WORKER_REDIRECT_MAP
+            and delta['effective_source_map_sha256'] == PAIRED_TRANSPORT_EXPIRY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {PAIRED_TRANSPORT_EXPIRY_SOURCE})
+    return delta
+
+
+def read_before_paired_transport_expiry(name):
     raw = safe_path(name).read_bytes()
+    if name != PAIRED_TRANSPORT_EXPIRY_SOURCE:
+        return raw
+    change = paired_transport_expiry_delta()['changes'][name]
+    import base64
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and digest(previous) == change['before'])
+    return previous
+
+
+def read_before_apple_push_worker_redirect(name):
+    raw = read_before_paired_transport_expiry(name)
     if name not in APPLE_PUSH_WORKER_REDIRECT_INPUTS['changes'] | APPLE_PUSH_WORKER_REDIRECT_INPUTS['reference_changes']:
         return raw
     delta = apple_push_worker_redirect_delta()
@@ -3471,6 +3505,13 @@ def baseline():
         sources[name] = pin
     require(source_map_digest(sources) == APPLE_PUSH_WORKER_REDIRECT_MAP)
     refs[APPLE_PUSH_WORKER_REDIRECT_PATH] = APPLE_PUSH_WORKER_REDIRECT_PIN
+    expiry = paired_transport_expiry_delta()
+    name = PAIRED_TRANSPORT_EXPIRY_SOURCE
+    change = expiry['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_paired_transport_expiry(name)))
+    sources[name] = change['after']
+    require(source_map_digest(sources) == PAIRED_TRANSPORT_EXPIRY_MAP)
+    refs[PAIRED_TRANSPORT_EXPIRY_PATH] = PAIRED_TRANSPORT_EXPIRY_PIN
     return sources, refs
 
 

@@ -16,9 +16,11 @@ let core: CryptoKeyPair;
 let credential: Awaited<ReturnType<typeof issueInstallToken>>;
 let original: Record<string, unknown>;
 
-function post(action: string, value: unknown, token = credential.token) {
+function post(action: string, value: unknown, token = credential.token, statusVersion?: string) {
+ const headers = new Headers({authorization: "Bearer " + token, "content-type": "application/json"});
+ if (statusVersion) headers.set("X-DJConnect-Paired-Transport-Status", statusVersion);
  return handler(new Request("https://api.djconnect.dev" + pairedTransportPrefix + action, {
-  method: "POST", headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value),
+  method: "POST", headers, body: canonical(value),
  }));
 }
 
@@ -148,7 +150,7 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   const recovered = await post("register", proof);
   expect(recovered.status).toBe(200);
   expect(await recovered.json()).toEqual(recorded);
-  expect(await (await post("status",statusRequest)).json()).toMatchObject({state:"registered"});
+  expect(await (await post("status",statusRequest,credential.token,"2")).json()).toMatchObject({state:"registered"});
   expect((await post("register", {...proof, apple_proof: {...proof.apple_proof, key_id_b64: btoa("1".repeat(32))}})).status).toBe(409);
   expect((await post("challenge", original)).status).toBe(409);
   await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(Date.now()-1).run();
@@ -156,7 +158,7 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?")
    .bind(recorded.evidence_expires_at_ms).run();
   await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=1 WHERE run_id='101'").run();
-  expect(await (await post("status",statusRequest)).json()).toMatchObject({state:"stale"});
+  expect(await (await post("status",statusRequest,credential.token,"2")).json()).toMatchObject({state:"stale"});
   expect((await post("register", proof)).status).toBe(409);
  });
 
@@ -174,10 +176,14 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   const challenge = await (await post("challenge", original)).json();
   const previous = {version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};
   const next = {...original,operation_id:"renewed-original"};
-  expect(await (await post("status", previous)).json()).toMatchObject({state:"pending"});
+  const confirmedStatus = (value: unknown) => post("status", value, credential.token, "2");
+  expect(await (await confirmedStatus(previous)).json()).toMatchObject({state:"pending"});
   expect((await post("challenge",next)).status).toBe(409);
-  await env.DB.prepare("UPDATE native_paired_transport_originals SET challenge_expires_at_ms=?").bind(Date.now()-1).run();
+  const expiry = Date.now()-1;
+  await env.DB.prepare("UPDATE native_paired_transport_originals SET challenge_expires_at_ms=?").bind(expiry).run();
   expect(await (await post("status",previous)).json()).toMatchObject({state:"expired"});
+  expect(await (await confirmedStatus(previous)).json()).toEqual({version:1,state:"expired_unregistered",expires_at_ms:expiry});
+  expect(await (await confirmedStatus({...previous,pair_binding:"d".repeat(64)})).json()).toMatchObject({state:"absent"});
   const contenders = await Promise.all([post("challenge",next),post("challenge",{...next,operation_id:"another-original"})]);
   expect(contenders.map(item => item.status).sort()).toEqual([200,409]);
   const renewed = await contenders.find(item => item.status===200)!.json<{operation_id:string;challenge_nonce:string}>();
@@ -185,7 +191,8 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect((await post("register",await signedRegister(challenge))).status).toBe(409);
   expect((await post("challenge",original)).status).toBe(409);
   expect((await post("retire",previous)).status).toBe(200);
-  expect(await (await post("status",{...previous,operation_id:renewed.operation_id})).json()).toMatchObject({state:"retired"});
+  expect(await (await confirmedStatus(previous)).json()).toMatchObject({state:"retired"});
+  expect(await (await confirmedStatus({...previous,operation_id:renewed.operation_id})).json()).toMatchObject({state:"retired"});
   expect((await post("challenge",{...original,operation_id:"after-withdrawal"})).status).toBe(409);
   expect((await post("challenge",{...original,operation_id:"new-pair",pairing_generation:"genuine-new-pair"})).status).toBe(200);
  });

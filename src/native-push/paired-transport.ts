@@ -114,6 +114,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    if (action === "status") {
     hex(input.pair_binding);
     const row = await db.prepare(`SELECT CASE WHEN p.operation_id IS NULL THEN 'absent' WHEN p.retirement_reason='withdrawn' THEN 'retired'
+      WHEN ?=1 AND p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}
+       AND (p.retired=0 OR p.retirement_reason='expired') THEN 'expired_unregistered'
       WHEN p.retired=1 OR (p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}) THEN 'expired'
       WHEN p.receipt_json IS NULL THEN 'pending'
       WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL}
@@ -122,7 +124,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      FROM install_tokens t LEFT JOIN native_paired_transport_originals p ON p.credential_id=t.id AND p.credential_hash=t.token_hash
       AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
      WHERE t.id=? AND t.token_hash=? AND t.ha_install_id=? AND t.disabled=0`)
-     .bind(input.operation_id,input.pair_binding,...principal).first<{state:string;expires_at_ms:number|null}>();
+     .bind(request.headers.get("X-DJConnect-Paired-Transport-Status") === "2" ? 1 : 0,
+      input.operation_id,input.pair_binding,...principal).first<{state:string;expires_at_ms:number|null}>();
     need(row && live(), "native_transport_original_conflict", 409);
     return Response.json({version:1,state:row.state,expires_at_ms:row.expires_at_ms},{headers:responseHeaders});
    }

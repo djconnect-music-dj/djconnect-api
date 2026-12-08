@@ -226,7 +226,7 @@ class PreparationTests(unittest.TestCase):
                          *v.ORDINARY_PAIRED_ENROLLMENT_REFERENCES,
                          v.ORDINARY_APPLE_PUSH_PRODUCTION_PATH,
                          *(name for paths in v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS.values() for name in paths),
-                         v.APPLE_PUSH_WORKER_REDIRECT_PATH,
+                         v.APPLE_PUSH_WORKER_REDIRECT_PATH, v.PAIRED_TRANSPORT_EXPIRY_PATH,
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
@@ -367,6 +367,9 @@ class PreparationTests(unittest.TestCase):
             pinned.update(redirect['source_additions'])
             for changes in (redirect['changes'], redirect['reference_changes']):
                 pinned.update({name: change['after'] for name, change in changes.items()})
+            expiry = v.paired_transport_expiry_delta()
+            pinned[v.PAIRED_TRANSPORT_EXPIRY_PATH] = v.PAIRED_TRANSPORT_EXPIRY_PIN
+            pinned.update({name: change['after'] for name, change in expiry['changes'].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -476,7 +479,12 @@ class PreparationTests(unittest.TestCase):
         redirect = v.apple_push_worker_redirect_delta()
         self.assertIs(redirect['production_effect_authorized'], False)
         self.assertEqual(redirect['baseline_source_map_sha256'], delta['effective_source_map_sha256'])
-        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), redirect['effective_source_map_sha256'])
+        expiry = v.paired_transport_expiry_delta()
+        self.assertIs(expiry['production_effect_authorized'], False)
+        self.assertEqual(expiry['baseline_source_map_sha256'], redirect['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), expiry['effective_source_map_sha256'])
+        name = v.PAIRED_TRANSPORT_EXPIRY_SOURCE
+        self.assertEqual(v.digest(v.read_before_paired_transport_expiry(name)), expiry['changes'][name]['before'])
         self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),
                          delta['changes']['src/apns.ts']['before'])
         changed = copy.deepcopy(self.plan)
