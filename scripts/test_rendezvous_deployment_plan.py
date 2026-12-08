@@ -228,6 +228,9 @@ class PreparationTests(unittest.TestCase):
                          *(name for paths in v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS.values() for name in paths),
                          v.APPLE_PUSH_WORKER_REDIRECT_PATH, v.PAIRED_TRANSPORT_EXPIRY_PATH,
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
+                         v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
+                         'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json',
+                         *(name for paths in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.values() for name in paths),
                          *v.ORG_GOVERNANCE_SOURCES, *v.ORG_GOVERNANCE_REFERENCES,
                          v.ORG_GOVERNANCE_DELTA_PATH,
                          v.POLICY40533_DELTA_PATH, *v.POLICY40533_REFERENCE_ADDITIONS, v.CANONICAL_PIN_DELTA_PATH, v.NATIVE_WIDGET_DELTA_PATH, v.COUNTER_WIDGET_DELTA_PATH, v.ACK_BOUNDS_DELTA_PATH, v.UNIQUE_APPLE_DELTA_PATH, *v.UNIQUE_APPLE_ADDITIONS, *v.NATIVE_WIDGET_CHANGES, *v.NATIVE_WIDGET_ADDITIONS, *v.NATIVE_WIDGET_REFERENCE_CHANGES, *v.NATIVE_WIDGET_REFERENCE_ADDITIONS, v.API_CORE_IDENTITY_DELTA_PATH, v.API_ORG_RELEASE_DELTA_PATH, v.API_ORG_CORE_AUTHORITY_DELTA_PATH,
@@ -370,6 +373,11 @@ class PreparationTests(unittest.TestCase):
             expiry = v.paired_transport_expiry_delta()
             pinned[v.PAIRED_TRANSPORT_EXPIRY_PATH] = v.PAIRED_TRANSPORT_EXPIRY_PIN
             pinned.update({name: change['after'] for name, change in expiry['changes'].items()})
+            workflow = v.runtime_dependency_lower_chain_delta()
+            pinned[v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH] = v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN
+            pinned['qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'] = workflow['provenance_sha256']
+            for role in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS:
+                pinned.update({name: change['after'] for name, change in workflow[role].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -479,10 +487,18 @@ class PreparationTests(unittest.TestCase):
         redirect = v.apple_push_worker_redirect_delta()
         self.assertIs(redirect['production_effect_authorized'], False)
         self.assertEqual(redirect['baseline_source_map_sha256'], delta['effective_source_map_sha256'])
+        refresh = v.runtime_dependency_lower_chain_delta()
+        current = self.plan['source_hashes']
+        self.assertEqual(v.source_map_digest(current), refresh['effective_source_map_sha256'])
+        previous = dict(current)
+        for name, change in refresh['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_runtime_dependency_lower_chain(name)), change['before'])
+            previous[name] = change['before']
         expiry = v.paired_transport_expiry_delta()
         self.assertIs(expiry['production_effect_authorized'], False)
         self.assertEqual(expiry['baseline_source_map_sha256'], redirect['effective_source_map_sha256'])
-        self.assertEqual(v.source_map_digest(self.plan['source_hashes']), expiry['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(previous), expiry['effective_source_map_sha256'])
         name = v.PAIRED_TRANSPORT_EXPIRY_SOURCE
         self.assertEqual(v.digest(v.read_before_paired_transport_expiry(name)), expiry['changes'][name]['before'])
         self.assertEqual(v.digest(v.read_before_ordinary_apple_push_production('src/apns.ts')),
@@ -490,6 +506,18 @@ class PreparationTests(unittest.TestCase):
         changed = copy.deepcopy(self.plan)
         changed['reference_hashes']['deployment/apple-push-production.json'] = '0' * 64
         self.rejects(changed)
+
+    def test_latest_dependency_refresh_keeps_qualification_closed_and_exact(self):
+        delta = v.runtime_dependency_lower_chain_delta()
+        self.assertIs(delta['production_effect_authorized'], False)
+        result = v.validate(self.plan)
+        self.assertIs(result['activation_allowed'], False)
+        self.assertEqual(result['open_gate_count'], 22)
+        promoted = {**delta, 'production_effect_authorized': True}
+        self.rejects_changed_proof(v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH, promoted)
+        changed = copy.deepcopy(delta)
+        changed['changes']['unreviewed-path'] = {'before': 'a' * 64, 'after': 'b' * 64}
+        self.rejects_changed_proof(v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH, changed)
 
     def test_portable_moments_runtime_retains_historical_bytes_and_rejects_tampering(self):
         delta = v.portable_moments_runtime_delta()

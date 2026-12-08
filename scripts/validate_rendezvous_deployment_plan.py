@@ -2969,6 +2969,58 @@ def apple_push_worker_redirect_delta():
     return delta
 
 
+RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH = 'docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN = '731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP = 'ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS = {
+    'changes': {
+        'package-lock.json',
+        'package.json',
+        'rendezvous-build-inputs.json',
+        'scripts/qualify_rendezvous_product_build.mjs',
+    },
+    'reference_changes': {
+        'THIRD_PARTY_NOTICES.md',
+        'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+        'coordinator/host-app-wake/source-manifest.json',
+        'coordinator/installation-principal/source-manifest.json',
+        'coordinator/installation-registry/source-manifest.json',
+        'coordinator/principal-possession/source-manifest.json',
+        'coordinator/rich-delivery/source-manifest.json',
+        'coordinator/rich-session/source-manifest.json',
+        'coordinator/worker-do/source-manifest.json',
+        'qualification/watch-moment/source-manifest.json',
+    },
+    'other_changes': set(),
+}
+SOURCE_PROVENANCE.update(runtime_dependency_lower_chain_delta_sha256=RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN,
+                         runtime_dependency_lower_chain_source_map_sha256=RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP)
+
+
+def runtime_dependency_lower_chain_delta():
+    delta = pinned_working_proof(RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH, RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'provenance_sha256',
+                           *RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_RUNTIME_DEPENDENCIES_NOT_ACTIVATION'
+            and delta['base_source'] == '4e48fda9dc80f6eab20930a6d1b75c9feaf676f9'
+            and delta['baseline_source_map_sha256'] == PAIRED_TRANSPORT_EXPIRY_MAP
+            and delta['effective_source_map_sha256'] == RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.items()))
+    return delta
+
+
+def read_before_runtime_dependency_lower_chain(name):
+    raw = safe_path(name).read_bytes()
+    for role, paths in RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.items():
+        if name in paths:
+            change = runtime_dependency_lower_chain_delta()[role][name]
+            return restore_pinned_dependency_input(raw, change)
+    return raw
+
+
 PAIRED_TRANSPORT_EXPIRY_PATH = 'docs/rendezvous/paired-transport-expiry-source-delta-v1.json'
 PAIRED_TRANSPORT_EXPIRY_SOURCE = 'src/native-push/paired-transport.ts'
 PAIRED_TRANSPORT_EXPIRY_PIN = '82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b'
@@ -2992,7 +3044,7 @@ def paired_transport_expiry_delta():
 
 
 def read_before_paired_transport_expiry(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_runtime_dependency_lower_chain(name)
     if name != PAIRED_TRANSPORT_EXPIRY_SOURCE:
         return raw
     change = paired_transport_expiry_delta()['changes'][name]
@@ -3512,6 +3564,37 @@ def baseline():
     sources[name] = change['after']
     require(source_map_digest(sources) == PAIRED_TRANSPORT_EXPIRY_MAP)
     refs[PAIRED_TRANSPORT_EXPIRY_PATH] = PAIRED_TRANSPORT_EXPIRY_PIN
+    workflow = runtime_dependency_lower_chain_delta()
+    for mapping, changes in ((sources, workflow['changes']), (refs, workflow['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_runtime_dependency_lower_chain(name)))
+            mapping[name] = change['after']
+    for name in workflow['other_changes']:
+        read_before_runtime_dependency_lower_chain(name)
+    require(source_map_digest(sources) == RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP)
+    provenance_path = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'
+    predecessor_path = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json'
+    previous = pinned_working_proof(predecessor_path, refs[predecessor_path])
+    current = pinned_working_proof(provenance_path, workflow['provenance_sha256'])
+    require(set(current) == set(previous) and current['scope'] == workflow['scope']
+            and current['previous_provenance_sha256'] == refs[predecessor_path]
+            and current['previous_lock_sha256'] == previous['dependency_lock_sha256']
+            and current['dependency_lock_sha256'] == sources['package-lock.json']
+            and current['real_native_or_production_effect'] is False
+            and set(current['installed_inputs_sha256']) == set(previous['installed_inputs_sha256']))
+    changed = {path: {'before': pin, 'after': current['installed_inputs_sha256'][path]}
+               for path, pin in previous['installed_inputs_sha256'].items()
+               if current['installed_inputs_sha256'][path] != pin}
+    require(len(changed) == 8 and all(path.startswith('node_modules/cbor/lib/') for path in changed)
+            and changed == current['installed_changes']
+            and current['unchanged_installed_inputs'] == len(current['installed_inputs_sha256']) - len(changed))
+    lock = decode(safe_path('package-lock.json').read_bytes())['packages']
+    require([p['path'] for p in current['packages']] == [p['path'] for p in previous['packages']])
+    for package in current['packages']:
+        require(package['version'] == lock[package['path']]['version']
+                and package['integrity'] == lock[package['path']]['integrity'])
+    refs[provenance_path] = workflow['provenance_sha256']
+    refs[RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH] = RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN
     return sources, refs
 
 

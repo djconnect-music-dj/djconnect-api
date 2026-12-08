@@ -4,8 +4,8 @@
   "Core_passive_contract_sha256": "af201f6a74f358b09460f3cea026b6104aef93d54d8ac9ea05bac32d43874492",
   "owning_Core_join_sha256": "39b9c478a95df770d889fcae5071bef5143a3b8afa695f313e36fb6866257347",
   "Worker_only_assessment_sha256": "a58edbda51815f31ed439b1b8ae541af94b742b1c221be934a72f745d088c54a",
-  "wrangler_version": "4.168.0",
-  "wrangler_schema_sha256": "0d2f4b522411368767edecaa4eacf6a279eb45dcdec3142e6920ac0f4dcf6ec8",
+  "wrangler_version": "4.170.0",
+  "wrangler_schema_sha256": "8d04dd0ace5ace2f2b4c7d31b6d0edac60c128f4197c77b50df9f85b7875f96d",
   "inputs_sha256": {
     "coordinator/worker-do/README.md": "aefdde3b3fc45602ef486082c0fdd8b650b973408f864ea2bfc6e811b71cd42b",
     "coordinator/worker-do/build-source.mjs": "2d120315d01ff3d7d828b990176a36d245e8e6034299eaae062d92bac0029e00",
@@ -17,7 +17,7 @@
     "coordinator/worker-do/registry.ts": "de457d315db7746be016a202c35a5eb3e4de4064d7a37d688dd68c29968a187b",
     "coordinator/worker-do/worker.ts": "8a007aca2501c7a9f685a10b59db2117d4fa8563a484729bc6703aa261d6a4ca",
     ".github/workflows/worker-do-registry-source.yml": "b92235c93ff1a277d35800f2cc6637c2d8f88e230bed2656cc9b711d60d2eea2",
-    "package-lock.json": "de2920258217344b975af61f1b473e99a69006b8eac6127b8cceefe2363ade5c",
+    "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "src/surface-push/issuer-wire.ts": "c46e0a42e03a49321c8934bc49eb88b6589a7d0506784f771b722d0f6a56a2d8"
