@@ -1,5 +1,6 @@
 import { canonical, need } from "../surface-push/wire";
 import { closed, hex, id } from "../surface-push/issuer-wire";
+import { ACTIVITY_UPDATE_SCOPE } from "../host-wake-receiving/ordinary-distribution";
 
 export const ACTIVITY_TARGET_PREFIX = "/v1/push/live-activity/ordinary/target/";
 export const ACTIVITY_ROLE = "live_activity_update";
@@ -14,6 +15,7 @@ export interface ActivityTargetOriginal {
  readonly transport_operation_id:string;
  readonly operation_id:string;
  readonly role_core_key_thumbprint:string;
+ readonly update_scope?:typeof ACTIVITY_UPDATE_SCOPE;
  readonly platform:"ios"|"ipados";
  readonly apns_environment:"sandbox"|"production";
  readonly owner_binding_sha256:string;
@@ -42,7 +44,9 @@ export interface ActivityTargetChallenge {
 }
 
 export function decodeActivityTargetOriginal(value:unknown,now:number):ActivityTargetOriginal {
- closed(value,originalFields);
+ const hasUpdate=value!==null && typeof value==="object" && Object.hasOwn(value,"update_scope");
+ closed(value,hasUpdate ? [...originalFields,"update_scope"] : originalFields);
+ need(!hasUpdate || value.update_scope===ACTIVITY_UPDATE_SCOPE);
  need(value.version===1 && value.token_role===ACTIVITY_ROLE &&
   (value.platform==="ios" || value.platform==="ipados") &&
   (value.apns_environment==="sandbox" || value.apns_environment==="production"));
