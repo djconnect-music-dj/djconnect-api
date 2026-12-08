@@ -782,7 +782,7 @@ async function applePushWorkerRedirectLayer(){
 }
 
 const runtimeDependencyLowerChainPath='docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json';
-const runtimeDependencyLowerChainPin='be24c83b9a3dbdd235ac2ccca062e9ddb134d8ff6b75b46892d2557b19b91d59';
+const runtimeDependencyLowerChainPin='6ec69ce6f016a63d25ec584ff536273cef89576286fbb43767923691c29a20fe';
 const runtimeDependencyLowerChainInputs={
  "changes": [
   "package-lock.json",

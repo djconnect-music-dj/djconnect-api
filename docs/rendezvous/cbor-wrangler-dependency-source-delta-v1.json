@@ -233,8 +233,13 @@
     },
     "coordinator/installation-registry/source-manifest.json": {
       "before": "6960508ae04246dd53bec93390650664d4ba0440221b6a71b6d0296577991a93",
-      "after": "70d038204bb05e2d768af6bcbb1b88a0ffb43e762b857acd68b6fa8d63dc41b8",
+      "after": "8c72a9bdd3871db251b9905bd474a44f9bea3f1ba7d65196e95341dd5036dbd1",
       "revert": [
+        {
+          "offset": 240,
+          "remove": 129,
+          "restore": "  \"wrangler_version\": \"4.168.0\",\n  \"wrangler_schema_sha256\": \"0d2f4b522411368767edecaa4eacf6a279eb45dcdec3142e6920ac0f4dcf6ec8\",\n"
+        },
         {
           "offset": 2631,
           "remove": 93,
@@ -277,8 +282,13 @@
     },
     "coordinator/worker-do/source-manifest.json": {
       "before": "98717fda4d912cce418f1a888846f74dd5999d9756634fbc462930f70d18adea",
-      "after": "0b89ead5f407316b304b777476df1bf88019148e6351b31cfe83086b804245bf",
+      "after": "0f50de475488d60f42dd699aa219989ecf9e49981b070d80c87cea00a0182cfd",
       "revert": [
+        {
+          "offset": 417,
+          "remove": 129,
+          "restore": "  \"wrangler_version\": \"4.168.0\",\n  \"wrangler_schema_sha256\": \"0d2f4b522411368767edecaa4eacf6a279eb45dcdec3142e6920ac0f4dcf6ec8\",\n"
+        },
         {
           "offset": 1742,
           "remove": 93,
