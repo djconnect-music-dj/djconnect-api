@@ -26,7 +26,7 @@
     "src/watch-moment/wire.ts"
   ],
   "inputs_sha256": {
-    ".github/workflows/watch-moment-alert-source.yml": "da7f08d284fa8c9d24134f4aa00bc7d962406105f41551bc752064dfda79f007",
+    ".github/workflows/watch-moment-alert-source.yml": "5ce98bcf1348dcc59d4cbb05f7380585a8baa927ae0b9836ecc6888333cbe87e",
     "docs/push/WATCH_MOMENT_ALERT_TRANSPORT_V1.md": "0f88dc4b70e622ba46679255596128e2fb3b2c5d06485244c4586d6b6a3471dc",
     "docs/push/watch-moment-alert-proposal-v1.json": "236f9a840015463e8d2f6962c7f759bb6bc24999c373ec697a076b9632da982c",
     "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a",

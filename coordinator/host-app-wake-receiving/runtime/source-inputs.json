@@ -193,7 +193,7 @@
     "schema/source181.sql"
   ],
   "inputs_sha256": {
-    ".github/workflows/host-app-wake-receiving.yml": "b5b58104dedb47a98b8bd3eef64ffeb0a9f2a9eec4a22f604c7bafd251bcc843",
+    ".github/workflows/host-app-wake-receiving.yml": "5394e1aee33b66efb8706a1216fab62b124c32a47c83aaf100088ba2514191b4",
     "LICENSE": "9056c5ecea9aa888ff0a79e9b07a91470a5c2e782dc9ba1774dce70aae031d44",
     "THIRD_PARTY_NOTICES.md": "2ad76dbe5fb06df078a6fefa7efedd46f8735f10c196c899bd13fc3c1ae97ff6",
     "coordinator/host-app-wake-receiving/authorization-resolve.ts": "f4ad510f625fb557c700a475157f0530796dfb84fa2d3179b68a06c52426a744",
