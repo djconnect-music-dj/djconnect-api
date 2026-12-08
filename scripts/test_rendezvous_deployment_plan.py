@@ -499,7 +499,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
-            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -521,6 +521,9 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(current[name], change['after'])
             self.assertEqual(v.digest(v.read_before_shared_alert_provider(name)), change['before'])
             current[name] = change['before']
+        for name, pin in shared_alert['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
         action_refresh = v.workflow_action_dependency_delta()
         self.assertEqual(action_refresh['baseline_source_map_sha256'], renewal['effective_source_map_sha256'])
         self.assertEqual(v.source_map_digest(current), action_refresh['effective_source_map_sha256'])
@@ -980,7 +983,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
-            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
