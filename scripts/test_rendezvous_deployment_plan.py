@@ -228,6 +228,8 @@ class PreparationTests(unittest.TestCase):
                          *(name for paths in v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS.values() for name in paths),
                          v.APPLE_PUSH_WORKER_REDIRECT_PATH, v.PAIRED_TRANSPORT_EXPIRY_PATH,
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
+                         v.PAIRED_TRANSPORT_RENEWAL_PATH, *v.PAIRED_TRANSPORT_RENEWAL_CHANGES,
+                         *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS, *v.PAIRED_TRANSPORT_RENEWAL_REFERENCES,
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
                          'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json',
                          *(name for paths in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.values() for name in paths),
@@ -378,6 +380,11 @@ class PreparationTests(unittest.TestCase):
             pinned['qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'] = workflow['provenance_sha256']
             for role in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS:
                 pinned.update({name: change['after'] for name, change in workflow[role].items()})
+            renewal = v.paired_transport_renewal_delta()
+            pinned[v.PAIRED_TRANSPORT_RENEWAL_PATH] = v.PAIRED_TRANSPORT_RENEWAL_PIN
+            pinned.update(renewal['source_additions'])
+            for changes in (renewal['changes'], renewal['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -477,6 +484,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -488,7 +496,16 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(redirect['production_effect_authorized'], False)
         self.assertEqual(redirect['baseline_source_map_sha256'], delta['effective_source_map_sha256'])
         refresh = v.runtime_dependency_lower_chain_delta()
-        current = self.plan['source_hashes']
+        renewal = v.paired_transport_renewal_delta()
+        self.assertIs(renewal['production_effect_authorized'], False)
+        self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
+        current = dict(self.plan['source_hashes'])
+        self.assertEqual(v.source_map_digest(current), renewal['effective_source_map_sha256'])
+        for name, change in renewal['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        for name in renewal['source_additions']:
+            del current[name]
         self.assertEqual(v.source_map_digest(current), refresh['effective_source_map_sha256'])
         previous = dict(current)
         for name, change in refresh['changes'].items():
@@ -911,6 +928,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_ASK_DJ_OUTBOUND_ADDITIONS
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
+            | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:

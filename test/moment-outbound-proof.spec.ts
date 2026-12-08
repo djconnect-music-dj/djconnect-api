@@ -10,6 +10,7 @@ import revocationsSchema from "../migrations/0024_ordinary_push_revocations.sql?
 import receiptSchema from "../migrations/0025_ordinary_push_receipt_capability.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
+import renewalSchema from "../migrations/0036_paired_transport_apple_status.sql?raw";
 import challengeSchema from "../migrations/0030_portable_moment_outbound_challenges.sql?raw";
 import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?raw";
 import alertProfileSchema from "../migrations/0032_ordinary_alert_profile_bindings.sql?raw";
@@ -49,7 +50,8 @@ vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs", asyn
   // Only Apple's external verification is modeled. Both API routes, the Core signature, the
   // protected build join, ordinary registration, and the final D1 provider fence are real.
   return {bundle_version: signed.build, public_key_spki_b64: "fixture-modeled-apple-key",
-   launch_validation_category_b64: signed.category, expires: Date.now()+60_000, statusExpiresAt: Date.now()+60_000};
+   launch_validation_category_b64: signed.category, expires: Date.now()+60_000, statusExpiresAt: Date.now()+60_000,
+   receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
  }};
 });
 
@@ -231,7 +233,7 @@ async function issueAskDJ(original:AskDJOriginal) {
 describe("Portable Moments — same attested pair, exact recipient opt-in and one provider effect", () => {
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
-   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, challengeSchema, alertConsentSchema, alertProfileSchema,
+   revocationsSchema, receiptSchema, distributionSchema, pairedSchema, renewalSchema, challengeSchema, alertConsentSchema, alertProfileSchema,
    alertRotationSchema, askDJDeliverySchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();

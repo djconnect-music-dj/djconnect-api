@@ -6,6 +6,8 @@ import { consumeFirstKeyApple, createWidgetFirstKeyAppleVerifier } from "./first
 import { readFirstKeyBody } from "./first-key-service";
 import { authenticateInstallation } from "./installation-publisher";
 import { widgetInstallationTarget } from "./installation-policy";
+import { refreshAppleReceiptCertificateStatus } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
+import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 
 export const pairedTransportPrefix = "/v1/push/native/installation/transport/";
 const registerPath = pairedTransportPrefix + "register";
@@ -20,6 +22,8 @@ const originalGuard = "credential_id=? AND credential_hash=? AND ha_install_id=?
 const originalFields = ["version", "operation_id", "pairing_generation", "pair_binding", "owner_binding",
  "device_binding", "core_key_thumbprint", "client_type", "apns_environment"] as const;
 const responseHeaders = {"cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff"};
+const renewalLeadMs = 300_000;
+const renewalRetryMs = 60_000;
 
 interface OriginalRow {
  original_json: string;
@@ -28,10 +32,98 @@ interface OriginalRow {
  receipt_json: string | null;
  evidence_expires_at_ms: number | null;
  apple_policy_sha256: string | null;
+ apple_key_sha256: string | null;
+ distribution_receipt_sha256: string | null;
+}
+interface RenewalRow {
+ receipt_json: string;
+ core_public_spki: string;
+ distribution_receipt_sha256: string;
+ evidence_expires_at_ms: number;
+ apple_evidence_expires_at_ms: number;
+ issuer_b64: string;
+ signer_b64: string;
+}
+
+export function pairedTransportRenewalBytes(operation: string, pairBinding: string, previousExpiry: number) {
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-INSTALLATION-PAIRED-TRANSPORT-RENEWAL-V1", "POST", pairedTransportPrefix + "renew",
+  operation,pairBinding,previousExpiry,
+ ])));
+}
+
+async function renewAppleStatus(db: D1Database, scope: [string, string, string, string], pairBinding: string,
+ previousExpiry: number, signature: Uint8Array<ArrayBuffer>,
+ request: Request, live: () => boolean) {
+ const [credentialId, credentialHash, installation, operation] = scope;
+ const exactPair = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.pair_binding=?
+  AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL
+  AND json_extract(p.original_json,'$.client_type')='ios'
+  AND EXISTS(SELECT 1 FROM install_tokens t WHERE t.id=p.credential_id AND t.ha_install_id=p.ha_install_id
+   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${ordinaryPairedMobileDistributionSQL}`;
+ const params = [credentialId,credentialHash,installation,operation,pairBinding];
+ const window = new RequestWindow(Date.now, AbortSignal.any([request.signal,AbortSignal.timeout(8_000)]));
+ const reply = (expiry: number) => Response.json({
+  version: 1, state: "registered", expires_at_ms: expiry,
+ }, {headers: responseHeaders});
+ try {
+  const row = await window.run(()=>db.prepare(`SELECT p.receipt_json,p.core_public_spki,p.distribution_receipt_sha256,p.evidence_expires_at_ms,
+   s.apple_evidence_expires_at_ms,s.issuer_b64,s.signer_b64
+   FROM native_paired_transport_originals p JOIN native_paired_transport_apple_status s
+    ON s.credential_id=p.credential_id AND s.operation_id=p.operation_id WHERE ${exactPair}`)
+   .bind(...params).first<RenewalRow>());
+  const at = window.check();
+  need(row && live() && at < row.apple_evidence_expires_at_ms &&
+   row.evidence_expires_at_ms <= row.apple_evidence_expires_at_ms &&
+   previousExpiry <= row.evidence_expires_at_ms, "native_transport_apple_renewal_unavailable", 409);
+  const spki = decodeBase64(row.core_public_spki,91);
+  need(spki.length === 91,"native_transport_core_proof_required",403);
+  const key = await window.run(()=>crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]));
+  const transcript = pairedTransportRenewalBytes(operation,pairBinding,previousExpiry);
+  need(await window.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,transcript)) &&
+   live(), "native_transport_core_proof_required",403);
+  if (row.evidence_expires_at_ms > at + renewalLeadMs) return reply(row.evidence_expires_at_ms);
+  need(previousExpiry === row.evidence_expires_at_ms,"native_transport_apple_renewal_unavailable",409);
+
+  const snapshot = `${exactPair} AND p.evidence_expires_at_ms=? AND p.receipt_json=? AND p.core_public_spki=?
+   AND p.distribution_receipt_sha256=?`;
+  const snapshotParams = [...params,row.evidence_expires_at_ms,row.receipt_json,row.core_public_spki,row.distribution_receipt_sha256];
+  const claim = await window.run(()=>db.prepare(`UPDATE native_paired_transport_apple_status
+   SET retry_after_ms=? WHERE credential_id=? AND operation_id=? AND retry_after_ms<=${nowSQL}
+    AND apple_evidence_expires_at_ms=? AND apple_evidence_expires_at_ms>${nowSQL}
+    AND EXISTS(SELECT 1 FROM native_paired_transport_originals p WHERE ${snapshot}) RETURNING retry_after_ms`)
+   .bind(at + renewalRetryMs,credentialId,operation,row.apple_evidence_expires_at_ms,...snapshotParams)
+   .first<{retry_after_ms:number}>());
+  need(claim && live(), "native_transport_apple_renewal_unavailable", 409);
+  const status = await refreshAppleReceiptCertificateStatus({issuer_b64:row.issuer_b64,signer_b64:row.signer_b64},window,fetch);
+  const expires = Math.min(row.apple_evidence_expires_at_ms,status.expiresAt);
+  need(live() && expires > Math.max(window.check(),row.evidence_expires_at_ms), "native_transport_apple_renewal_unavailable", 409);
+  const receipt = canonical({...JSON.parse(row.receipt_json),evidence_expires_at_ms:expires});
+  const updated = await window.run(()=>db.prepare(`UPDATE native_paired_transport_originals AS p
+    SET evidence_expires_at_ms=?,receipt_json=? WHERE ${snapshot} AND ?>${nowSQL}
+    AND EXISTS(SELECT 1 FROM native_paired_transport_apple_status s
+     WHERE s.credential_id=p.credential_id AND s.operation_id=p.operation_id
+      AND s.retry_after_ms=? AND s.apple_evidence_expires_at_ms=? AND s.apple_evidence_expires_at_ms>=?)
+    RETURNING evidence_expires_at_ms`)
+   .bind(expires,receipt,...snapshotParams,expires,claim.retry_after_ms,row.apple_evidence_expires_at_ms,expires)
+   .first<{evidence_expires_at_ms:number}>());
+  need(updated?.evidence_expires_at_ms === expires && live() && window.check() < expires,
+   "native_transport_apple_renewal_unavailable", 409);
+  return reply(expires);
+ } finally {
+  window.close();
+ }
 }
 
 export function pairedTransportSigningBytes(challenge: unknown, original: unknown): Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([domain, "POST", registerPath, challenge, original])));
+}
+
+export function pairedTransportRestoreBytes(operation: string, pairBinding: string, proofHash: string): Uint8Array<ArrayBuffer> {
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-INSTALLATION-PAIRED-TRANSPORT-RESTORE-EVIDENCE-V1", "POST", pairedTransportPrefix + "restore-evidence",
+  operation,pairBinding,proofHash,
+ ])));
 }
 
 function decodeBase64(value: unknown, maxBytes: number): Uint8Array<ArrayBuffer> {
@@ -56,17 +148,28 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
   try {
    const path = new URL(request.url).pathname;
    const action = path.slice(pairedTransportPrefix.length);
-   need(request.method === "POST" && (action === "challenge" || action === "register" || action === "retire" || action === "status") &&
+   const restore = action === "restore-evidence";
+   need(request.method === "POST" && (restore || action === "challenge" || action === "register" || action === "retire" || action === "status" || action === "renew") &&
     request.url === "https://api.djconnect.dev" + pairedTransportPrefix + action &&
     !request.headers.has("origin") && !request.headers.has("cookie"), "native_transport_route", 404);
    const credential = await authenticateInstallation(request, db, live);
-   const principal = [credential.id, credential.token_hash, credential.ha_install_id];
-   const input = await readFirstKeyBody(request, action === "register" ? 16_384 : 4096, true);
-   closed(input, action === "challenge" ? originalFields : action === "retire" || action === "status" ?
-    ["version", "operation_id", "pair_binding"] : ["version", "operation_id", "core_public_key_spki_b64", "core_signature_b64url", "apple_proof"]);
+   const principal = [credential.id, credential.token_hash, credential.ha_install_id] as const;
+   const input = await readFirstKeyBody(request, action === "register" || restore ? 16_384 : 4096, true);
+   closed(input, action === "challenge" ? originalFields
+    : action === "retire" || action === "status" ? ["version", "operation_id", "pair_binding"]
+    : action === "renew" ? ["version", "operation_id", "pair_binding", "previous_evidence_expires_at_ms", "core_signature_b64url"]
+    : ["version", "operation_id", "core_public_key_spki_b64", "core_signature_b64url", "apple_proof"]);
    need(input.version === 1 && live());
    id(input.operation_id);
-   const scope = [...principal, input.operation_id];
+   const scope: [string,string,string,string] = [...principal, input.operation_id];
+
+   if (action === "renew") {
+    hex(input.pair_binding);
+    const expiry = input.previous_evidence_expires_at_ms;
+    need(typeof expiry === "number" && Number.isSafeInteger(expiry) && expiry > 0 && typeof input.core_signature_b64url === "string");
+    const signature = Uint8Array.from(bytes(input.core_signature_b64url,64));
+    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live);
+   }
 
    if (action === "challenge") {
     id(input.pairing_generation);
@@ -142,11 +245,13 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     return Response.json({version: 1, state: "retired"}, {headers: responseHeaders});
    }
 
-   const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms,apple_policy_sha256
-    FROM native_paired_transport_originals WHERE ${originalGuard} AND ${active}
-      AND (challenge_expires_at_ms>${nowSQL} OR evidence_expires_at_ms>${nowSQL})`)
+   const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms,
+    apple_policy_sha256,apple_key_sha256,distribution_receipt_sha256
+    FROM native_paired_transport_originals p WHERE ${originalGuard} AND ${active}
+      AND ${restore ? `p.receipt_json IS NOT NULL AND ${ordinaryPairedMobileDistributionSQL}`
+       : `(challenge_expires_at_ms>${nowSQL} OR evidence_expires_at_ms>${nowSQL})`}`)
     .bind(...scope, ...principal).first<OriginalRow>();
-   const deadline = row?.receipt_json ? row.evidence_expires_at_ms : row?.challenge_expires_at_ms;
+   const deadline = restore ? Date.now()+8_000 : row?.receipt_json ? row.evidence_expires_at_ms : row?.challenge_expires_at_ms;
    need(row && deadline && live() && Date.now() < deadline, "native_transport_original_conflict", 409);
    const original = JSON.parse(row.original_json);
    const challenge = JSON.parse(row.challenge_json);
@@ -155,16 +260,18 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    need(spki.length === 91 && await digestBytes(spki) === original.core_key_thumbprint,
     "native_transport_core_proof_required", 403);
    const core = await crypto.subtle.importKey("spki", spki, {name: "ECDSA", namedCurve: "P-256"}, false, ["verify"]);
-   need(typeof input.core_signature_b64url === "string" && await crypto.subtle.verify({name: "ECDSA", hash: "SHA-256"},
-    core, bytes(input.core_signature_b64url, 64), transcript), "native_transport_core_proof_required", 403);
    const proof = input.apple_proof;
    closed(proof, ["key_id_b64", "proof_b64"]);
    need(typeof proof.key_id_b64 === "string" && decodeBase64(proof.key_id_b64, 32).length === 32);
+   const coreTranscript = restore ? pairedTransportRestoreBytes(input.operation_id,original.pair_binding,await sha256Hex(canonical(proof)))
+    : transcript;
+   need(typeof input.core_signature_b64url === "string" && await crypto.subtle.verify({name: "ECDSA", hash: "SHA-256"},
+    core, bytes(input.core_signature_b64url, 64), coreTranscript),"native_transport_core_proof_required",403);
    const [transcriptHash, appleKeyHash] = await Promise.all([digestBytes(transcript), sha256Hex(proof.key_id_b64)]);
    const attestation = decodeBase64(proof.proof_b64, 10_000);
    // Recover a lost reply from the exact retained original. The signed Core
    // request can read back the receipt only while that same evidence is live.
-   if (row.receipt_json) {
+   if (row.receipt_json && !restore) {
     const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals p
      WHERE ${originalGuard} AND ${active} AND receipt_json=? AND apple_key_sha256=?
       AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${ordinaryPairedMobileDistributionSQL}`)
@@ -177,6 +284,54 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    const target = widgetInstallationTarget(original.client_type, original.apns_environment);
    need(target && await sha256Hex(canonical(target.apple)) === row.apple_policy_sha256 && live(),
     "native_transport_apple_policy_unavailable", 503);
+   if (restore) {
+    const first = row.receipt_json && JSON.parse(row.receipt_json);
+    need(first?.state === "registered" && first.operation_id === input.operation_id &&
+     first.pairing_generation === original.pairing_generation && first.core_key_thumbprint === original.core_key_thumbprint &&
+     challenge.expires_at_ms === row.challenge_expires_at_ms &&
+     first.transcript_sha256 === transcriptHash && row.apple_key_sha256 === appleKeyHash &&
+     row.distribution_receipt_sha256, "native_transport_apple_proof_required", 403);
+    // A repeat returns without consuming provider budget. The complete pairing
+    // and retained-release checks apply to every read and to the final write.
+    const exists = await db.prepare(`SELECT 1 FROM native_paired_transport_originals p
+     JOIN native_paired_transport_apple_status s USING(credential_id,operation_id)
+     WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
+     AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${ordinaryPairedMobileDistributionSQL}`)
+     .bind(...scope,appleKeyHash,...principal).first();
+    if (exists && live()) return Response.json({version:1,state:"retained"},{headers:responseHeaders});
+    const verify = createWidgetFirstKeyAppleVerifier(target.apple,row.challenge_expires_at_ms);
+    const evidence = consumeFirstKeyApple(await verify(attestation,proof.key_id_b64,transcript,deadline,request.signal),
+     transcript,proof.key_id_b64);
+    need(evidence && live() && Date.now()<deadline,"native_transport_apple_proof_required",403);
+    const {bundle_version:signedBuild} = JSON.parse(evidence.policy_json);
+    const {issuer_b64,signer_b64}=evidence.receipt_certificates;
+    const previousExpiry = row.evidence_expires_at_ms ?? 0;
+    const expiry = Math.max(previousExpiry,Math.min(evidence.evidence_expires_at_ms,evidence.status_expires_at_ms));
+    need(typeof signedBuild==="string" && expiry > Date.now() && expiry<=evidence.evidence_expires_at_ms,
+     "native_transport_apple_proof_required",403);
+    const currentReceipt=canonical({...first,evidence_expires_at_ms:expiry});
+    const exact = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
+     AND p.retired=0 AND p.apple_key_sha256=? AND p.distribution_receipt_sha256=?
+     AND ${active} AND ${ordinaryPairedMobileDistributionSQL}
+     AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256
+       AND d.build=? AND d.retired=0)`;
+    const exactParams=[...scope,appleKeyHash,row.distribution_receipt_sha256,...principal,signedBuild];
+    const [updated,retained]=await db.batch([
+     db.prepare(`UPDATE native_paired_transport_originals AS p SET receipt_json=?,evidence_expires_at_ms=?
+      WHERE ${exact} AND p.receipt_json=? AND p.evidence_expires_at_ms=? AND ?>${nowSQL}
+      AND NOT EXISTS(SELECT 1 FROM native_paired_transport_apple_status s WHERE s.credential_id=p.credential_id
+       AND s.operation_id=p.operation_id)`).bind(currentReceipt,expiry,...exactParams,row.receipt_json,previousExpiry,deadline),
+     db.prepare(`INSERT INTO native_paired_transport_apple_status
+      (credential_id,operation_id,first_receipt_json,issuer_b64,signer_b64,apple_evidence_expires_at_ms)
+      SELECT p.credential_id,p.operation_id,?,?,?,? FROM native_paired_transport_originals p
+      WHERE ${exact} AND p.receipt_json=? AND p.evidence_expires_at_ms=? AND ?>${nowSQL}
+      ON CONFLICT(credential_id,operation_id) DO NOTHING`)
+      .bind(row.receipt_json,issuer_b64,signer_b64,evidence.evidence_expires_at_ms,...exactParams,currentReceipt,expiry,deadline),
+    ]);
+    need(updated.meta.changes === 1 && retained.meta.changes === 1 && live(),
+     "native_transport_apple_renewal_unavailable",409);
+    return Response.json({version:1,state:"retained"},{headers:responseHeaders});
+   }
    const available = await db.prepare(`SELECT 1 ${mobileCatalog} LIMIT 1`).bind(original.apns_environment).first();
    need(available && live(), "native_transport_apple_policy_unavailable", 503);
    const verify = createWidgetFirstKeyAppleVerifier(target.apple);
@@ -198,14 +353,24 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     ha_install_id: credential.ha_install_id, install_credential_id: credential.id,
     pairing_generation: original.pairing_generation, core_key_thumbprint: original.core_key_thumbprint,
     client_type: original.client_type, apns_environment: original.apns_environment, transcript_sha256: transcriptHash, evidence_expires_at_ms: expires});
-   const registered = await db.prepare(`UPDATE OR IGNORE native_paired_transport_originals
+   const register = db.prepare(`UPDATE OR IGNORE native_paired_transport_originals
     SET core_public_spki=?,evidence_expires_at_ms=?,apple_key_sha256=?,receipt_json=?,distribution_receipt_sha256=?
     WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=? AND apple_policy_sha256=?
      AND challenge_expires_at_ms>${nowSQL} AND ?>${nowSQL}
      AND EXISTS(SELECT 1 ${mobileCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)
     .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.value.signedEnvironmentReceiptSha256, ...scope, ...principal,
      row.original_json, row.challenge_json, row.apple_policy_sha256, expires, original.apns_environment,
-     distribution.value.signedEnvironmentReceiptSha256, signedBuild).first<OriginalRow>();
+     distribution.value.signedEnvironmentReceiptSha256, signedBuild);
+   const {issuer_b64,signer_b64} = evidence.receipt_certificates;
+   const retain = db.prepare(`INSERT INTO native_paired_transport_apple_status
+     (credential_id,operation_id,first_receipt_json,issuer_b64,signer_b64,apple_evidence_expires_at_ms)
+     SELECT p.credential_id,p.operation_id,?,?,?,? FROM native_paired_transport_originals p
+     WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
+      AND p.retired=0 AND p.receipt_json=? AND p.apple_key_sha256=?
+     ON CONFLICT(credential_id,operation_id) DO NOTHING`)
+    .bind(receipt,issuer_b64,signer_b64,evidence.evidence_expires_at_ms,...scope,receipt,appleKeyHash);
+   const [registration] = await db.batch<OriginalRow>([register,retain]);
+   const registered = registration.results[0];
    need(registered && live() && Date.now() < Math.min(row.challenge_expires_at_ms, expires), "native_transport_original_conflict", 409);
    return Response.json(JSON.parse(registered.receipt_json!), {headers: responseHeaders});
   } catch (error) {

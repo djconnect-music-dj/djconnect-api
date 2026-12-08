@@ -1,5 +1,5 @@
 import {
-	verifyAppleAttestationEvidence, type NativeAppleEvidencePolicy,
+	verifyAppleAttestationEvidence, type AppleReceiptCertificates, type NativeAppleEvidencePolicy,
 } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 import type { WidgetFirstKeyPolicy } from "./first-key-service";
@@ -12,6 +12,7 @@ interface OriginalAppleKey {
  readonly policy_json: string;
  readonly evidence_expires_at_ms: number;
  readonly status_expires_at_ms: number;
+ readonly receipt_certificates: AppleReceiptCertificates;
  readonly counter: 0;
 }
 const originals = new WeakMap<VerifiedFirstKeyApple, {key: Readonly<OriginalAppleKey>; transcript: Uint8Array; deadline: number}>();
@@ -31,6 +32,7 @@ export function consumeFirstKeyApple(value: unknown, transcript: Uint8Array, key
 /** The policy is supplied by the trusted server composition for one signed app. */
 export function createWidgetFirstKeyAppleVerifier(
 	policy: Readonly<NativeAppleEvidencePolicy>,
+	originalChallengeExpiry?: number,
 ): WidgetFirstKeyPolicy["verifyApple"] {
 	const selected = Object.freeze({
 		...policy,
@@ -44,7 +46,7 @@ export function createWidgetFirstKeyAppleVerifier(
 		const window = new RequestWindow(Date.now, deadline);
 		try {
 			// The existing verifier hashes the raw transcript for App Attest.
-			const evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch);
+			const evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch, originalChallengeExpiry);
 			if (!evidence || !Number.isSafeInteger(evidence.expires) || !Number.isSafeInteger(evidence.statusExpiresAt) ||
                 Date.now() >= Math.min(expiresAt, evidence.expires, evidence.statusExpiresAt) || deadline.aborted) return false;
             const result = Object.freeze({kind: "native_first_key_apple_crypto_only" as const});
@@ -54,6 +56,7 @@ export function createWidgetFirstKeyAppleVerifier(
                         app_identifier: selected.app_identifier, bundle_version: evidence.bundle_version,
                         launch_validation_category_b64: evidence.launch_validation_category_b64}),
                     evidence_expires_at_ms: evidence.expires, status_expires_at_ms: evidence.statusExpiresAt,
+                    receipt_certificates: evidence.receiptCertificates,
                     counter: 0 as const})});
             return result;
 		} finally {

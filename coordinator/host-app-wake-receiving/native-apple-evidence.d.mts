@@ -26,12 +26,18 @@ export interface NativeAppleEvidence {
  readonly expires:number;
  readonly attestationPathScope:'APPLE_APPATTEST_PROTOCOL_PATH_VALIDITY_ONLY_NO_REVOCATION_ASSERTION';
  readonly receiptScope:'APPLE_RECEIPT_SIGNATURE_PATH_FIELDS_AND_FRESH_SIGNED_COMMON_STATUS_ONLY_NO_ENROLLMENT';
+ readonly receiptCertificates:AppleReceiptCertificates;
  readonly statusCheckedAt:number;
  readonly statusExpiresAt:number;
 }
+export interface AppleReceiptCertificates {
+ readonly issuer_b64:string;
+ readonly signer_b64:string;
+}
+export function refreshAppleReceiptCertificateStatus(certificates:AppleReceiptCertificates,window:NativeAppleEvidenceWindow,fetcher:typeof fetch):Promise<{checkedAt:number;expiresAt:number}>;
 /** Runtime validates the supplied saved-policy fields and exact Apple evidence.
  * Malformed proof returns null; unavailable status and unexpected crypto reject.
  * No native SDK call, synthetic result port or automatic enrollment is exposed. */
 export function isAppleBuildAtLeast(observed:unknown,minimum:unknown):boolean;
 export function matchesMacFullSecurityAcl(encoded:unknown):boolean;
-export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch):Promise<Readonly<NativeAppleEvidence>|null>;
+export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch,originalChallengeExpiry?:number):Promise<Readonly<NativeAppleEvidence>|null>;

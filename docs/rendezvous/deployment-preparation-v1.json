@@ -87,7 +87,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "6991647e9ef5519a0fb0f45b9ff52d17c04420e147817305e5d580f660d49780",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "7754677a2129fe7106b1dc83d70716a2fd1b673db927a67b1857cabaabc3147b",
     "coordinator/installation-principal/source-manifest.json": "284c2f54dc8d2077ec88eb39b9d5b1568f461ee719eb28d121ca54861a893324",
     "coordinator/host-app-wake/source-manifest.json": "d18092b32e7f07f8c8f8e434eb74d837fcb058becfa27cbcf9b5a6f625a02834",
     "coordinator/principal-possession/source-manifest.json": "c67c10f70b1127c17b5d13867be886978ef9f522f56c51b93284920cb40b4734",
@@ -225,7 +225,8 @@
     "docs/rendezvous/apple-push-worker-redirect-source-delta-v1.json": "3c4c91d3c6e8dfb7599c8c5dc79e09657d2310c0392fd7828759109529ccdf72",
     "docs/rendezvous/paired-transport-expiry-source-delta-v1.json": "82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b",
     "docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
-    "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f"
+    "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
+    "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76"
   },
   "schema_version": 1,
   "secret_names": [
@@ -356,7 +357,7 @@
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "coordinator/host-app-wake-receiving/authorization-resolve.ts": "f4ad510f625fb557c700a475157f0530796dfb84fa2d3179b68a06c52426a744",
     "coordinator/host-app-wake-receiving/guard-schema.ts": "a8abd4250a43b64f0b94567d7ee2e39224de22222ccc24f2067d16ba9d3ce2de",
-    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "739e3973e5c1dc2505ab57281d75101f6a2a9a4fce4b30603818edd300f2d55f",
+    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c",
     "coordinator/host-app-wake-receiving/native-assertion.ts": "1db039ae40f26b4fb78df1136a6addd92a320954b9abaff66686f34372e2f4d7",
     "coordinator/host-app-wake-receiving/native-attestation.ts": "971209abbcdceb029b9e07d5fb936ec3c5d59b229c8bb42ebff3a91dd20e60a3",
     "coordinator/host-app-wake-receiving/native-policy-store.ts": "4a612334776e7c27fece97f9f0f2bcb7118487d935fd2fc43e6979ddf9bf6206",
@@ -388,7 +389,7 @@
     "migrations/0015_native_installation_surface_roles.sql": "42ee202234bc5edd153b1d3169a9cd3489dbe83acb3693ebe88a2842af139e5e",
     "migrations/0016_native_installation_apple_key.sql": "58424fc807c75c7e91c41abb68e2cf5331c6e4b650c615474861d2eaa75dac5b",
     "migrations/0017_native_installation_role_challenges.sql": "9cba75a3c56b6d8d65c75f76315ca478651b10f43bffb95c1a42a449a48f439a",
-    "src/native-push/first-key-apple.ts": "9d46a650c402e262cf30636a1285031bb3515badbdb48921447e3a6f497bcad0",
+    "src/native-push/first-key-apple.ts": "acf5ed073e47ef2e9a526f990da4b640617d4dbca38e58811015228fed6e9d3c",
     "src/native-push/first-key-service.ts": "67639ff3927f3f8ec37bf13168030a2c3c94826c90d3773d3a64ed8527f28545",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
     "src/native-push/installation-dispatch.ts": "d83d55e66758a158aa907d2cb9501296b3bd9632c586c157f8935baa9d9faf40",
@@ -400,7 +401,7 @@
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
     "src/host-wake-receiving/ordinary-distribution.ts": "3a646a52855b6b138bf874acffd0452b9bbf9c4e3e830a6889786a203d6cc667",
-    "src/native-push/paired-transport.ts": "cea76639f5edea5f2323ffc4c2e11ed409550542061cd68e79ad706cb40592ba",
+    "src/native-push/paired-transport.ts": "89db3123bcefec96672c06338b52aa5572512535854eee00911b24abf2f98086",
     "src/live-activity/ordinary-runtime.ts": "6a1fe82b1618bd62aa6a92f4650dd4adec7aad2b1ed1486510ebaca070a5ae0f",
     "src/live-activity/ordinary-target.ts": "9856d0f66c4397730d526ce1198e332c44df524e6008f5eab5bd69d264c9716f",
     "src/live-activity/ordinary-end.ts": "56a097ca330cf0598354983fe0f4a30d0ff5b6922e4d6d16e053913916dbb443",
@@ -424,7 +425,9 @@
     "src/ordinary-alerts/paired-authority.ts": "c426ce203c16e32fc43686e31220f2f2816b93c1b4012680bb9f4958064b0d2d",
     "src/ordinary-alerts/provider.ts": "5ddba12c0780fe8ef4fe7eb5700f8256fc842878817d5824412a040c54912088",
     "src/surface-push/realm-provider.ts": "5a5248bb86ab32cf1955ecf9e3cc8fbce982b745fc122e886c5481140b13c396",
-    "src/fetch-redirect.ts": "ab4446cc25018bee5d4165efb6b0e693522873c78865fe92c182b0bf7273b8c7"
+    "src/fetch-redirect.ts": "ab4446cc25018bee5d4165efb6b0e693522873c78865fe92c182b0bf7273b8c7",
+    "coordinator/host-app-wake-receiving/native-apple-evidence.d.mts": "cde6b1152d48b86fd75478c8277eba3ceaedabefc17877fd71e3ea974b93c11e",
+    "migrations/0036_paired_transport_apple_status.sql": "31647c3e24d7da7fa7862d52c9756bcec13a7150a9cdda2ec2360ba735de25a3"
   },
   "source_provenance": {
     "host_wake_intent_dispatch_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
@@ -568,7 +571,9 @@
     "paired_transport_expiry_delta_sha256": "82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b",
     "paired_transport_expiry_source_map_sha256": "5c7e19af639bde801b05406eeabc7fb08167d816d2d163d462d2f9143098c6a2",
     "runtime_dependency_lower_chain_delta_sha256": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
-    "runtime_dependency_lower_chain_source_map_sha256": "ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c"
+    "runtime_dependency_lower_chain_source_map_sha256": "ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c",
+    "paired_transport_renewal_delta_sha256": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76",
+    "paired_transport_renewal_source_map_sha256": "ff0966c40881a4f2f208fd8e47ce0d47cbcb5e0228da7f9caaa50459895f8e6f"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
