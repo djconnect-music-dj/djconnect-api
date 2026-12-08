@@ -782,7 +782,7 @@ async function applePushWorkerRedirectLayer(){
 }
 
 const runtimeDependencyLowerChainPath='docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json';
-const runtimeDependencyLowerChainPin='6ec69ce6f016a63d25ec584ff536273cef89576286fbb43767923691c29a20fe';
+const runtimeDependencyLowerChainPin='731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0';
 const runtimeDependencyLowerChainInputs={
  "changes": [
   "package-lock.json",
@@ -812,7 +812,7 @@ async function runtimeDependencyLowerChainLayer(){
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
       'effective_source_map_sha256','production_effect_authorized','provenance_sha256',...Object.keys(runtimeDependencyLowerChainInputs)]) &&
       delta.schema_version===1 && delta.scope==='EXACT_RUNTIME_DEPENDENCIES_NOT_ACTIVATION' &&
-      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false);
+      delta.base_source==='4e48fda9dc80f6eab20930a6d1b75c9feaf676f9' && delta.production_effect_authorized===false);
  for(const [role,paths] of Object.entries(runtimeDependencyLowerChainInputs))need(sameKeys(delta[role],paths));
  return delta;
 }
@@ -825,8 +825,34 @@ async function readBeforeWorkflowActionDependency(name){
  return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
 }
 
-async function readBeforeApplePushWorkerRedirect(name){
+const pairedTransportExpiryPath='docs/rendezvous/paired-transport-expiry-source-delta-v1.json';
+const pairedTransportExpirySource='src/native-push/paired-transport.ts';
+const pairedTransportExpiryPin='82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b';
+
+async function pairedTransportExpiryLayer(){
+ const raw=await readFile(join(repo,pairedTransportExpiryPath));
+ need(sha(raw)===pairedTransportExpiryPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_PAIRED_TRANSPORT_EXPIRY_SOURCE_ONLY' &&
+      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[pairedTransportExpirySource]));
+ return delta;
+}
+
+async function readBeforePairedTransportExpiry(name){
  const raw=await readBeforeWorkflowActionDependency(name);
+ if(name!==pairedTransportExpirySource)return raw;
+ const change=(await pairedTransportExpiryLayer()).changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
+ const raw=await readBeforePairedTransportExpiry(name);
  if(!applePushWorkerRedirectInputs.changes.includes(name) &&
     !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
  const delta=await applePushWorkerRedirectLayer();
@@ -999,8 +1025,9 @@ export async function sourceSnapshot(){
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
  const redirect=await applePushWorkerRedirectLayer();
+ const expiry=await pairedTransportExpiryLayer();
  const workflow=await runtimeDependencyLowerChainLayer();
- need(workflow.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+ need(workflow.baseline_source_map_sha256===expiry.effective_source_map_sha256 &&
       plan.reference_hashes[runtimeDependencyLowerChainPath]===runtimeDependencyLowerChainPin &&
       plan.source_provenance.runtime_dependency_lower_chain_delta_sha256===runtimeDependencyLowerChainPin &&
       plan.source_provenance.runtime_dependency_lower_chain_source_map_sha256===workflow.effective_source_map_sha256 &&
@@ -1023,6 +1050,16 @@ export async function sourceSnapshot(){
       currentDependency.dependency_lock_sha256===publishedPlan.source_hashes['package-lock.json']);
  delete plan.reference_hashes[currentDependencyPath];
  delete plan.reference_hashes[runtimeDependencyLowerChainPath];
+ const expiryChange=expiry.changes[pairedTransportExpirySource];
+ need(expiry.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+      plan.reference_hashes[pairedTransportExpiryPath]===pairedTransportExpiryPin &&
+      plan.source_provenance.paired_transport_expiry_delta_sha256===pairedTransportExpiryPin &&
+      plan.source_provenance.paired_transport_expiry_source_map_sha256===expiry.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===expiry.effective_source_map_sha256 &&
+      plan.source_hashes[pairedTransportExpirySource]===expiryChange.after &&
+      sha(await readBeforePairedTransportExpiry(pairedTransportExpirySource))===expiryChange.before);
+ plan.source_hashes[pairedTransportExpirySource]=expiryChange.before;
+ delete plan.reference_hashes[pairedTransportExpiryPath];
  need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
       plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
       plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&
