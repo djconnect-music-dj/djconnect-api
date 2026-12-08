@@ -782,7 +782,7 @@ async function applePushWorkerRedirectLayer(){
 }
 
 const workflowActionDependencyPath='docs/rendezvous/workflow-action-dependency-source-delta-v1.json';
-const workflowActionDependencyPin='a73c91951be225e6abbac2cee6cefd71d4b963a0e4844841f0b7cb20ef43fb01';
+const workflowActionDependencyPin='3bcfff2053b8aa4e880c9bb9fd48462d8a8312916568924abcc2769ad0e4234c';
 const workflowActionDependencyInputs={
  "changes": [
   ".github/workflows/ci-cd.yml"
@@ -837,12 +837,12 @@ async function workflowActionDependencyLayer(){
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
       'effective_source_map_sha256','production_effect_authorized',...Object.keys(workflowActionDependencyInputs)]) &&
       delta.schema_version===1 && delta.scope==='EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION' &&
-      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false);
+      delta.base_source==='c5664b8e5296672bf56edae2f93a8d70456a667b' && delta.production_effect_authorized===false);
  for(const [role,paths] of Object.entries(workflowActionDependencyInputs))need(sameKeys(delta[role],paths));
  return delta;
 }
 
-async function readBeforeWorkflowActionDependency(name){
+async function readBeforeWorkflowPinRefresh(name){
  const raw=await readFile(join(repo,name));
  const role=Object.keys(workflowActionDependencyInputs).find(key=>workflowActionDependencyInputs[key].includes(name));
  if(!role)return raw;
@@ -850,8 +850,78 @@ async function readBeforeWorkflowActionDependency(name){
  return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
 }
 
-async function readBeforeApplePushWorkerRedirect(name){
+const runtimeDependencyLowerChainPath='docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json';
+const runtimeDependencyLowerChainPin='731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0';
+const runtimeDependencyLowerChainInputs={
+ "changes": [
+  "package-lock.json",
+  "package.json",
+  "rendezvous-build-inputs.json",
+  "scripts/qualify_rendezvous_product_build.mjs"
+ ],
+ "reference_changes": [
+  "THIRD_PARTY_NOTICES.md",
+  "coordinator/host-app-wake-receiving/runtime/source-inputs.json",
+  "coordinator/host-app-wake/source-manifest.json",
+  "coordinator/installation-principal/source-manifest.json",
+  "coordinator/installation-registry/source-manifest.json",
+  "coordinator/principal-possession/source-manifest.json",
+  "coordinator/rich-delivery/source-manifest.json",
+  "coordinator/rich-session/source-manifest.json",
+  "coordinator/worker-do/source-manifest.json",
+  "qualification/watch-moment/source-manifest.json"
+ ],
+ "other_changes": []
+};
+
+async function runtimeDependencyLowerChainLayer(){
+ const raw=await readFile(join(repo,runtimeDependencyLowerChainPath));
+ need(sha(raw)===runtimeDependencyLowerChainPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','provenance_sha256',...Object.keys(runtimeDependencyLowerChainInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_RUNTIME_DEPENDENCIES_NOT_ACTIVATION' &&
+      delta.base_source==='4e48fda9dc80f6eab20930a6d1b75c9feaf676f9' && delta.production_effect_authorized===false);
+ for(const [role,paths] of Object.entries(runtimeDependencyLowerChainInputs))need(sameKeys(delta[role],paths));
+ return delta;
+}
+
+async function readBeforeWorkflowActionDependency(name){
+ const raw=await readBeforeWorkflowPinRefresh(name);
+ const role=Object.keys(runtimeDependencyLowerChainInputs).find(key=>runtimeDependencyLowerChainInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await runtimeDependencyLowerChainLayer())[role][name];
+ return wrangler4164Previous(name,raw,{changes:{[name]:change},reference_changes:{}});
+}
+
+const pairedTransportExpiryPath='docs/rendezvous/paired-transport-expiry-source-delta-v1.json';
+const pairedTransportExpirySource='src/native-push/paired-transport.ts';
+const pairedTransportExpiryPin='82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b';
+
+async function pairedTransportExpiryLayer(){
+ const raw=await readFile(join(repo,pairedTransportExpiryPath));
+ need(sha(raw)===pairedTransportExpiryPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_PAIRED_TRANSPORT_EXPIRY_SOURCE_ONLY' &&
+      delta.base_source==='281e54f042c271900f8ce79f204c8225067fa6c2' && delta.production_effect_authorized===false &&
+      sameKeys(delta.changes,[pairedTransportExpirySource]));
+ return delta;
+}
+
+async function readBeforePairedTransportExpiry(name){
  const raw=await readBeforeWorkflowActionDependency(name);
+ if(name!==pairedTransportExpirySource)return raw;
+ const change=(await pairedTransportExpiryLayer()).changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+
+async function readBeforeApplePushWorkerRedirect(name){
+ const raw=await readBeforePairedTransportExpiry(name);
  if(!applePushWorkerRedirectInputs.changes.includes(name) &&
     !applePushWorkerRedirectInputs.reference_changes.includes(name))return raw;
  const delta=await applePushWorkerRedirectLayer();
@@ -1024,11 +1094,26 @@ export async function sourceSnapshot(){
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
  const redirect=await applePushWorkerRedirectLayer();
- const workflow=await workflowActionDependencyLayer();
- need(workflow.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+ const expiry=await pairedTransportExpiryLayer();
+ const workflow=await runtimeDependencyLowerChainLayer();
+ const actionRefresh=await workflowActionDependencyLayer();
+ need(actionRefresh.baseline_source_map_sha256===workflow.effective_source_map_sha256 &&
       plan.reference_hashes[workflowActionDependencyPath]===workflowActionDependencyPin &&
       plan.source_provenance.workflow_action_dependency_delta_sha256===workflowActionDependencyPin &&
-      plan.source_provenance.workflow_action_dependency_source_map_sha256===workflow.effective_source_map_sha256 &&
+      plan.source_provenance.workflow_action_dependency_source_map_sha256===actionRefresh.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===actionRefresh.effective_source_map_sha256);
+ for(const [target,changes] of [[plan.source_hashes,actionRefresh.changes],[plan.reference_hashes,actionRefresh.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeWorkflowPinRefresh(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ for(const name of Object.keys(actionRefresh.other_changes))await readBeforeWorkflowPinRefresh(name);
+ delete plan.reference_hashes[workflowActionDependencyPath];
+ need(workflow.baseline_source_map_sha256===expiry.effective_source_map_sha256 &&
+      plan.reference_hashes[runtimeDependencyLowerChainPath]===runtimeDependencyLowerChainPin &&
+      plan.source_provenance.runtime_dependency_lower_chain_delta_sha256===runtimeDependencyLowerChainPin &&
+      plan.source_provenance.runtime_dependency_lower_chain_source_map_sha256===workflow.effective_source_map_sha256 &&
       mapHash(plan.source_hashes)===workflow.effective_source_map_sha256);
  for(const [target,changes] of [[plan.source_hashes,workflow.changes],[plan.reference_hashes,workflow.reference_changes]]){
   for(const [name,change] of Object.entries(changes)){
@@ -1037,7 +1122,27 @@ export async function sourceSnapshot(){
   }
  }
  for(const name of Object.keys(workflow.other_changes))await readBeforeWorkflowActionDependency(name);
- delete plan.reference_hashes[workflowActionDependencyPath];
+ const currentDependencyPath='qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json';
+ const currentDependencyRaw=await readFile(join(repo,currentDependencyPath));
+ const currentDependency=JSON.parse(currentDependencyRaw);
+ const previousDependencyPath='qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json';
+ need(sha(currentDependencyRaw)===workflow.provenance_sha256 &&
+      plan.reference_hashes[currentDependencyPath]===workflow.provenance_sha256 &&
+      currentDependency.previous_provenance_sha256===plan.reference_hashes[previousDependencyPath] &&
+      currentDependency.scope===workflow.scope && currentDependency.real_native_or_production_effect===false &&
+      currentDependency.dependency_lock_sha256===publishedPlan.source_hashes['package-lock.json']);
+ delete plan.reference_hashes[currentDependencyPath];
+ delete plan.reference_hashes[runtimeDependencyLowerChainPath];
+ const expiryChange=expiry.changes[pairedTransportExpirySource];
+ need(expiry.baseline_source_map_sha256===redirect.effective_source_map_sha256 &&
+      plan.reference_hashes[pairedTransportExpiryPath]===pairedTransportExpiryPin &&
+      plan.source_provenance.paired_transport_expiry_delta_sha256===pairedTransportExpiryPin &&
+      plan.source_provenance.paired_transport_expiry_source_map_sha256===expiry.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===expiry.effective_source_map_sha256 &&
+      plan.source_hashes[pairedTransportExpirySource]===expiryChange.after &&
+      sha(await readBeforePairedTransportExpiry(pairedTransportExpirySource))===expiryChange.before);
+ plan.source_hashes[pairedTransportExpirySource]=expiryChange.before;
+ delete plan.reference_hashes[pairedTransportExpiryPath];
  need(redirect.baseline_source_map_sha256===production.effective_source_map_sha256 &&
       plan.reference_hashes[applePushWorkerRedirectPath]===applePushWorkerRedirectPin &&
       plan.source_provenance.apple_push_worker_redirect_delta_sha256===applePushWorkerRedirectPin &&
@@ -1883,6 +1988,14 @@ export async function sourceSnapshot(){
   need(name==='node_modules/asn1js/build/index.js'&&pins[name]===change.before);
   pins[name]=change.after;
  }
+ const changedCbor=Object.entries(currentDependency.installed_changes);
+ need(changedCbor.length===8 && Object.keys(currentDependency.installed_inputs_sha256).length===installed.length);
+ for(const [name,change] of changedCbor){
+  need(name.startsWith('node_modules/cbor/lib/') && pins[name]===change.before &&
+       currentDependency.installed_inputs_sha256[name]===change.after && change.before!==change.after);
+  pins[name]=change.after;
+ }
+ for(const name of installed)need(pins[name]===currentDependency.installed_inputs_sha256[name]);
  await checkSourcePins(pins,repo);
  for(const p of toolFiles)pins[p]=sha(await readFile(join(repo,p)));
  const head=gitRead(['rev-parse','HEAD']);need(head.status===0&&/^[0-9a-f]{40}\n$/.test(head.stdout));

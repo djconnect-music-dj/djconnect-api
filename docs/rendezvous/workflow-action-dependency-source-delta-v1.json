@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "scope": "EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION",
-  "base_source": "281e54f042c271900f8ce79f204c8225067fa6c2",
-  "baseline_source_map_sha256": "595fcc29c2eb69d2f1319b9ea05d5434d2a37b42c58267df1a39ec808891c86c",
-  "effective_source_map_sha256": "68dad77ad34a45d00979c4160df13c8877dc56ad02310ab2aed2df5c00287145",
+  "base_source": "c5664b8e5296672bf56edae2f93a8d70456a667b",
+  "baseline_source_map_sha256": "ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c",
+  "effective_source_map_sha256": "c5bba61715b5eae2cf24ae9f747cbe60aa7032f72c80b357353f0d934cd16960",
   "production_effect_authorized": false,
   "changes": {
     ".github/workflows/ci-cd.yml": {
@@ -31,19 +31,19 @@
       ]
     },
     "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
-      "before": "93fea61b51264fa13d6dddab197888381751c993db77c1f092fce8e26fc7e30f",
-      "after": "2d4e9172d33193db2665da85726b9993df9137e95466ddf7a6db6f3b9c263580",
+      "before": "6991647e9ef5519a0fb0f45b9ff52d17c04420e147817305e5d580f660d49780",
+      "after": "a8dfeb47f838f5066a92e6fb5f2628d9f969ca308a97e1e0d883356375134b78",
       "revert": [
         {
-          "offset": 9176,
+          "offset": 9175,
           "remove": 121,
           "restore": "    \".github/workflows/host-app-wake-receiving.yml\": \"b5b58104dedb47a98b8bd3eef64ffeb0a9f2a9eec4a22f604c7bafd251bcc843\",\n"
         }
       ]
     },
     "coordinator/host-app-wake/source-manifest.json": {
-      "before": "e808b4406361e724349a39c5f62ebf49e16a1ab64af86deb21f3b9ad46249e63",
-      "after": "0b689c3b2254ade58af99858da7c86786a848eb77c5e9540749020521a9c0dda",
+      "before": "d18092b32e7f07f8c8f8e434eb74d837fcb058becfa27cbcf9b5a6f625a02834",
+      "after": "544bbc1fcd4fd7163bf1cad0f7fa6f175215a8a58ca5cc82b857345bf82fb1f9",
       "revert": [
         {
           "offset": 210,
@@ -53,8 +53,8 @@
       ]
     },
     "coordinator/installation-principal/source-manifest.json": {
-      "before": "ff0dcb0c7d28574fdd1985af22062be3cd8b0fc743cf430e0118cddbff11b6d7",
-      "after": "99cfe7169392d34adfe3012b4da95eb32462f57cbfd709b18f676ba4f0cd5348",
+      "before": "284c2f54dc8d2077ec88eb39b9d5b1568f461ee719eb28d121ca54861a893324",
+      "after": "e01d1026fb406e519c3f60923f64efb361692325cf9bfc7b022ff91bacd78d0e",
       "revert": [
         {
           "offset": 464,
@@ -64,8 +64,8 @@
       ]
     },
     "coordinator/installation-registry/source-manifest.json": {
-      "before": "6960508ae04246dd53bec93390650664d4ba0440221b6a71b6d0296577991a93",
-      "after": "f1dacc43262c067c73918bc01fdc290d1172df7995e5bd41bfc47313667f7a9e",
+      "before": "8c72a9bdd3871db251b9905bd474a44f9bea3f1ba7d65196e95341dd5036dbd1",
+      "after": "6bdc7843a3c8d5f76f8faf4fcf9a3b8e00cb09b3b52af5b03ab5bc592683289e",
       "revert": [
         {
           "offset": 390,
@@ -75,8 +75,8 @@
       ]
     },
     "coordinator/principal-possession/source-manifest.json": {
-      "before": "9c8c008495a4c8d1455eb84c89f980911bcbe9696931cf272d256093d3cfd7ee",
-      "after": "f672603f43216fbd8f11d0505395f3e58a6f68921b0e286896355753d8590b98",
+      "before": "c67c10f70b1127c17b5d13867be886978ef9f522f56c51b93284920cb40b4734",
+      "after": "f07db766102e9ee956c5c8d20691b81d93b61dd9f1c7c617f83185761a0747a4",
       "revert": [
         {
           "offset": 1422,
@@ -86,8 +86,8 @@
       ]
     },
     "coordinator/rich-delivery/source-manifest.json": {
-      "before": "592c5856680a6d335578fadd4637a2dc97ee0ee02921295217f741ef3bdae9f3",
-      "after": "036c89e9acf96b853c0ffde05d16e1cd4b835f7af755641e23a55c5e723618c4",
+      "before": "6f3affcc3510196d1c88ab0602e876299bf4b937dc6ae869761843356c511926",
+      "after": "09de52085ff265ab6a31875ff42e97b3e5fef3a661d1e43676945bf93392d915",
       "revert": [
         {
           "offset": 288,
@@ -97,8 +97,8 @@
       ]
     },
     "coordinator/rich-session/source-manifest.json": {
-      "before": "f376dfbe3e0e335b67ea90f10e3a9620509f4669caa5113ab717c379425d50ca",
-      "after": "c22f1882e49e931bfc116c887d2db0323d1398f0bdb91c94ae473f8c9ff64f2a",
+      "before": "57bac7643071be27741742be122d1527a4c61abeb0bf950a14b62187d5aeeac1",
+      "after": "c77f5f7ec0c7041c7997de4aa410fdec7487f5a34a07ca668f1d163bdfeb2b5d",
       "revert": [
         {
           "offset": 467,
@@ -108,8 +108,8 @@
       ]
     },
     "coordinator/worker-do/source-manifest.json": {
-      "before": "98717fda4d912cce418f1a888846f74dd5999d9756634fbc462930f70d18adea",
-      "after": "b9697a896fea70d8f1e59769c52c26affc1f2211bdbdfaaa1d7a51ca7b5765c3",
+      "before": "0f50de475488d60f42dd699aa219989ecf9e49981b070d80c87cea00a0182cfd",
+      "after": "bd8902af5294f832c95a2a4f4ba208ebb0b1de2ebe193b028ac80f606c6de9b5",
       "revert": [
         {
           "offset": 1619,
@@ -119,8 +119,8 @@
       ]
     },
     "qualification/watch-moment/source-manifest.json": {
-      "before": "9f12180f1048fb6aed4e5a6755395581655016291fb8aea7df8299879fee3993",
-      "after": "3668901c3946d2321e4e738bab0dde2c1fe34c751dbc90705c48f4dcd501f57a",
+      "before": "fd4595aa6b327bf9cdbd19cfd0c07e2124c9346d830d797665fd22500d91aed4",
+      "after": "687b166bc8690119737cf8744481bbe5a276012d4cf861a6b25cbc5ad6fe3eb9",
       "revert": [
         {
           "offset": 949,

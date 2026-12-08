@@ -2970,8 +2970,8 @@ def apple_push_worker_redirect_delta():
 
 
 WORKFLOW_ACTION_DEPENDENCY_PATH = 'docs/rendezvous/workflow-action-dependency-source-delta-v1.json'
-WORKFLOW_ACTION_DEPENDENCY_PIN = 'a73c91951be225e6abbac2cee6cefd71d4b963a0e4844841f0b7cb20ef43fb01'
-WORKFLOW_ACTION_DEPENDENCY_MAP = '68dad77ad34a45d00979c4160df13c8877dc56ad02310ab2aed2df5c00287145'
+WORKFLOW_ACTION_DEPENDENCY_PIN = '3bcfff2053b8aa4e880c9bb9fd48462d8a8312916568924abcc2769ad0e4234c'
+WORKFLOW_ACTION_DEPENDENCY_MAP = 'c5bba61715b5eae2cf24ae9f747cbe60aa7032f72c80b357353f0d934cd16960'
 WORKFLOW_ACTION_DEPENDENCY_INPUTS = {
     'changes': {
         '.github/workflows/ci-cd.yml',
@@ -3029,8 +3029,8 @@ def workflow_action_dependency_delta():
                            *WORKFLOW_ACTION_DEPENDENCY_INPUTS}
             and type(delta['schema_version']) is int and delta['schema_version'] == 1
             and delta['scope'] == 'EXACT_WORKFLOW_ACTION_DEPENDENCIES_NOT_ACTIVATION'
-            and delta['base_source'] == '281e54f042c271900f8ce79f204c8225067fa6c2'
-            and delta['baseline_source_map_sha256'] == APPLE_PUSH_WORKER_REDIRECT_MAP
+            and delta['base_source'] == 'c5664b8e5296672bf56edae2f93a8d70456a667b'
+            and delta['baseline_source_map_sha256'] == RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP
             and delta['effective_source_map_sha256'] == WORKFLOW_ACTION_DEPENDENCY_MAP
             and delta['production_effect_authorized'] is False
             and all(set(delta[role]) == paths for role, paths in WORKFLOW_ACTION_DEPENDENCY_INPUTS.items()))
@@ -3046,8 +3046,94 @@ def read_before_workflow_action_dependency(name):
     return raw
 
 
-def read_before_apple_push_worker_redirect(name):
+RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH = 'docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN = '731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP = 'ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c'
+RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS = {
+    'changes': {
+        'package-lock.json',
+        'package.json',
+        'rendezvous-build-inputs.json',
+        'scripts/qualify_rendezvous_product_build.mjs',
+    },
+    'reference_changes': {
+        'THIRD_PARTY_NOTICES.md',
+        'coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+        'coordinator/host-app-wake/source-manifest.json',
+        'coordinator/installation-principal/source-manifest.json',
+        'coordinator/installation-registry/source-manifest.json',
+        'coordinator/principal-possession/source-manifest.json',
+        'coordinator/rich-delivery/source-manifest.json',
+        'coordinator/rich-session/source-manifest.json',
+        'coordinator/worker-do/source-manifest.json',
+        'qualification/watch-moment/source-manifest.json',
+    },
+    'other_changes': set(),
+}
+SOURCE_PROVENANCE.update(runtime_dependency_lower_chain_delta_sha256=RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN,
+                         runtime_dependency_lower_chain_source_map_sha256=RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP)
+
+
+def runtime_dependency_lower_chain_delta():
+    delta = pinned_working_proof(RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH, RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'provenance_sha256',
+                           *RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_RUNTIME_DEPENDENCIES_NOT_ACTIVATION'
+            and delta['base_source'] == '4e48fda9dc80f6eab20930a6d1b75c9feaf676f9'
+            and delta['baseline_source_map_sha256'] == PAIRED_TRANSPORT_EXPIRY_MAP
+            and delta['effective_source_map_sha256'] == RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == paths for role, paths in RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.items()))
+    return delta
+
+
+def read_before_runtime_dependency_lower_chain(name):
     raw = read_before_workflow_action_dependency(name)
+    for role, paths in RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.items():
+        if name in paths:
+            change = runtime_dependency_lower_chain_delta()[role][name]
+            return restore_pinned_dependency_input(raw, change)
+    return raw
+
+
+PAIRED_TRANSPORT_EXPIRY_PATH = 'docs/rendezvous/paired-transport-expiry-source-delta-v1.json'
+PAIRED_TRANSPORT_EXPIRY_SOURCE = 'src/native-push/paired-transport.ts'
+PAIRED_TRANSPORT_EXPIRY_PIN = '82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b'
+PAIRED_TRANSPORT_EXPIRY_MAP = '5c7e19af639bde801b05406eeabc7fb08167d816d2d163d462d2f9143098c6a2'
+SOURCE_PROVENANCE.update(paired_transport_expiry_delta_sha256=PAIRED_TRANSPORT_EXPIRY_PIN,
+                         paired_transport_expiry_source_map_sha256=PAIRED_TRANSPORT_EXPIRY_MAP)
+
+
+def paired_transport_expiry_delta():
+    delta = pinned_working_proof(PAIRED_TRANSPORT_EXPIRY_PATH, PAIRED_TRANSPORT_EXPIRY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PAIRED_TRANSPORT_EXPIRY_SOURCE_ONLY'
+            and delta['base_source'] == '281e54f042c271900f8ce79f204c8225067fa6c2'
+            and delta['baseline_source_map_sha256'] == APPLE_PUSH_WORKER_REDIRECT_MAP
+            and delta['effective_source_map_sha256'] == PAIRED_TRANSPORT_EXPIRY_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['changes']) == {PAIRED_TRANSPORT_EXPIRY_SOURCE})
+    return delta
+
+
+def read_before_paired_transport_expiry(name):
+    raw = read_before_runtime_dependency_lower_chain(name)
+    if name != PAIRED_TRANSPORT_EXPIRY_SOURCE:
+        return raw
+    change = paired_transport_expiry_delta()['changes'][name]
+    import base64
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and digest(previous) == change['before'])
+    return previous
+
+
+def read_before_apple_push_worker_redirect(name):
+    raw = read_before_paired_transport_expiry(name)
     if name not in APPLE_PUSH_WORKER_REDIRECT_INPUTS['changes'] | APPLE_PUSH_WORKER_REDIRECT_INPUTS['reference_changes']:
         return raw
     delta = apple_push_worker_redirect_delta()
@@ -3548,12 +3634,50 @@ def baseline():
         sources[name] = pin
     require(source_map_digest(sources) == APPLE_PUSH_WORKER_REDIRECT_MAP)
     refs[APPLE_PUSH_WORKER_REDIRECT_PATH] = APPLE_PUSH_WORKER_REDIRECT_PIN
-    workflow = workflow_action_dependency_delta()
+    expiry = paired_transport_expiry_delta()
+    name = PAIRED_TRANSPORT_EXPIRY_SOURCE
+    change = expiry['changes'][name]
+    require(sources[name] == change['before'] == digest(read_before_paired_transport_expiry(name)))
+    sources[name] = change['after']
+    require(source_map_digest(sources) == PAIRED_TRANSPORT_EXPIRY_MAP)
+    refs[PAIRED_TRANSPORT_EXPIRY_PATH] = PAIRED_TRANSPORT_EXPIRY_PIN
+    workflow = runtime_dependency_lower_chain_delta()
     for mapping, changes in ((sources, workflow['changes']), (refs, workflow['reference_changes'])):
+        for name, change in changes.items():
+            require(mapping[name] == change['before'] == digest(read_before_runtime_dependency_lower_chain(name)))
+            mapping[name] = change['after']
+    for name in workflow['other_changes']:
+        read_before_runtime_dependency_lower_chain(name)
+    require(source_map_digest(sources) == RUNTIME_DEPENDENCY_LOWER_CHAIN_MAP)
+    provenance_path = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'
+    predecessor_path = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v10.json'
+    previous = pinned_working_proof(predecessor_path, refs[predecessor_path])
+    current = pinned_working_proof(provenance_path, workflow['provenance_sha256'])
+    require(set(current) == set(previous) and current['scope'] == workflow['scope']
+            and current['previous_provenance_sha256'] == refs[predecessor_path]
+            and current['previous_lock_sha256'] == previous['dependency_lock_sha256']
+            and current['dependency_lock_sha256'] == sources['package-lock.json']
+            and current['real_native_or_production_effect'] is False
+            and set(current['installed_inputs_sha256']) == set(previous['installed_inputs_sha256']))
+    changed = {path: {'before': pin, 'after': current['installed_inputs_sha256'][path]}
+               for path, pin in previous['installed_inputs_sha256'].items()
+               if current['installed_inputs_sha256'][path] != pin}
+    require(len(changed) == 8 and all(path.startswith('node_modules/cbor/lib/') for path in changed)
+            and changed == current['installed_changes']
+            and current['unchanged_installed_inputs'] == len(current['installed_inputs_sha256']) - len(changed))
+    lock = decode(safe_path('package-lock.json').read_bytes())['packages']
+    require([p['path'] for p in current['packages']] == [p['path'] for p in previous['packages']])
+    for package in current['packages']:
+        require(package['version'] == lock[package['path']]['version']
+                and package['integrity'] == lock[package['path']]['integrity'])
+    refs[provenance_path] = workflow['provenance_sha256']
+    refs[RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH] = RUNTIME_DEPENDENCY_LOWER_CHAIN_PIN
+    action_refresh = workflow_action_dependency_delta()
+    for mapping, changes in ((sources, action_refresh['changes']), (refs, action_refresh['reference_changes'])):
         for name, change in changes.items():
             require(mapping[name] == change['before'] == digest(read_before_workflow_action_dependency(name)))
             mapping[name] = change['after']
-    for name in workflow['other_changes']:
+    for name in action_refresh['other_changes']:
         read_before_workflow_action_dependency(name)
     require(source_map_digest(sources) == WORKFLOW_ACTION_DEPENDENCY_MAP)
     refs[WORKFLOW_ACTION_DEPENDENCY_PATH] = WORKFLOW_ACTION_DEPENDENCY_PIN

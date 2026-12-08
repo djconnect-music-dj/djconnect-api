@@ -3,8 +3,8 @@
   "parent": "13cb4f3ef82e16e6f4998f68cd5d867fdf8fc1c5",
   "design_sha256": "7b44758c5f7bba76dd3f61b042a776330ee25697523d3bd05248a5697f76db4b",
   "esbuild_version": "0.28.1",
-  "wrangler_version": "4.168.0",
-  "wrangler_schema_sha256": "0d2f4b522411368767edecaa4eacf6a279eb45dcdec3142e6920ac0f4dcf6ec8",
+  "wrangler_version": "4.170.0",
+  "wrangler_schema_sha256": "8d04dd0ace5ace2f2b4c7d31b6d0edac60c128f4197c77b50df9f85b7875f96d",
   "inputs_sha256": {
     ".github/workflows/installation-registry-transactions.yml": "b69228a76d23fefc4d6f00f26baf4258edcfbced45907f1f09a91bfdab74cab5",
     "coordinator/installation-principal/codec-data.ts": "e97325cd2e36a2c9c0e06fbc1f3891dd9b38542b84c5f6214cc10182c468e158",
@@ -23,7 +23,7 @@
     "coordinator/installation-registry/registry.ts": "b72c478f6fe2edf39946c49d0a0c7409055dcd4c836745db3ee44212128c630c",
     "coordinator/installation-registry/worker.ts": "9d793d7693bed6848ecc4d90ab3d1a9691b5431d9f22a36a2c5a91e71343fcf7",
     "coordinator/principal-possession/possession-data.ts": "bca90cf8cafa4200fa7495b3d28fda37c10a4b94031b4c39317add9f82c9687d",
-    "package-lock.json": "de2920258217344b975af61f1b473e99a69006b8eac6127b8cceefe2363ade5c",
+    "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
