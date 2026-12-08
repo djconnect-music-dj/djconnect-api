@@ -229,7 +229,7 @@ class PreparationTests(unittest.TestCase):
                          v.APPLE_PUSH_WORKER_REDIRECT_PATH, v.PAIRED_TRANSPORT_EXPIRY_PATH,
                          *(name for paths in v.APPLE_PUSH_WORKER_REDIRECT_INPUTS.values() for name in paths),
                          v.PAIRED_TRANSPORT_RENEWAL_PATH, *v.PAIRED_TRANSPORT_RENEWAL_CHANGES,
-                         *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS,
+                         *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS, *v.PAIRED_TRANSPORT_RENEWAL_REFERENCES,
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
                          'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json',
                          *(name for paths in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS.values() for name in paths),

@@ -829,30 +829,33 @@ const pairedTransportExpiryPath='docs/rendezvous/paired-transport-expiry-source-
 const pairedTransportExpirySource='src/native-push/paired-transport.ts';
 const pairedTransportExpiryPin='82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b';
 const pairedTransportRenewalPath='docs/rendezvous/paired-transport-renewal-source-delta-v1.json';
-const pairedTransportRenewalPin='b925bf9ec710ccea62de6b569eb6b87cdaf8a7329c4c04ab00c1b6724088406b';
+const pairedTransportRenewalPin='084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76';
 const pairedTransportRenewalChanges=[
  'coordinator/host-app-wake-receiving/native-apple-evidence.mjs','src/native-push/first-key-apple.ts',pairedTransportExpirySource,
 ];
 const pairedTransportRenewalAdditions=[
  'coordinator/host-app-wake-receiving/native-apple-evidence.d.mts','migrations/0036_paired_transport_apple_status.sql',
 ];
+const pairedTransportRenewalReferences=['coordinator/host-app-wake-receiving/runtime/source-inputs.json'];
 
 async function pairedTransportRenewalLayer(){
  const raw=await readFile(join(repo,pairedTransportRenewalPath));
  need(sha(raw)===pairedTransportRenewalPin);
  const delta=JSON.parse(raw);
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
-      'effective_source_map_sha256','production_effect_authorized','changes','source_additions']) &&
+      'effective_source_map_sha256','production_effect_authorized','changes','source_additions','reference_changes']) &&
       delta.schema_version===1 && delta.scope==='EXACT_PAIRED_TRANSPORT_RENEWAL_SOURCE_ONLY' &&
       delta.base_source==='c5664b8e5296672bf56edae2f93a8d70456a667b' && delta.production_effect_authorized===false &&
-      sameKeys(delta.changes,pairedTransportRenewalChanges) && sameKeys(delta.source_additions,pairedTransportRenewalAdditions));
+      sameKeys(delta.changes,pairedTransportRenewalChanges) && sameKeys(delta.source_additions,pairedTransportRenewalAdditions) &&
+      sameKeys(delta.reference_changes,pairedTransportRenewalReferences));
  return delta;
 }
 
 async function readBeforePairedTransportRenewal(name){
  const raw=await readFile(join(repo,name));
- if(!pairedTransportRenewalChanges.includes(name))return raw;
- const change=(await pairedTransportRenewalLayer()).changes[name];
+ if(!pairedTransportRenewalChanges.includes(name)&&!pairedTransportRenewalReferences.includes(name))return raw;
+ const delta=await pairedTransportRenewalLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
  const previous=Buffer.from(change.previous_bytes_b64,'base64');
  need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
       previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
@@ -1063,9 +1066,11 @@ export async function sourceSnapshot(){
       plan.source_provenance.paired_transport_renewal_delta_sha256===pairedTransportRenewalPin &&
       plan.source_provenance.paired_transport_renewal_source_map_sha256===renewal.effective_source_map_sha256 &&
       mapHash(plan.source_hashes)===renewal.effective_source_map_sha256);
- for(const [name,change] of Object.entries(renewal.changes)){
-  need(plan.source_hashes[name]===change.after && sha(await readBeforePairedTransportRenewal(name))===change.before);
-  plan.source_hashes[name]=change.before;
+ for(const [target,changes] of [[plan.source_hashes,renewal.changes],[plan.reference_hashes,renewal.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforePairedTransportRenewal(name))===change.before);
+   target[name]=change.before;
+  }
  }
  for(const [name,pin] of Object.entries(renewal.source_additions)){
   need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);

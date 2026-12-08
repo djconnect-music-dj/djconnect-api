@@ -87,7 +87,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "6991647e9ef5519a0fb0f45b9ff52d17c04420e147817305e5d580f660d49780",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "7754677a2129fe7106b1dc83d70716a2fd1b673db927a67b1857cabaabc3147b",
     "coordinator/installation-principal/source-manifest.json": "284c2f54dc8d2077ec88eb39b9d5b1568f461ee719eb28d121ca54861a893324",
     "coordinator/host-app-wake/source-manifest.json": "d18092b32e7f07f8c8f8e434eb74d837fcb058becfa27cbcf9b5a6f625a02834",
     "coordinator/principal-possession/source-manifest.json": "c67c10f70b1127c17b5d13867be886978ef9f522f56c51b93284920cb40b4734",
@@ -226,7 +226,7 @@
     "docs/rendezvous/paired-transport-expiry-source-delta-v1.json": "82ae2a978728c717a297cc8f082ec2612f61eda9365a1c16f289884df39f763b",
     "docs/rendezvous/cbor-wrangler-dependency-source-delta-v1.json": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json": "98b252311715bf2dbd6f63e58461cb5217fee3a73e8229972b36d2973d73348f",
-    "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "b925bf9ec710ccea62de6b569eb6b87cdaf8a7329c4c04ab00c1b6724088406b"
+    "docs/rendezvous/paired-transport-renewal-source-delta-v1.json": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76"
   },
   "schema_version": 1,
   "secret_names": [
@@ -572,7 +572,7 @@
     "paired_transport_expiry_source_map_sha256": "5c7e19af639bde801b05406eeabc7fb08167d816d2d163d462d2f9143098c6a2",
     "runtime_dependency_lower_chain_delta_sha256": "731138c75ffeb4a7e988ad94ed610d929e30eb4b3556bffdbf6b5e89787e7dd0",
     "runtime_dependency_lower_chain_source_map_sha256": "ad57fffaa44131bc4f7fa716d94f5614c2c3d44c259adde15b7ffd98e9d6f73c",
-    "paired_transport_renewal_delta_sha256": "b925bf9ec710ccea62de6b569eb6b87cdaf8a7329c4c04ab00c1b6724088406b",
+    "paired_transport_renewal_delta_sha256": "084c6347989ab63bbf3e1f891259b0d210fff0864a67fc5ed0bc995c8eb6bf76",
     "paired_transport_renewal_source_map_sha256": "ff0966c40881a4f2f208fd8e47ce0d47cbcb5e0228da7f9caaa50459895f8e6f"
   },
   "status": "NOT_AUTHORIZED",
