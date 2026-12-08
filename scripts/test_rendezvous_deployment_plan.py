@@ -507,6 +507,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        action_refresh = v.workflow_action_dependency_delta()
+        self.assertEqual(action_refresh['baseline_source_map_sha256'], renewal['effective_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(current), action_refresh['effective_source_map_sha256'])
+        for name, change in action_refresh['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_workflow_pin_refresh(name)), change['before'])
+            current[name] = change['before']
         self.assertEqual(v.source_map_digest(current), renewal['effective_source_map_sha256'])
         for name, change in renewal['changes'].items():
             self.assertEqual(current[name], change['after'])
