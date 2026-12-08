@@ -380,6 +380,11 @@ class PreparationTests(unittest.TestCase):
             pinned['qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'] = workflow['provenance_sha256']
             for role in v.RUNTIME_DEPENDENCY_LOWER_CHAIN_INPUTS:
                 pinned.update({name: change['after'] for name, change in workflow[role].items()})
+            renewal = v.paired_transport_renewal_delta()
+            pinned[v.PAIRED_TRANSPORT_RENEWAL_PATH] = v.PAIRED_TRANSPORT_RENEWAL_PIN
+            pinned.update(renewal['source_additions'])
+            for changes in (renewal['changes'], renewal['reference_changes']):
+                pinned.update({name: change['after'] for name, change in changes.items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
