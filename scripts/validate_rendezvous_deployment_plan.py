@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline preparation consistency only. Never grants or performs deployment."""
+import base64
 import hashlib
 import json
 import os
@@ -3189,8 +3190,48 @@ def shared_alert_provider_delta():
     return delta
 
 
-def read_before_shared_alert_provider(name):
+WATCH_MOMENT_OWNER_REFERENCE_PATH = 'docs/rendezvous/watch-moment-owner-reference-delta-v1.json'
+WATCH_MOMENT_OWNER_REFERENCE_PIN = 'd20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867'
+WATCH_MOMENT_OWNER_HISTORY = {'.github/workflows/watch-moment-alert-source.yml'}
+WATCH_MOMENT_OWNER_REFERENCES = {
+    'qualification/watch-moment/source-manifest.json',
+    'src/watch-moment/service.ts',
+}
+SOURCE_PROVENANCE.update(watch_moment_owner_reference_delta_sha256=WATCH_MOMENT_OWNER_REFERENCE_PIN)
+
+
+def watch_moment_owner_reference_delta():
+    delta = pinned_working_proof(WATCH_MOMENT_OWNER_REFERENCE_PATH, WATCH_MOMENT_OWNER_REFERENCE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'reference_changes', 'historical_changes', 'production_effect_authorized'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_WATCH_MOMENT_OWNER_REFERENCES_NOT_ACTIVATION'
+            and delta['base_source'] == '20f342d30eb8f3baa96470596dd4119b10ce505f'
+            and delta['baseline_source_map_sha256'] == delta['effective_source_map_sha256'] == SHARED_ALERT_PROVIDER_MAP
+            and delta['production_effect_authorized'] is False
+            and set(delta['reference_changes']) == WATCH_MOMENT_OWNER_REFERENCES
+            and set(delta['historical_changes']) == WATCH_MOMENT_OWNER_HISTORY)
+    return delta
+
+
+def read_before_watch_moment_owner_reference(name):
     raw = safe_path(name).read_bytes()
+    role = ('reference_changes' if name in WATCH_MOMENT_OWNER_REFERENCES else
+            'historical_changes' if name in WATCH_MOMENT_OWNER_HISTORY else None)
+    if role is None:
+        return raw
+    change = watch_moment_owner_reference_delta()[role][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and change['before'] != change['after'] and digest(raw) == change['after'])
+    require(isinstance(change['previous_bytes_b64'], str) and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_shared_alert_provider(name):
+    raw = read_before_watch_moment_owner_reference(name)
     for role, paths in SHARED_ALERT_PROVIDER_INPUTS.items():
         if role in {'changes', 'reference_changes'} and name in paths:
             return restore_pinned_dependency_input(raw, shared_alert_provider_delta()[role][name])
@@ -3817,6 +3858,12 @@ def baseline():
         refs[name] = pin
     require(source_map_digest(sources) == SHARED_ALERT_PROVIDER_MAP)
     refs[SHARED_ALERT_PROVIDER_PATH] = SHARED_ALERT_PROVIDER_PIN
+    for name, change in watch_moment_owner_reference_delta()['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(read_before_watch_moment_owner_reference(name)))
+        refs[name] = change['after']
+    for name in WATCH_MOMENT_OWNER_HISTORY:
+        read_before_watch_moment_owner_reference(name)
+    refs[WATCH_MOMENT_OWNER_REFERENCE_PATH] = WATCH_MOMENT_OWNER_REFERENCE_PIN
     return sources, refs
 
 
