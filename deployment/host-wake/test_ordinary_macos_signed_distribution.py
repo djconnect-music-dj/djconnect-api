@@ -12,6 +12,7 @@ from ingest_ordinary_distributions import catch_up_ordinary_distributions
 from ordinary_macos_signed_distribution import (
     MAC_ARTIFACT, MAC_MANIFEST_ID, MAC_MANIFEST_PATH, MAC_RELEASE_ENVIRONMENT, MAC_WORKFLOW_PATH,
     read_core_manifest, verify_macos_distribution_ingest,
+    PROFILED_MAC_ATTESTATION, PROFILED_MAC_MANIFEST_ID, PROFILED_MAC_SOURCE,
 )
 from test_verified_iphone_release import fixture, zip_entry
 from verified_iphone_release import REPOSITORY, REPOSITORY_ID, TEAM, RELEASE_ENVIRONMENT, ReleaseRejected, canonical, decode, sha256
@@ -72,6 +73,36 @@ def core_manifest():
 
 
 class MacDistributionTests(unittest.TestCase):
+    def test_only_exact_profiled_40589_mac_mini_family_enters_the_catalog(self):
+        manifest = core_manifest()
+        manifest.update(manifest_id=PROFILED_MAC_MANIFEST_ID, release_version="4.1.21")
+        manifest["repositories"][0].update(source_sha=PROFILED_MAC_SOURCE, version="4.1.21", build_number="40589")
+        manifest["deployment_constraints"] = {"dispatch_now": [], "signing_receipt_only": ["macmini"]}
+        profiled = dict(schema_version=2, kind="ordinary_mac_alert_signed_distribution_v2",
+                        candidate_sha=PROFILED_MAC_SOURCE, signed_bundle_build="40589",
+                        attestation_profile=PROFILED_MAC_ATTESTATION, app_attest_environment_entitlement=None)
+        source = {"manifest_id": PROFILED_MAC_MANIFEST_ID}
+        def verify(change=None, selected=None):
+            run, documents = mac_fixture({**profiled, **(change or {})}, source)
+            def read(identity):
+                self.assertEqual(identity, PROFILED_MAC_MANIFEST_ID)
+                return selected if selected is not None else manifest
+            return verify_macos_distribution_ingest(run, documents.__getitem__, read)
+        approved = verify()
+        self.assertEqual(approved.parameters[3], "40589")
+        self.assertIsNone(decode(approved.parameters[4].encode())["app_attest_environment_entitlement"])
+        for change in ({"apns_environment": "production"}, {"app_attest_environment_entitlement": "development"},
+                       {"attestation_profile": "unknown"}, {"kind": "ordinary_mac_alert_signed_distribution_v1"},
+                       {"schema_version": 1}, {"signed_bundle_build": "40587"}, {"candidate_sha": "f" * 40},
+                       {"unexpected": True}):
+            with self.subTest(change=change), self.assertRaises(ReleaseRejected):
+                verify(change)
+        wrong = copy.deepcopy(manifest)
+        wrong["artifact_bindings"][0]["target_device"] = "macbook"
+        wrong["deployment_constraints"]["signing_receipt_only"] = ["macbook"]
+        with self.assertRaises(ReleaseRejected):
+            verify(selected=wrong)
+
     def test_existing_protected_catch_up_indexes_only_exact_native_host_artifact(self):
         run, docs = mac_fixture()
         root = f"repos/{REPOSITORY}"

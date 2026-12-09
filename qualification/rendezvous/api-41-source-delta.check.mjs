@@ -54,6 +54,9 @@ test('JS source transition rejects each tampered pinned file', {timeout: 90000},
     const ordinaryAskDJPath='docs/rendezvous/ordinary-ask-dj-outbound-source-delta-v1.json';
     const ordinaryAskDJ=JSON.parse(readFileSync(join(checkout,ordinaryAskDJPath),'utf8'));
     alertFiles.push(ordinaryAskDJPath,...Object.keys(ordinaryAskDJ.changes),...Object.keys(ordinaryAskDJ.source_additions),...Object.keys(ordinaryAskDJ.reference_additions));
+    const macProfilePath='docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json';
+    const macProfile=JSON.parse(readFileSync(join(checkout,macProfilePath),'utf8'));
+    alertFiles.push(macProfilePath,...Object.keys(macProfile.changes),...Object.keys(macProfile.reference_changes));
     const watchOwnerPath='docs/rendezvous/watch-moment-owner-reference-delta-v1.json';
     const watchOwner=JSON.parse(readFileSync(join(checkout,watchOwnerPath),'utf8'));
     alertFiles.push(watchOwnerPath,...Object.keys(watchOwner.reference_changes),...Object.keys(watchOwner.historical_changes));

@@ -3214,8 +3214,48 @@ def watch_moment_owner_reference_delta():
     return delta
 
 
-def read_before_watch_moment_owner_reference(name):
+MAC_MINI_PROFILE_PATH = 'docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json'
+MAC_MINI_PROFILE_PIN = 'a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7'
+MAC_MINI_PROFILE_MAP = 'c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503'
+MAC_MINI_PROFILE_INPUTS = {
+    'changes': {'src/native-push/ordinary-mac-distribution.ts', 'src/native-push/paired-transport.ts'},
+    'reference_changes': {'deployment/host-wake/ordinary_macos_signed_distribution.py'},
+}
+SOURCE_PROVENANCE.update(ordinary_mac_mini_40589_profile_delta_sha256=MAC_MINI_PROFILE_PIN,
+                         ordinary_mac_mini_40589_profile_source_map_sha256=MAC_MINI_PROFILE_MAP)
+
+
+def ordinary_mac_mini_profile_delta():
+    delta = pinned_working_proof(MAC_MINI_PROFILE_PATH, MAC_MINI_PROFILE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', *MAC_MINI_PROFILE_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_MAC_MINI_40589_ORDINARY_ALERT_PROFILE_SOURCE_ONLY'
+            and delta['base_source'] == 'ec90afbb6efb771b22de71117a4d3e80407b2c31'
+            and delta['baseline_source_map_sha256'] == SHARED_ALERT_PROVIDER_MAP
+            and delta['effective_source_map_sha256'] == MAC_MINI_PROFILE_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == names for role, names in MAC_MINI_PROFILE_INPUTS.items()))
+    return delta
+
+
+def read_before_ordinary_mac_mini_profile(name):
     raw = safe_path(name).read_bytes()
+    role = next((role for role, names in MAC_MINI_PROFILE_INPUTS.items() if name in names), None)
+    if role is None:
+        return raw
+    change = ordinary_mac_mini_profile_delta()[role][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'} and change['before'] != change['after']
+            and digest(raw) == change['after'] and isinstance(change['previous_bytes_b64'], str)
+            and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_watch_moment_owner_reference(name):
+    raw = read_before_ordinary_mac_mini_profile(name)
     role = ('reference_changes' if name in WATCH_MOMENT_OWNER_REFERENCES else
             'historical_changes' if name in WATCH_MOMENT_OWNER_HISTORY else None)
     if role is None:
@@ -3851,10 +3891,10 @@ def baseline():
             require(mapping[name] == change['before'] == digest(read_before_shared_alert_provider(name)))
             mapping[name] = change['after']
     for name, pin in shared_alert['source_additions'].items():
-        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+        require(name not in sources and name not in refs and digest(read_before_ordinary_mac_mini_profile(name)) == pin)
         sources[name] = pin
     for name, pin in shared_alert['reference_additions'].items():
-        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        require(name not in refs and name not in sources and digest(read_before_ordinary_mac_mini_profile(name)) == pin)
         refs[name] = pin
     require(source_map_digest(sources) == SHARED_ALERT_PROVIDER_MAP)
     refs[SHARED_ALERT_PROVIDER_PATH] = SHARED_ALERT_PROVIDER_PIN
@@ -3864,6 +3904,13 @@ def baseline():
     for name in WATCH_MOMENT_OWNER_HISTORY:
         read_before_watch_moment_owner_reference(name)
     refs[WATCH_MOMENT_OWNER_REFERENCE_PATH] = WATCH_MOMENT_OWNER_REFERENCE_PIN
+    profile = ordinary_mac_mini_profile_delta()
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in profile[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_ordinary_mac_mini_profile(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == MAC_MINI_PROFILE_MAP)
+    refs[MAC_MINI_PROFILE_PATH] = MAC_MINI_PROFILE_PIN
     return sources, refs
 
 
