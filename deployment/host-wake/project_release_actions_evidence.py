@@ -1,0 +1,223 @@
+"""Offline gate for protected Apple controller evidence; no API route or D1 writer."""
+from dataclasses import dataclass
+from time import time_ns
+
+from verified_iphone_release import REPOSITORY, REPOSITORY_ID, TEAM, artifact_document, canonical, decode, fits, require, sha256
+
+CONTROLLER_BRANCH = "project-release-controller"
+CONTROLLER_PATH = ".github/workflows/apple-project-release-controller.yml"
+SIGN_JOB = "Sign and verify exact Apple push release"
+COMMON = {"kind", "run_id", "run_attempt", "workflow_head_sha", "source_sha", "verifier_revision"}
+DESCRIPTOR_FIELDS = {
+    "schema_version", "kind", "profile", "platform", "bundle_id", "team_id", "build", "source_sha",
+    "signed_artifact_sha256", "signed_executable_sha256", "artifact_format", "distribution", "apns_environment",
+    "app_attest_environment", "app_attest_signing_shape", "roles", "expires_at_ms",
+}
+MOBILE = ("ios", "ipados")
+WIDGET_BUNDLE = "dev.djconnect.ios.track-insight-widget"
+WATCH_BUNDLE = "dev.djconnect.ios.watch"
+WATCH_WIDGET_BUNDLE = "dev.djconnect.ios.watch.complications"
+WATCH_MOMENTS_CAPABILITY = "watch_moment_app_attest_v1"
+EXTENSION_FIELDS = {"extension_bundle_id", "extension_executable_sha256"}
+ALERTS = ["ask_dj", "moments"]
+INTERNAL_PROFILES = ("ios_internal", "macos_internal")
+TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
+TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
+CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES)
+PROFILE_RULES = {
+    # platforms, bundle, distribution, format, APNs realm, App Attest realm,
+    # separate signing-evidence shape, allowed role set.
+    "ios_internal": (MOBILE, "dev.djconnect.ios", "development", "djconnect-signed-app-tree-v1",
+                     "sandbox", "development", "development", ALERTS),
+    "macos_internal": (("macos",), "dev.djconnect.mac", "development", "djconnect-signed-app-tree-v1",
+                       "sandbox", "production", "mac_cdhash_no_environment", ALERTS),
+    "ios_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
+                       "production", "production", "production", ALERTS),
+    "ios_widget_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
+                              "production", "production", "production", ["widgetkit"]),
+    "watch_widget_testflight": (("watchos",), WATCH_BUNDLE, "testflight", "sha256-ipa-v1",
+                                "production", "production", "production", ["watch_smart_stack"]),
+}
+
+
+@dataclass(frozen=True)
+class StableControllerPolicy:
+    workflow_id: int
+    workflow_content_sha256: str
+    verifier_revision: str
+    environment: str
+    profiles: tuple[str, ...] = INTERNAL_PROFILES
+
+
+@dataclass(frozen=True)
+class IndependentControllerProof:
+    # Produced only by an authenticated control-plane port, never an Actions
+    # artifact, any caller/candidate input or a synthesized workflow success.
+    controller_head_sha: str
+    workflow_content_sha256: str
+    verifier_revision: str
+    sole_writer_job_id: int
+    no_untrusted_execution_at_output: bool
+    profiles: tuple[str, ...] = INTERNAL_PROFILES
+
+
+def _unique(values, predicate, reason):
+    matches = [item for item in values if isinstance(item, dict) and predicate(item)]
+    require(len(matches) == 1, reason)
+    return matches[0]
+
+
+def _validate_descriptor(raw, source_sha, now_ms, rule, extra_fields=frozenset()):
+    require(isinstance(raw, str) and 1 <= len(raw) <= 4096, "invalid_project_release_descriptor")
+    descriptor = decode(raw.encode("utf-8"))
+    platform = descriptor.get("platform")
+    platforms, bundle, distribution, fmt, apns, attest, signing, roles = rule
+    require(isinstance(platform, str) and platform in platforms
+            and set(descriptor) == DESCRIPTOR_FIELDS | extra_fields and canonical(descriptor).decode("ascii") == raw
+            and type(descriptor["schema_version"]) is int and descriptor["schema_version"] == 1
+            and descriptor["kind"] == "apple_project_push_release_v1"
+            and descriptor["bundle_id"] == bundle and descriptor["artifact_format"] == fmt
+            and descriptor["distribution"] == distribution and descriptor["apns_environment"] == apns
+            and descriptor["app_attest_environment"] == attest and descriptor["app_attest_signing_shape"] == signing
+            and descriptor["team_id"] == TEAM and fits(descriptor["build"], r"[1-9][0-9]{0,19}")
+            and fits(source_sha, r"[a-f0-9]{40}") and descriptor["source_sha"] == source_sha
+            and fits(descriptor["signed_artifact_sha256"], r"[a-f0-9]{64}")
+            and fits(descriptor["signed_executable_sha256"], r"[a-f0-9]{64}")
+            and descriptor["roles"] == roles
+            and type(descriptor["expires_at_ms"]) is int and now_ms() < descriptor["expires_at_ms"] <= 2**53 - 1,
+            "unsupported_project_release_projection")
+    return descriptor
+
+
+def validate_watch_moments_projection(raw, source_sha, *, now_ms=lambda: time_ns() // 1_000_000):
+    """Pure evidence-parser sandbox. No intake, catalog or recipient action.
+
+    Existing native Watch sender registration/consent/actor fences are not
+    replaced or qualified by signed static release evidence.
+    """
+    required = {"signed_capability", "signed_app_attest_environment_marker"}
+    descriptor = _validate_descriptor(raw, source_sha, now_ms, (
+        ("watchos",), WATCH_BUNDLE, "testflight", "sha256-ipa-v1", "production", "production", "production", ["watch_moments"],
+    ), required)
+    require(descriptor["profile"] == "watch_moments_testflight"
+            and descriptor["signed_capability"] == WATCH_MOMENTS_CAPABILITY
+            and descriptor["signed_app_attest_environment_marker"] == "production",
+            "unproven_watch_native_moments_projection")
+    return sha256(raw.encode("ascii"))
+
+
+def check_transport(read, run_id, attempt, policy, verify_controller=None, *, now_ms=lambda: time_ns() // 1_000_000):
+    """Return redacted evidence only after independent exact code/exclusive writer proof.
+
+    Missing authority is rejected before fetching any artifact. No runtime admits
+    this result: private vetted wiring and cross-language integration are separate.
+    """
+    require(callable(verify_controller) and type(run_id) is int and type(attempt) is int
+            and 0 < run_id < 10**20 and 0 < attempt < 10**10
+            and fits(policy.workflow_content_sha256, r"[a-f0-9]{64}")
+            and fits(policy.verifier_revision, r"[a-f0-9]{40}")
+            and fits(policy.environment, r"[a-z0-9-]{1,60}")
+            and policy.profiles in CONTROLLER_SCOPES, "missing_stable_controller_authority")
+    root = f"repos/{REPOSITORY}"
+    run_base = f"{root}/actions/runs/{run_id}"
+    run = decode(read(run_base))
+    require(run.get("id") == run_id and run.get("run_attempt") == attempt
+            and run.get("path") in (CONTROLLER_PATH, f"{CONTROLLER_PATH}@{CONTROLLER_BRANCH}")
+            and run.get("workflow_id") == policy.workflow_id and run.get("head_branch") == CONTROLLER_BRANCH
+            and run.get("event") == "workflow_dispatch" and run.get("status") == "completed" and run.get("conclusion") == "success"
+            and (run.get("repository") or {}).get("id") == REPOSITORY_ID
+            and (run.get("head_repository") or {}).get("id") == REPOSITORY_ID
+            and fits(run.get("head_sha"), r"[a-f0-9]{40}"), "untrusted_project_release_run")
+    env = decode(read(f"{root}/environments/{policy.environment}"))
+    branches = decode(read(f"{root}/environments/{policy.environment}/deployment-branch-policies"))
+    rules = branches.get("branch_policies")
+    require(env.get("name") == policy.environment
+            and env.get("deployment_branch_policy") == {"protected_branches": False, "custom_branch_policies": True}
+            and branches.get("total_count") == 1 and isinstance(rules, list) and len(rules) == 1
+            and isinstance(rules[0], dict) and (rules[0].get("name"), rules[0].get("type")) == (CONTROLLER_BRANCH, "branch"),
+            "untrusted_project_release_environment")
+    jobs_doc = decode(read(f"{run_base}/attempts/{attempt}/jobs?per_page=100"))
+    jobs = jobs_doc.get("jobs")
+    require(isinstance(jobs, list) and len(jobs) == 1 and jobs_doc.get("total_count") == 1,
+            "nonexclusive_project_release_jobs")
+    job = _unique(jobs, lambda row: row.get("name") == SIGN_JOB, "missing_unique_project_release_job")
+    require(type(job.get("id")) is int and job["id"] > 0 and job.get("run_id") == run_id
+            and job.get("run_attempt", attempt) == attempt and job.get("head_sha") == run["head_sha"]
+            and job.get("status") == "completed" and job.get("conclusion") == "success", "untrusted_project_release_job")
+
+    proof = verify_controller(run_id, attempt, run["head_sha"], job["id"])
+    require(type(proof) is IndependentControllerProof and proof.controller_head_sha == run["head_sha"]
+            and proof.workflow_content_sha256 == policy.workflow_content_sha256
+            and proof.verifier_revision == policy.verifier_revision and proof.sole_writer_job_id == job["id"]
+            and proof.no_untrusted_execution_at_output is True and proof.profiles == policy.profiles, "unverified_exclusive_output_authority")
+
+    index = decode(read(f"{run_base}/artifacts?per_page=100"))
+    artifacts = index.get("artifacts")
+    require(isinstance(artifacts, list) and len(artifacts) == 2 and index.get("total_count") == 2,
+            "unexpected_project_release_artifacts")
+    report_name = f"project-push-verification-{run_id}-{attempt}"
+    roles_name = f"project-push-role-evidence-{run_id}-{attempt}"
+    report_id, report = artifact_document(read, artifacts, report_name, f"{report_name}.json", run, expected_branch=CONTROLLER_BRANCH)
+    roles_id, evidence = artifact_document(read, artifacts, roles_name, f"{roles_name}.json", run, expected_branch=CONTROLLER_BRANCH)
+    role_meta = _unique(artifacts, lambda entry: entry.get("id") == roles_id, "missing_unique_redacted_artifact")
+    require(report_id != roles_id and set(report) == COMMON | {
+        "verifier_job_id", "role_evidence_artifact_id", "role_evidence_artifact_digest", "descriptor_digests"}
+        and set(evidence) == COMMON | {"descriptors"}
+        and report["kind"] == "project_push_redacted_verification_v1" and evidence["kind"] == "project_push_role_evidence_v1"
+        and report["verifier_job_id"] == str(job["id"]) and report["role_evidence_artifact_id"] == str(roles_id)
+        and report["role_evidence_artifact_digest"] == role_meta["digest"], "unbound_redacted_project_release_report")
+    for record in (report, evidence):
+        require(record["run_id"] == str(run_id) and record["run_attempt"] == str(attempt)
+                and record["workflow_head_sha"] == run["head_sha"] and record["verifier_revision"] == policy.verifier_revision
+                and fits(record["source_sha"], r"[a-f0-9]{40}") and record["source_sha"] == report["source_sha"],
+                "unbound_project_release_coordinates")
+    raw = evidence["descriptors"]
+    require(isinstance(raw, list) and 1 <= len(raw) <= {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5}[policy.profiles]
+            and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
+            and raw == sorted(set(raw)), "invalid_project_release_descriptors")
+    hosts, widgets, watch = {}, {}, {}
+    for item in raw:
+        descriptor = decode(item.encode("utf-8"))
+        platform, profile = descriptor.get("platform"), descriptor.get("profile")
+        require(isinstance(profile, str) and profile in policy.profiles, "unsupported_project_release_projection")
+        extension_bundle = {"ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE}.get(profile)
+        target = watch if profile == "watch_widget_testflight" else widgets if extension_bundle else hosts
+        descriptor = _validate_descriptor(item, report["source_sha"], now_ms, PROFILE_RULES[profile],
+                                          EXTENSION_FIELDS if extension_bundle else frozenset())
+        require(platform not in target, "duplicate_project_release_platform")
+        if extension_bundle:
+            require(descriptor["extension_bundle_id"] == extension_bundle
+                    and fits(descriptor["extension_executable_sha256"], r"[a-f0-9]{64}")
+                    and descriptor["extension_executable_sha256"] != descriptor["signed_executable_sha256"],
+                    "incorrect_project_release_extension")
+        target[platform] = descriptor
+    # iPhone and iPad can project the same universal signed artifact. Do not mix
+    # Mac and iOS, or distinct signed sources/packages, under one report.
+    require(bool(hosts) and ("macos" not in hosts or len(hosts) == 1), "mixed_project_release_family")
+    mobile_digest = ("build", "source_sha", "signed_artifact_sha256", "signed_executable_sha256")
+    if len(hosts) == 2:
+        require(all(hosts["ios"][key] == hosts["ipados"][key] for key in mobile_digest),
+                "mixed_project_release_family")
+    if widgets:
+        require(widgets.keys() == hosts.keys()
+                and all(all(hosts[platform][key] == widget[key] for key in mobile_digest + ("expires_at_ms",))
+                        for platform, widget in widgets.items())
+                and len({widget["extension_executable_sha256"] for widget in widgets.values()}) == 1,
+                "unbound_project_release_extension")
+    if watch:
+        record = watch["watchos"]
+        unique_digests = [record["signed_executable_sha256"], record["extension_executable_sha256"]]
+        companion = hosts.get("ios")
+        require(companion is not None
+                and all(companion[key] == record[key] for key in ("build", "source_sha", "signed_artifact_sha256", "expires_at_ms"))
+                and companion["signed_executable_sha256"] not in unique_digests
+                and all(w["extension_executable_sha256"] not in unique_digests for w in widgets.values()),
+                "unbound_watch_smart_stack_companion")
+    require(report["descriptor_digests"] == sorted(sha256(item.encode("ascii")) for item in raw),
+            "unbound_project_release_descriptors")
+    fresh = decode(read(run_base))
+    require(all(fresh.get(key) == run.get(key) for key in ("id", "run_attempt", "path", "workflow_id", "head_sha",
+                                                         "head_branch", "status", "conclusion")),
+            "project_release_attempt_changed")
+    require(all(now_ms() < item["expires_at_ms"] for item in (*hosts.values(), *widgets.values(), *watch.values())), "stale_project_release_descriptor")
+    return report_id, roles_id, tuple(raw)

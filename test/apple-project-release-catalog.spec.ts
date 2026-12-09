@@ -1,0 +1,125 @@
+import {env} from "cloudflare:test";
+import {beforeAll,beforeEach,describe,expect,it} from "vitest";
+import labSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
+import legacySchema from "../migrations/0037_ordinary_macos_alert_distributions.sql?raw";
+import {canonical} from "../src/surface-push/wire";
+import {sha256Hex} from "../src/crypto";
+import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
+ type ProjectReleaseProfile, type ProtectedProjectReleaseProvenance} from "../src/native-push/project-release-catalog";
+
+const labAuthority="0".repeat(64);
+const signal=()=>new AbortController().signal;
+const scope={repositoryId:10001,workflowPath:".github/workflows/fixture-only.yml",environment:"fixture-only"};
+const roles={
+ macos_internal:{platform:"macos",bundle_id:"dev.djconnect.mac",apns_environment:"sandbox",
+  app_attest_environment:"production",app_attest_signing_shape:"mac_cdhash_no_environment",
+  distribution:"development",artifact_format:"djconnect-signed-app-tree-v1",roles:["moments"]},
+ ios_testflight:{platform:"ios",bundle_id:"dev.djconnect.ios",apns_environment:"production",
+  app_attest_environment:"production",app_attest_signing_shape:"production",
+  distribution:"testflight",artifact_format:"sha256-ipa-v1",roles:["live_activity","moments"]},
+ ios_internal:{platform:"ipados",bundle_id:"dev.djconnect.ios",apns_environment:"sandbox",
+  app_attest_environment:"development",app_attest_signing_shape:"development",
+  distribution:"development",artifact_format:"djconnect-signed-app-tree-v1",roles:["moments"]},
+ ios_widget_testflight:{platform:"ipados",bundle_id:"dev.djconnect.ios",apns_environment:"production",
+  app_attest_environment:"production",app_attest_signing_shape:"production",
+  distribution:"testflight",artifact_format:"sha256-ipa-v1",roles:["widgetkit"],
+  extension_bundle_id:"dev.djconnect.ios.track-insight-widget",extension_executable_sha256:"e".repeat(64)},
+ watch_widget_testflight:{platform:"watchos",bundle_id:"dev.djconnect.ios.watch",apns_environment:"production",
+  app_attest_environment:"production",app_attest_signing_shape:"production",
+  distribution:"testflight",artifact_format:"sha256-ipa-v1",roles:["watch_smart_stack"],
+  extension_bundle_id:"dev.djconnect.ios.watch.complications",extension_executable_sha256:"e".repeat(64)},
+} as const;
+function descriptor(profile:ProjectReleaseProfile,build:string) {
+ return {schema_version:1,kind:"apple_project_push_release_v1",profile,build,team_id:"ZEML4LPXH4",source_sha:"a".repeat(40),
+  signed_artifact_sha256:"b".repeat(64),signed_executable_sha256:"c".repeat(64),expires_at_ms:Date.now()+60_000,...roles[profile]};
+}
+const lookup=(d:ReturnType<typeof descriptor>)=>({profile:d.profile,platform:d.platform,bundleId:d.bundle_id,signedBuild:d.build,
+ apnsEnvironment:d.apns_environment,appAttestEnvironment:d.app_attest_environment,role:d.roles[0]});
+const algorithm={name:"ECDSA",hash:"SHA-256"} as const;
+let pair: CryptoKeyPair;
+function fixturePort(profile:ProjectReleaseProfile, alteration?: Partial<ProtectedProjectReleaseProvenance>,authority=labAuthority) {
+ return createProtectedProjectReleaseIntake(env.DB,{...scope,profile},async(bytes,evidence)=>{
+  if(!await crypto.subtle.verify(algorithm,pair.publicKey,evidence,bytes))return null;
+  const raw=JSON.parse(new TextDecoder().decode(bytes))[1] as string;
+  const d=JSON.parse(raw);
+  return {...scope,kind:"verified_apple_project_release_provenance_v1",descriptorDigest:await sha256Hex(raw),
+   sourceSha:d.source_sha,signedArtifactSha256:d.signed_artifact_sha256,signedExecutableSha256:d.signed_executable_sha256,
+   extensionExecutableSha256:d.extension_executable_sha256??null,profile,workflowArtifactDigest:"f".repeat(64),
+   runId:"321",runAttempt:"1",artifactId:"456",...alteration};
+ },authority);
+}
+async function sign(raw:string,key=pair.privateKey) {
+ return new Uint8Array(await crypto.subtle.sign(algorithm,key,projectReleaseProvenanceBytes(raw)));
+}
+describe("Unmounted generic Apple project-release receiver using real Worker D1",()=>{
+ beforeAll(async()=>{
+  for(const sql of [labSchema,legacySchema])for(const statement of sql.replace(/^--.*$/gm,"").split(";").map(x=>x.trim()).filter(Boolean))
+   await env.DB.prepare(statement).run();
+ });
+ beforeEach(async()=>{
+  await env.DB.prepare("DELETE FROM apple_project_push_releases").run();
+  await env.DB.prepare("DELETE FROM ordinary_macos_alert_distributions").run();
+  pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+ });
+ it.each(Object.keys(roles) as ProjectReleaseProfile[])("admits a wholly new %s build as signed data with same exact scope",async profile=>{
+  const intake=fixturePort(profile);
+  for(const build of ["8721004","9652009"]) {
+   const d=descriptor(profile,build);
+   await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).rejects.toThrow();
+   const raw=canonical(d);
+   const result=await intake(raw,await sign(raw),signal());
+   expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject(result);
+  }
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:2});
+ });
+ it("rejects foreign signer, producer provenance, realms, forbidden role, device names, and mismatched extension",async()=>{
+  const base=descriptor("macos_internal","9652010"),raw=canonical(base),approved=await sign(raw),intake=fixturePort(base.profile);
+  const attacker=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+  await expect(intake(raw,await sign(raw,attacker.privateKey),signal())).rejects.toThrow();
+  for(const alteration of [{environment:"other"},{repositoryId:10002},{workflowPath:".github/workflows/feature.yml"},
+   {workflowArtifactDigest:"not-a-digest"},{runAttempt:"0"},{artifactId:"unknown"},
+   {sourceSha:"d".repeat(40)},{signedArtifactSha256:"d".repeat(64)},{signedExecutableSha256:"d".repeat(64)}]) {
+   await expect(fixturePort(base.profile,alteration)(raw,approved,signal())).rejects.toThrow();
+  }
+  for(const difference of [{apns_environment:"production"},{app_attest_environment:"development"},
+   {app_attest_signing_shape:"development"},{roles:["watch_smart_stack"]},{device:"macmini"}]) {
+   const invalid=canonical({...base,...difference});
+   await expect(intake(invalid,await sign(invalid),signal())).rejects.toThrow();
+  }
+  const watch=descriptor("watch_widget_testflight","9652010");
+  const invalidWatch=canonical({...watch,extension_executable_sha256:watch.signed_executable_sha256});
+  await expect(fixturePort(watch.profile)(invalidWatch,await sign(invalidWatch),signal())).rejects.toThrow();
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:0});
+ });
+ it("does not promote legacy release rows; retires and refuses replay or competing families",async()=>{
+  const d=descriptor("macos_internal","9652011"),raw=canonical(d),intake=fixturePort(d.profile);
+  const legacyRaw=canonical({schema_version:1,kind:"ordinary_mac_alert_signed_distribution_v1",build:d.build});
+  await env.DB.prepare("INSERT INTO ordinary_macos_alert_distributions VALUES(?,?,?,?,?,?,0)")
+   .bind(await sha256Hex(legacyRaw),"1","1",d.build,legacyRaw,"{}").run();
+  await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).rejects.toThrow();
+  const admitted=await intake(raw,await sign(raw),signal());
+  const other=canonical({...d,source_sha:"d".repeat(40)});
+  const competing=await intake(other,await sign(other),signal());
+  await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).rejects.toThrow();
+  await env.DB.prepare("UPDATE apple_project_push_releases SET retired=1 WHERE descriptor_digest=?")
+   .bind(competing.descriptorDigest).run();
+  expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject(admitted);
+  await expect(readProjectReleaseMembership(env.DB,{...lookup(d),role:"ask_dj"},signal(),labAuthority)).rejects.toThrow();
+  await expect(readProjectReleaseMembership(env.DB,{...lookup(d),apnsEnvironment:"production"},signal(),labAuthority)).rejects.toThrow();
+  await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority,()=>d.expires_at_ms)).rejects.toThrow();
+  await env.DB.prepare("UPDATE apple_project_push_releases SET retired=1 WHERE descriptor_digest=?")
+   .bind(admitted.descriptorDigest).run();
+  await expect(intake(raw,await sign(raw),signal())).rejects.toThrow();
+  await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).rejects.toThrow();
+ });
+ it("refuses past and new evidence for a revoked protected intake authority",async()=>{
+ const authority="1".repeat(64),d=descriptor("ios_internal","79501001"),raw=canonical(d);
+ const intake=fixturePort(d.profile,undefined,authority);
+ await expect(intake(raw,await sign(raw),signal())).resolves.toBeDefined();
+ await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities(authority) VALUES(?)").bind(authority).run();
+ await expect(readProjectReleaseMembership(env.DB,lookup(d),signal(),authority)).rejects.toThrow();
+ await expect(intake(raw,await sign(raw),signal())).rejects.toThrow();
+ const fresh=canonical({...d,build:"79501002"});
+ await expect(intake(fresh,await sign(fresh),signal())).rejects.toThrow();
+});
+});
