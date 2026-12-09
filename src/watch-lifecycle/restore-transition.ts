@@ -1,5 +1,6 @@
 import type { WatchDispatchScope } from "./dispatch-identity";
 import { WatchRestoreAuthority, type WatchPreferenceState } from "./restore-authority";
+import type { ConfirmWatchPreferenceAcceptance } from "./preference-acceptance";
 
 interface WatchTransitionPorts {
 	readback(): Promise<WatchPreferenceState | null>;
@@ -7,6 +8,10 @@ interface WatchTransitionPorts {
 	assertCurrent(): void;
 	/** Submit the original revision-guarded CAS without changing its signed intent. */
 	submit(previous: WatchPreferenceState): Promise<unknown>;
+	/** Private signed owner only; never supplied by a payload or D1 read. */
+	confirmAcceptance?: ConfirmWatchPreferenceAcceptance;
+	beforeSubmit?: () => Promise<boolean>;
+	checkReplay?: () => boolean;
 }
 
 function matches(left: WatchPreferenceState, right: WatchPreferenceState): boolean {
@@ -29,6 +34,9 @@ export async function runWatchRestoreTransition(
 	const binding = Object.freeze({ ...scope });
 	const after = Object.freeze({ ...next });
 	if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || after.revision !== expectedRevision + 1) return "unavailable";
+	const confirm = (observed: WatchPreferenceState) => ports.confirmAcceptance
+		? ports.confirmAcceptance(binding, observed, () => {assertCurrent(ports);return Date.now();})
+		: authority.confirm(binding, observed);
 	let reserved = false;
 	try {
 		assertCurrent(ports);
@@ -37,10 +45,11 @@ export async function runWatchRestoreTransition(
 		if (matches(observed, after)) {
 			assertCurrent(ports);
 			const state = authority.classifyObservation(binding, observed);
+			if (ports.checkReplay && !ports.checkReplay()) return "unknown";
 			if (state === "confirmed") return "confirmed";
 			if (state !== "pending") return "unavailable";
 			reserved = true;
-			return authority.confirm(binding, observed) ? "confirmed" : "unknown";
+			return confirm(observed) ? "confirmed" : "unknown";
 		}
 		if (observed.revision !== expectedRevision || authority.classifyObservation(binding, observed) !== "confirmed") return "unavailable";
 		assertCurrent(ports);
@@ -49,11 +58,14 @@ export async function runWatchRestoreTransition(
 		if (!await authority.begin(binding, observed, after)) return "unavailable";
 		assertCurrent(ports);
 		if (authority.classifyObservation(binding, after) !== "pending") return "unknown";
+		if (ports.beforeSubmit && !await ports.beforeSubmit()) return "unknown";
+		assertCurrent(ports);
+		if (authority.classifyObservation(binding, after) !== "pending") return "unknown";
 		await ports.submit(observed);
 		const committed = await ports.readback();
 		if (!committed || !matches(committed, after)) return "unknown";
 		assertCurrent(ports);
-		return authority.confirm(binding, committed) ? "confirmed" : "unknown";
+		return confirm(committed) ? "confirmed" : "unknown";
 	} catch {
 		return reserved ? "unknown" : "unavailable";
 	}

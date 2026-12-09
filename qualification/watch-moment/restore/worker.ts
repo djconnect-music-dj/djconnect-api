@@ -1,10 +1,11 @@
+export { SharedWatchEnrollmentActor } from "../../../src/watch-lifecycle/protected-shared-watch-enrollment";
 import {createOwnedWatchMoment} from "../../../src/watch-lifecycle/owned-moment";
 import {createWatchRetirementHttp} from "../../../src/watch-lifecycle/retirement-http";
 import {resolveWatchRetirementScope} from "../../../src/watch-lifecycle/registry-scope";
 import {sha256Hex} from "../../../src/crypto";
 import {canonical} from "../../../src/watch-moment/wire";
 import {WatchDispatchFence} from "../../../src/watch-lifecycle/dispatch-fence";
-import {watchRestoreActorName,watchDispatchActorName} from "../../../src/watch-lifecycle/dispatch-identity";
+import {watchRestoreActorName,watchDispatchActorName,watchDispatchScopeBinding} from "../../../src/watch-lifecycle/dispatch-identity";
 import { DurableObject } from "cloudflare:workers";
 import { runWatchRestoreTransition } from "../../../src/watch-lifecycle/restore-transition";
 import { WatchRestoreAuthority } from "../../../src/watch-lifecycle/restore-authority";
@@ -61,7 +62,7 @@ export class DispatchActor extends DurableObject {
           scope, now:()=>now, assertCurrent(){},
           limits:{capacity:16,installationCapacity:12,recipientBurst:5},
           async admit(event) { return {event_hash:await sha256Hex(canonical(event)),
-            recipient_binding:"b".repeat(64),registration_binding:"c".repeat(64),
+            recipient_binding:await sha256Hex(watchDispatchScopeBinding(scope)!),registration_binding:"c".repeat(64),
             eligible_since_ms:now-10000,expires_at_ms:now+30000,registration:payload.registration}; },
         }, async (_input, init) => {
           const alert = JSON.parse(String(init?.body));

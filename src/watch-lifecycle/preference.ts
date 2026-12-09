@@ -1,6 +1,9 @@
+import type { ConfirmWatchPreferenceAcceptance } from "./preference-acceptance";
 import type { WatchRestoreAuthority, WatchPreferenceState } from "./restore-authority";
 import { runWatchRestoreTransition } from "./restore-transition";
 import { verifyLifecycleProof, type LifecycleClaims } from "./proof";
+
+export type FenceWatchPreferenceOff = (next: WatchPreferenceState, check: () => void) => Promise<boolean>;
 
 export interface PreferenceReceipt {
 	incarnation: string;
@@ -23,7 +26,7 @@ const capacity = 4096;
 
 /** Closed composition candidate. Expected SPKI must come from trusted operator enrollment. */
 export async function applyWatchPreference(
-	db: D1Database, body: Uint8Array, signature: Uint8Array, expectedSpki: Uint8Array, audience: string, now: number, assertCurrent: (claims: LifecycleClaims) => void, restore?: WatchRestoreAuthority,
+	db: D1Database, body: Uint8Array, signature: Uint8Array, expectedSpki: Uint8Array, audience: string, now: number, assertCurrent: (claims: LifecycleClaims) => void, restore?: WatchRestoreAuthority, confirmAcceptance?: ConfirmWatchPreferenceAcceptance, fenceOff?: FenceWatchPreferenceOff, hasOffFence?: (next: WatchPreferenceState) => boolean,
 ): Promise<PreferenceReceipt | null> {
 	if (body.length > 2048) return null;
 	const original = new Uint8Array(body);
@@ -81,7 +84,9 @@ export async function applyWatchPreference(
 		};
 		if (next.enabled === 1 && next.sealed === 1) return null;
 		const result = await runWatchRestoreTransition(restore, claims, claims.expected_version, next, {
-			readback, assertCurrent: check, submit: previous => update(previous, next.sealed).first(),
+			readback, assertCurrent: check, submit: previous => update(previous, next.sealed).first(), confirmAcceptance,
+			beforeSubmit: claims.enabled===false && fenceOff ? () => fenceOff(next,check) : undefined,
+			checkReplay: claims.enabled===false && hasOffFence ? () => hasOffFence(next) : undefined,
 		});
 		if (result === "unknown") throw new Error("Watch preference restore outcome unknown");
 		return result === "confirmed" ? {
