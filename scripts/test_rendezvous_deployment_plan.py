@@ -234,6 +234,8 @@ class PreparationTests(unittest.TestCase):
                          *(name for paths in v.SHARED_ALERT_PROVIDER_INPUTS.values() for name in paths),
                          v.WATCH_MOMENT_OWNER_REFERENCE_PATH, *v.WATCH_MOMENT_OWNER_REFERENCES,
                          *v.WATCH_MOMENT_OWNER_HISTORY,
+                         v.MAC_MINI_PROFILE_PATH,
+                         *(name for paths in v.MAC_MINI_PROFILE_INPUTS.values() for name in paths),
                          v.WORKFLOW_ACTION_DEPENDENCY_PATH,
                          *(name for paths in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS.values() for name in paths),
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
@@ -406,6 +408,10 @@ class PreparationTests(unittest.TestCase):
             pinned[v.WATCH_MOMENT_OWNER_REFERENCE_PATH] = v.WATCH_MOMENT_OWNER_REFERENCE_PIN
             for role in ('reference_changes', 'historical_changes'):
                 pinned.update({name: change['after'] for name, change in watch_owner[role].items()})
+            mac_profile = v.ordinary_mac_mini_profile_delta()
+            pinned[v.MAC_MINI_PROFILE_PATH] = v.MAC_MINI_PROFILE_PIN
+            for role in v.MAC_MINI_PROFILE_INPUTS:
+                pinned.update({name: change['after'] for name, change in mac_profile[role].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
@@ -522,6 +528,14 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
         shared_alert = v.shared_alert_provider_delta()
+        mac_profile = v.ordinary_mac_mini_profile_delta()
+        self.assertIs(mac_profile['production_effect_authorized'], False)
+        self.assertEqual(v.source_map_digest(current), mac_profile['effective_source_map_sha256'])
+        for name, change in mac_profile['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_ordinary_mac_mini_profile(name)), change['before'])
+            current[name] = change['before']
         self.assertEqual(v.source_map_digest(current), shared_alert['effective_source_map_sha256'])
         for name, change in shared_alert['changes'].items():
             self.assertEqual(current[name], change['after'])
@@ -529,7 +543,7 @@ class PreparationTests(unittest.TestCase):
             current[name] = change['before']
         for name, pin in shared_alert['source_additions'].items():
             self.assertEqual(current.pop(name), pin)
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
+            self.assertEqual(v.digest(v.read_before_ordinary_mac_mini_profile(name)), pin)
         action_refresh = v.workflow_action_dependency_delta()
         self.assertEqual(action_refresh['baseline_source_map_sha256'], renewal['effective_source_map_sha256'])
         self.assertEqual(v.source_map_digest(current), action_refresh['effective_source_map_sha256'])

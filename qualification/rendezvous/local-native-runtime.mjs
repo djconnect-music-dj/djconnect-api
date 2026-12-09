@@ -913,8 +913,36 @@ async function watchMomentOwnerReferenceLayer(){
       sameKeys(delta.historical_changes,watchMomentOwnerHistory));
  return delta;
 }
-async function readBeforeWatchMomentOwnerReference(name){
+const macMiniProfilePath='docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json';
+const macMiniProfilePin='a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7';
+const macMiniProfileMap='c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503';
+const macMiniProfileInputs={changes:['src/native-push/ordinary-mac-distribution.ts', 'src/native-push/paired-transport.ts'],reference_changes:['deployment/host-wake/ordinary_macos_signed_distribution.py']};
+async function macMiniProfileLayer(){
+ const raw=await readFile(join(repo,macMiniProfilePath));
+ need(sha(raw)===macMiniProfilePin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','changes','reference_changes','production_effect_authorized']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_MAC_MINI_40589_ORDINARY_ALERT_PROFILE_SOURCE_ONLY' &&
+      delta.base_source==='ec90afbb6efb771b22de71117a4d3e80407b2c31' && delta.production_effect_authorized===false &&
+      delta.effective_source_map_sha256===macMiniProfileMap);
+ for(const [role,names] of Object.entries(macMiniProfileInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeOrdinaryMacMiniProfile(name){
  const raw=await readFile(join(repo,name));
+ const role=Object.keys(macMiniProfileInputs).find(key=>macMiniProfileInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await macMiniProfileLayer())[role][name];
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      typeof change.previous_bytes_b64==='string' && change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before &&
+      change.before!==change.after);
+ return previous;
+}
+async function readBeforeWatchMomentOwnerReference(name){
+ const raw=await readBeforeOrdinaryMacMiniProfile(name);
  const role=watchMomentOwnerReferences.includes(name)?'reference_changes':
       watchMomentOwnerHistory.includes(name)?'historical_changes':null;
  if(!role)return raw;
@@ -1223,6 +1251,19 @@ export async function sourceSnapshot(){
  const renewal=await pairedTransportRenewalLayer();
  const actionRefresh=await workflowActionDependencyLayer();
  const sharedAlert=await sharedAlertProviderLayer();
+ const macMiniProfile=await macMiniProfileLayer();
+ need(macMiniProfile.baseline_source_map_sha256===sharedAlert.effective_source_map_sha256 &&
+      plan.reference_hashes[macMiniProfilePath]===macMiniProfilePin &&
+      plan.source_provenance.ordinary_mac_mini_40589_profile_delta_sha256===macMiniProfilePin &&
+      plan.source_provenance.ordinary_mac_mini_40589_profile_source_map_sha256===macMiniProfileMap &&
+      mapHash(plan.source_hashes)===macMiniProfileMap);
+ for(const [target,changes] of [[plan.source_hashes,macMiniProfile.changes],[plan.reference_hashes,macMiniProfile.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryMacMiniProfile(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macMiniProfilePath];
  const watchOwner=await watchMomentOwnerReferenceLayer();
  need(watchOwner.baseline_source_map_sha256===sharedAlert.effective_source_map_sha256 &&
       plan.reference_hashes[watchMomentOwnerReferencePath]===watchMomentOwnerReferencePin &&
@@ -1245,11 +1286,11 @@ export async function sourceSnapshot(){
   }
  }
  for(const [name,pin] of Object.entries(sharedAlert.source_additions)){
-  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.source_hashes[name]===pin && sha(await readBeforeOrdinaryMacMiniProfile(name))===pin);
   delete plan.source_hashes[name];
  }
  for(const [name,pin] of Object.entries(sharedAlert.reference_additions)){
-  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.reference_hashes[name]===pin && sha(await readBeforeOrdinaryMacMiniProfile(name))===pin);
   delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[sharedAlertProviderPath];
