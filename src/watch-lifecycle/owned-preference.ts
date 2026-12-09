@@ -3,6 +3,8 @@ import { watchRestoreActorName, type WatchDispatchScope } from "./dispatch-ident
 import { createWatchPreferenceHttp, type WatchPreferenceAdmission } from "./preference-http";
 import type { LifecycleClaims } from "./proof";
 import { WatchRestoreAuthority } from "./restore-authority";
+import { openSharedWatchAdmissionJournal } from "./shared-watch-admission-journal";
+import { createWatchPreferenceAcceptanceOwner } from "./preference-acceptance";
 
 interface WatchPreferenceOwner {
 	db: D1Database;
@@ -40,8 +42,10 @@ export function createOwnedWatchPreference(owner?: WatchPreferenceOwner) {
 		});
 		const name = await watchRestoreActorName(admission);
 		if (!name || !owner.actor.id.equals(owner.namespace.idFromName(name))) return unavailable();
+		const journal = await openSharedWatchAdmissionJournal(owner.actor, owner.namespace, admission);
+		if (!journal) return unavailable();
 		const restore = new WatchRestoreAuthority(owner.actor.storage);
 		return createWatchPreferenceHttp(owner.db, owner.audience, owner.assertPairingCurrent,
-			admission, owner.assertMachineCurrent, restore)(request);
+			admission, owner.assertMachineCurrent, restore, createWatchPreferenceAcceptanceOwner(owner.actor.storage), journal)(request);
 	};
 }

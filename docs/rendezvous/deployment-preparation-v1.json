@@ -64,6 +64,7 @@
   },
   "public_entrypoint": null,
   "reference_hashes": {
+    "docs/rendezvous/watch-moment-owner-reference-delta-v1.json": "d20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867",
     "docs/rendezvous/host-wake-intent-dispatch-source-delta-v1.json": "990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326",
     "docs/rendezvous/api-guard-reference-source-delta-v1.json": "a8ab1f34ef94c7c2ea44095d0b990b1d8ce25a59956aef83d32fda06aa38b32a",
     "wrangler.jsonc": "c9ebbca84a5d2c0f1305c07834e2274c5a89d70f442cb7d5e7d7b5f3e108c80f",
@@ -102,7 +103,7 @@
     "coordinator/installation-registry/source-manifest.json": "6bdc7843a3c8d5f76f8faf4fcf9a3b8e00cb09b3b52af5b03ab5bc592683289e",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "e265fa13054ae9e0b1dfe962cb927ea3e7b4a460b5c3c1a51c3bd5e66b7a47f0",
+    "qualification/watch-moment/source-manifest.json": "af422d68018594d05b25e66a7db1982a6f9154e3483ea99717052b661dfbde23",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -182,7 +183,7 @@
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
     "src/watch-moment/payload.ts": "1f86511528493ccd9f1472f0192ea6e89d2e139641e9235bb1a3f3978e4dafd8",
     "src/watch-moment/relay.ts": "b26f6c927cad14d21d0f3cd65bae3b8551d2774447f398ca6daf1bc26dfbffdf",
-    "src/watch-moment/service.ts": "687f6890f27979e7d4c297a61d38a8124e81905d114a1ebfcbfd21e16e44f68e",
+    "src/watch-moment/service.ts": "dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838",
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
     "docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json": "61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346",
@@ -440,6 +441,7 @@
     "src/native-push/ordinary-mac-distribution.ts": "1ab42375ed5e484bc22e5774661e50bc8e552c6cf39b99853bf4ed11cedcb3b9"
   },
   "source_provenance": {
+    "watch_moment_owner_reference_delta_sha256": "d20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867",
     "host_wake_intent_dispatch_source_map_sha256": "dbe5c91ea6d4803f034a70f6302e6b3571601dbca536eccc8c057ae57437d862",
     "host_wake_intent_dispatch_delta_sha256": "990db5eed5cd333bf67487e604d0942559dc372c4baec07ea76ab83afe25f326",
     "baseline_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

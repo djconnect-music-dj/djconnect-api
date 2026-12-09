@@ -896,8 +896,37 @@ async function sharedAlertProviderLayer(){
  return delta;
 }
 
-async function readBeforeSharedAlertProvider(name){
+const watchMomentOwnerReferencePath='docs/rendezvous/watch-moment-owner-reference-delta-v1.json';
+const watchMomentOwnerReferencePin='d20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867';
+const watchMomentOwnerHistory=['.github/workflows/watch-moment-alert-source.yml'];
+const watchMomentOwnerReferences=['qualification/watch-moment/source-manifest.json','src/watch-moment/service.ts'];
+async function watchMomentOwnerReferenceLayer(){
+ const raw=await readFile(join(repo,watchMomentOwnerReferencePath));
+ need(sha(raw)===watchMomentOwnerReferencePin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','reference_changes','historical_changes','production_effect_authorized']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_WATCH_MOMENT_OWNER_REFERENCES_NOT_ACTIVATION' &&
+      delta.base_source==='20f342d30eb8f3baa96470596dd4119b10ce505f' && delta.production_effect_authorized===false &&
+      delta.baseline_source_map_sha256===delta.effective_source_map_sha256 &&
+      sameKeys(delta.reference_changes,watchMomentOwnerReferences) &&
+      sameKeys(delta.historical_changes,watchMomentOwnerHistory));
+ return delta;
+}
+async function readBeforeWatchMomentOwnerReference(name){
  const raw=await readFile(join(repo,name));
+ const role=watchMomentOwnerReferences.includes(name)?'reference_changes':
+      watchMomentOwnerHistory.includes(name)?'historical_changes':null;
+ if(!role)return raw;
+ const change=(await watchMomentOwnerReferenceLayer())[role][name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before &&
+      change.before!==change.after);
+ return previous;
+}
+async function readBeforeSharedAlertProvider(name){
+ const raw=await readBeforeWatchMomentOwnerReference(name);
  const role=['changes','reference_changes'].find(key=>sharedAlertProviderInputs[key].includes(name));
  if(!role)return raw;
  const change=(await sharedAlertProviderLayer())[role][name];
@@ -1194,6 +1223,16 @@ export async function sourceSnapshot(){
  const renewal=await pairedTransportRenewalLayer();
  const actionRefresh=await workflowActionDependencyLayer();
  const sharedAlert=await sharedAlertProviderLayer();
+ const watchOwner=await watchMomentOwnerReferenceLayer();
+ need(watchOwner.baseline_source_map_sha256===sharedAlert.effective_source_map_sha256 &&
+      plan.reference_hashes[watchMomentOwnerReferencePath]===watchMomentOwnerReferencePin &&
+      plan.source_provenance.watch_moment_owner_reference_delta_sha256===watchMomentOwnerReferencePin);
+ for(const [name,change] of Object.entries(watchOwner.reference_changes)){
+  need(plan.reference_hashes[name]===change.after && sha(await readBeforeWatchMomentOwnerReference(name))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ for(const name of watchMomentOwnerHistory)await readBeforeWatchMomentOwnerReference(name);
+ delete plan.reference_hashes[watchMomentOwnerReferencePath];
  need(sharedAlert.baseline_source_map_sha256===actionRefresh.effective_source_map_sha256 &&
       plan.reference_hashes[sharedAlertProviderPath]===sharedAlertProviderPin &&
       plan.source_provenance.shared_alert_provider_delta_sha256===sharedAlertProviderPin &&

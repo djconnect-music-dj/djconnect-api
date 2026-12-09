@@ -1,4 +1,5 @@
 import type { WatchDispatchScope } from "./dispatch-identity";
+import type { openSharedWatchAdmissionJournal } from "./shared-watch-admission-journal";
 import { applyWatchPairing } from "./pairing";
 import { verifyLifecycleProof, type LifecycleClaims } from "./proof";
 
@@ -14,6 +15,11 @@ export interface WatchRetirementPorts {
 	blockDispatch(claims: LifecycleClaims, bodyHash: string, signal: AbortSignal): Promise<boolean>;
 	/** Read a currently effective fence bound to the exact retirement operation and body. */
 	hasDispatchBlock(claims: LifecycleClaims, operation: string, bodyHash: string, signal: AbortSignal): Promise<boolean>;
+	/** Protected composition only; the journal belongs to the same stable actor. */
+	sharedEnrollmentFence?: {
+		journal: NonNullable<Awaited<ReturnType<typeof openSharedWatchAdmissionJournal>>>;
+		assertCurrent(): void;
+	};
 }
 
 export type WatchRetirementOutcome = "denied" | "unknown" | "committed";
@@ -47,6 +53,8 @@ export function createWatchRetirement(ports: WatchRetirementPorts) {
 					|| receipt.operation !== claims.target_operation || receipt.body_hash !== claims.target_body_sha256) return "unknown";
 				signal.throwIfAborted();
 				if (await ports.hasDispatchBlock(claims, receipt.operation, receipt.body_hash, signal) !== true) return "unknown";
+				const enrollment=ports.sharedEnrollmentFence;
+				if (enrollment && !enrollment.journal.hasLifecycleRetirement(receipt.operation,receipt.body_hash)) return "unknown";
 				if (await ports.isRestoreCurrent(claims, signal) !== true) return "unknown";
 				signal.throwIfAborted();
 				return ports.now() < claims.expiry ? "committed" : "unknown";
@@ -56,6 +64,10 @@ export function createWatchRetirement(ports: WatchRetirementPorts) {
 			if (ports.now() >= claims.expiry) return "denied";
 			outcomeMayBeUncertain = true;
 			if (await ports.blockDispatch(claims, bodyHash, signal) !== true) return "unknown";
+			const enrollment=ports.sharedEnrollmentFence;
+			if (enrollment && !await enrollment.journal.blockLifecycleRetirement(original,proof,key,ports.audience,()=>{
+				signal.throwIfAborted(); enrollment.assertCurrent();
+			},ports.now)) return "unknown";
 			signal.throwIfAborted();
 			if (await ports.isRestoreCurrent(claims, signal) !== true) return "unknown";
 			signal.throwIfAborted();

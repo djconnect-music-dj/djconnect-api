@@ -1,6 +1,8 @@
+import type { ConfirmWatchPreferenceAcceptance } from "./preference-acceptance";
 import { readSignedWatchRequest } from "./signed-http";
 import { decodeLifecycleClaims, type LifecycleClaims } from "./proof";
 import type { WatchRestoreAuthority } from "./restore-authority";
+import type { openSharedWatchAdmissionJournal } from "./shared-watch-admission-journal";
 import { applyWatchPreference } from "./preference";
 
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
@@ -27,6 +29,8 @@ export function createWatchPreferenceHttp(
 	admission: WatchPreferenceAdmission,
 	assertMachineCurrent: (scope: WatchPreferenceAdmission) => void,
 	restore?: WatchRestoreAuthority,
+	confirmAcceptance?: ConfirmWatchPreferenceAcceptance,
+	journal?: NonNullable<Awaited<ReturnType<typeof openSharedWatchAdmissionJournal>>>,
 ) {
 	const scope = Object.freeze({ ...admission });
 	const withinSubmissionWindow = () =>
@@ -63,7 +67,7 @@ export function createWatchPreferenceHttp(
 			const receipt = await applyWatchPreference(db, body, proof, spki, audience, now, verified => {
 				check(verified);
 				writeMayHaveStarted = verified.action === "preference-write";
-			}, restore);
+			}, restore, confirmAcceptance, journal && ((next, current) => journal.blockPreferenceOff(body,proof,spki,audience,next,current)), journal?.hasPreferenceOff);
 			if (!receipt) return unavailable();
 			check(claims);
 			return Response.json(receipt, { headers });

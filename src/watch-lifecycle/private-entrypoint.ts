@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import type { WatchMachineContext } from "./access-ingress";
 import { watchDispatchScopeBinding, watchRestoreActorName, type WatchDispatchScope } from "./dispatch-identity";
 import { decodeLifecycleClaims } from "./proof";
+import { decodeEvent } from "../watch-moment/wire";
 
 interface PreferenceActorBinding {
 	preference(context: WatchMachineContext, scope: WatchDispatchScope,
@@ -75,3 +76,53 @@ export class WatchPrivatePreference extends WorkerEntrypoint<WatchPrivateBinding
 }
 
 export default { fetch: () => new Response(null, { status: 404 }) };
+
+// A sibling named source-only service binding, not a direct HTTP mount.
+// This context must come from an independently checked short-lived Core machine
+// ingress. It is not preference auth, an install bearer, or a device claim.
+interface WatchMomentMachineContext {
+ installation:string;
+ credentialId:string;
+ credentialGeneration:number;
+ expiresAt:number;
+ submitBeforeMs:number;
+}
+interface WatchMomentActorBinding {
+ moment(context:WatchMomentMachineContext,scope:WatchDispatchScope,action:"challenge"|"dispatch",data:unknown):Promise<Response>;
+}
+interface WatchMomentPrivateBindings {
+ WATCH_MOMENTS_PAIRING_AUTHORITY?: {
+  // The parsed device is merely a lookup hint; returns an independently admitted current receiver.
+  resolveMomentScope(context:WatchMomentMachineContext,device:string):Promise<WatchDispatchScope|null>;
+ };
+ WATCH_MOMENTS_ACTOR?: Pick<DurableObjectNamespace,"idFromName">&{get(id:DurableObjectId):WatchMomentActorBinding};
+}
+
+/** No positive scope if either private owner binding is absent. The stable
+ * recipient actor still independently revalidates the protected grant, Core
+ * signature, current preference and APNs recipient immediately before effect. */
+export class WatchPrivateMoments extends WorkerEntrypoint<WatchMomentPrivateBindings> {
+ async moment(input:WatchMomentMachineContext,action:"challenge"|"dispatch",data:unknown):Promise<Response> {
+  const authority=this.env.WATCH_MOMENTS_PAIRING_AUTHORITY,actors=this.env.WATCH_MOMENTS_ACTOR;
+  const denied=()=>Response.json({error:"watch_moment_owner_unavailable"},{status:403,headers});
+  if(!authority||!actors||(action!=="challenge"&&action!=="dispatch")||!input||typeof input!=="object")return denied();
+  try {
+   const context=Object.freeze({installation:input.installation,credentialId:input.credentialId,
+    credentialGeneration:input.credentialGeneration,expiresAt:input.expiresAt,submitBeforeMs:input.submitBeforeMs});
+   const current=()=>Number.isSafeInteger(context.submitBeforeMs)&&Date.now()<context.submitBeforeMs&&
+    Number.isSafeInteger(context.expiresAt)&&Math.floor(Date.now()/1000)<context.expiresAt&&
+    typeof context.credentialId==="string"&&context.credentialId.length>0&&Number.isSafeInteger(context.credentialGeneration)&&context.credentialGeneration>0;
+   if(!current())return denied();
+   const event=decodeEvent(action==="dispatch"?(data as {event?:unknown}|null)?.event:data);
+   if(event.ha_install_id!==context.installation||!/^djconnect-watchos-[A-Za-z0-9]{12}$/.test(event.device_id))return denied();
+   const resolved=await authority.resolveMomentScope(context,event.device_id);
+   if(!resolved||resolved.installation!==context.installation||!current())return denied();
+   const scope=Object.freeze({installation:resolved.installation,receiver:resolved.receiver,incarnation:resolved.incarnation,
+    epoch:resolved.epoch,key_fingerprint:resolved.key_fingerprint});
+   const name=await watchRestoreActorName(scope);
+   if(!name||!current())return denied();
+   const response=await actors.get(actors.idFromName(name)).moment(context,scope,action,data);
+   return current()?response:Response.json({error:"watch_moment_outcome_unknown"},{status:503,headers});
+  } catch {return denied();}
+ }
+}

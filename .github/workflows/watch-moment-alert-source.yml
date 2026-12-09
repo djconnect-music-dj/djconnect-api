@@ -47,7 +47,7 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
           WRANGLER_LOG_PATH: ${{ runner.temp }}/watch-moment.log
-        run: node_modules/.bin/vitest run test/watch-moment.spec.ts --reporter=json --outputFile="${{ runner.temp }}/watch-moment-tests.json"
+        run: node_modules/.bin/vitest run test/watch-moment.spec.ts test/watch-moment-native-admission.spec.ts --reporter=json --outputFile="${{ runner.temp }}/watch-moment-tests.json"
       - name: Watch dispatch fence and restart
         if: matrix.layer == 'workerd'
         env:
@@ -55,7 +55,7 @@ jobs:
         run: bash qualification/watch-moment/check-dispatch-fence.sh | tee "${{ runner.temp }}/watch-dispatch-fence.log"
       - name: Watch restore and dispatch against SQLite Durable Objects and D1
         if: matrix.layer == 'workerd'
-        run: node_modules/.bin/vitest run --config qualification/watch-moment/restore/vitest.config.mts qualification/watch-moment/restore/restore.case.ts
+        run: node_modules/.bin/vitest run --config qualification/watch-moment/restore/vitest.config.mts
       - name: Watch enrollment and operator revocation
         if: matrix.layer == 'workerd'
         run: node_modules/.bin/vitest run --config qualification/watch-moment/operator/vitest.config.mts qualification/watch-moment/operator/race.case.ts

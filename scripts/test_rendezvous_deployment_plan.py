@@ -232,6 +232,8 @@ class PreparationTests(unittest.TestCase):
                          *v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS, *v.PAIRED_TRANSPORT_RENEWAL_REFERENCES,
                          v.SHARED_ALERT_PROVIDER_PATH,
                          *(name for paths in v.SHARED_ALERT_PROVIDER_INPUTS.values() for name in paths),
+                         v.WATCH_MOMENT_OWNER_REFERENCE_PATH, *v.WATCH_MOMENT_OWNER_REFERENCES,
+                         *v.WATCH_MOMENT_OWNER_HISTORY,
                          v.WORKFLOW_ACTION_DEPENDENCY_PATH,
                          *(name for paths in v.WORKFLOW_ACTION_DEPENDENCY_INPUTS.values() for name in paths),
                          v.RUNTIME_DEPENDENCY_LOWER_CHAIN_PATH,
@@ -400,6 +402,10 @@ class PreparationTests(unittest.TestCase):
                 pinned.update({name: change['after'] for name, change in shared_alert[role].items()})
             for role in ('source_additions', 'reference_additions'):
                 pinned.update(shared_alert[role])
+            watch_owner = v.watch_moment_owner_reference_delta()
+            pinned[v.WATCH_MOMENT_OWNER_REFERENCE_PATH] = v.WATCH_MOMENT_OWNER_REFERENCE_PIN
+            for role in ('reference_changes', 'historical_changes'):
+                pinned.update({name: change['after'] for name, change in watch_owner[role].items()})
             for path in dict.fromkeys(additions):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]

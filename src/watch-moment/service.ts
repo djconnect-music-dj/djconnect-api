@@ -86,13 +86,11 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 				&& typeof r.apns_token_nonce === "string" && r.apns_token_nonce.length > 0, "moment_recipient", 403);
 			let categories: unknown; try { categories = JSON.parse(r.categories_json); } catch { /* deny below */ }
 			need(r.disabled === 0 && r.invalid === 0 && Array.isArray(categories), "moment_opt_out", 403);
-			// Watch app notification categories do not own the independently
-			// signed Watch preference. Only the matching stable restore sender
-			// can defer that preference decision to its atomic provider entry.
-			const hasMomentCategory = categories.includes(CATEGORY);
-			const hasIndependentWatchPreference = clientType === "watchos" && !hasMomentCategory &&
-				await matchesRestoredWatchRecipient(ports.send, r.ha_install_id, admission.recipient_binding);
-			need(hasMomentCategory || hasIndependentWatchPreference, "moment_opt_out", 403);
+			// This is the Moment lane only. Watch APNs routing categories, Ask DJ
+			// registration, and widget permissions never confer Watch Moments consent.
+			const watchAllowed=clientType==="watchos"&&
+				await matchesRestoredWatchRecipient(ports.send,r.ha_install_id,admission.recipient_binding);
+			need(clientType==="watchos" ? watchAllowed : categories.includes(CATEGORY),"moment_opt_out",403);
 			// No notification backlog after opting in, reconnecting or changing owner/pairing.
 			need(event.created_at_ms >= admission.eligible_since_ms, "moment_historical", 409);
 			if (clientType !== "watchos") {

@@ -26,14 +26,14 @@
     "src/watch-moment/wire.ts"
   ],
   "inputs_sha256": {
-    ".github/workflows/watch-moment-alert-source.yml": "5ce98bcf1348dcc59d4cbb05f7380585a8baa927ae0b9836ecc6888333cbe87e",
+    ".github/workflows/watch-moment-alert-source.yml": "bbadfb9bb039fa9d0aa6958a5a06478bc8706ad5ed67492b65975a764ed04fe3",
     "docs/push/WATCH_MOMENT_ALERT_TRANSPORT_V1.md": "0f88dc4b70e622ba46679255596128e2fb3b2c5d06485244c4586d6b6a3471dc",
     "docs/push/watch-moment-alert-proposal-v1.json": "236f9a840015463e8d2f6962c7f759bb6bc24999c373ec697a076b9632da982c",
     "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a",
     "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
     "package.json": "5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c",
     "qualification/watch-moment/build-source.mjs": "aea682510b1d45bf736258775c7255e30ec6aab6db8c9d71311047d1211d4620",
-    "qualification/watch-moment/check-package.mjs": "144c23123dd3d050dea1ea0105e7ca3fbfbf30e62d343feac9b48ac3a395c3fb",
+    "qualification/watch-moment/check-package.mjs": "6a332571cc0424973903f9e32ddec23d5a52393c311cb91f5819668d4580a812",
     "qualification/watch-moment/tsconfig.json": "2d75bf4d47a042df344e7419df0a0af066dd6ad63eed7ead8dc8fd85959b558a",
     "src/apns.ts": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
@@ -55,11 +55,13 @@
     "src/watch-moment/payload.ts": "1f86511528493ccd9f1472f0192ea6e89d2e139641e9235bb1a3f3978e4dafd8",
     "src/watch-moment/relay.ts": "b26f6c927cad14d21d0f3cd65bae3b8551d2774447f398ca6daf1bc26dfbffdf",
     "src/watch-moment/schema.sql": "5085069dd97cf0eefc53a8c84272ffb3e089fd88be1b59093c804ff8eb389431",
-    "src/watch-moment/service.ts": "687f6890f27979e7d4c297a61d38a8124e81905d114a1ebfcbfd21e16e44f68e",
+    "src/watch-moment/service.ts": "dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838",
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
     "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
-    "test/watch-moment.spec.ts": "dfaf6ea7a078efbb3dd40107d1aa24616fd67626b1315c223b8c503ed4132abb",
+    "test/watch-moment.spec.ts": "54c7d18288423d9aa834ec6233235392e467d6d7378713294710cf7290aa8a98",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
-    "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
+    "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e",
+    "test/watch-moment-native-admission.spec.ts": "aedd25178fc8897d013a0a43cc34229da56148c707f3771b51f9267b3cc4e331",
+    "test/fixtures/watch-moment-native-original-v1.json": "69d87b39d898351a615526b31740397a5a804810a81bb077db42d42946a510b8"
   }
 }

@@ -33,7 +33,7 @@ const publish = (overrides: Partial<MomentEvent> = {}) => {
 	publications.set(value.event_id, canonical(value)); return value;
 };
 
-function setup(overrides: Partial<MomentPorts> = {}, clientType?: ClientType) {
+function setup(overrides: Partial<MomentPorts> = {}, clientType:ClientType="ios") {
 	const send = vi.fn<Sender>(async (_r, _body, context) => { await context.beforeFetch(); return { status: 200 }; });
 	const ports: MomentPorts = { db: env.DB, now: () => now,
 		async admit(e) {
@@ -67,15 +67,17 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		now = NOW; allowed = true; eligibleSince = NOW - 1000; admittedUntil = NOW + 60_000; registrationBinding = "c".repeat(64); publications = new Map();
 		recipientBinding = "b".repeat(64);
 		const encrypted = await encryptSecret("e".repeat(64), key);
-		registration = { id: "example-registration", ha_install_id: "example-install", ha_user_hash: "a".repeat(64), device_id: "example-watch", client_type: "watchos",
+		registration = { id: "example-registration", ha_install_id: "example-install", ha_user_hash: "a".repeat(64), device_id: "example-watch", client_type: "ios",
 			apns_token_hash: await sha256Hex("e".repeat(64)), apns_token: null, apns_token_ciphertext: encrypted.ciphertext, apns_token_nonce: encrypted.nonce,
-			apns_token_key_version: encrypted.keyVersion, apns_environment: "sandbox", topic: "dev.djconnect.ios.watch", app_bundle_id: "dev.djconnect.ios.watch",
+			apns_token_key_version: encrypted.keyVersion, apns_environment: "sandbox", topic: "dev.djconnect.ios", app_bundle_id: "dev.djconnect.ios",
 			app_version: "example", locale: "nl-NL", categories_json: JSON.stringify([CATEGORY]), disabled: 0, invalid: 0,
-			created_at: "example", updated_at: "example", last_success_at: null, last_error_code: null };
-		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?,NULL,NULL,NULL)")
+			created_at: "example", updated_at: "example", last_success_at: null, last_error_code: null,
+			moment_opt_in_id:"3".repeat(32),moment_opt_in_at_ms:NOW-1000 };
+		await env.DB.prepare("INSERT INTO registrations VALUES(?,?,?,?,?,?,?,0,0,NULL,?,?,?,?,?,?,?,NULL)")
 			.bind(registration.id, registration.apns_token_hash, registration.ha_install_id, registration.ha_user_hash,
 				registration.device_id, registration.topic, registration.apns_environment, registration.client_type,
-				registration.app_bundle_id, registration.categories_json, registration.apns_token_ciphertext, registration.apns_token_nonce).run();
+				registration.app_bundle_id, registration.categories_json, registration.apns_token_ciphertext, registration.apns_token_nonce,
+				registration.moment_opt_in_id,registration.moment_opt_in_at_ms).run();
 	});
 
 	it.each([false, true])("requires a fresh original Core signature at provider entry, replay=%s", async replay => {
@@ -104,12 +106,20 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 					},
 				};
 			},
-		}, "watchos");
+		}, "ios");
 		const response = await handler(new Request("https://test.invalid/moment", { method: "POST",
 			headers: { "content-type": "application/json" }, body: JSON.stringify(original) }), "send");
 		expect((await response.json<{ state: string }>()).state).toBe(replay ? "unknown" : "provider_accepted");
 		expect(new Set(challenges).size).toBe(2);
 		expect(providerEntries).toBe(replay ? 0 : 1);
+	});
+
+	it.each(["sandbox","production"] as const)("refuses a legacy Watch category as consent in %s",async realm=>{
+		await selectAppRegistration("watchos","dev.djconnect.ios.watch",realm);
+		const {service,send}=setup({},"watchos");
+		await expect(service.dispatch(publish(),signal())).rejects.toThrow("moment_opt_out");
+		expect(send).not.toHaveBeenCalled();
+		expect((await env.DB.prepare("SELECT * FROM watch_moment_operations").all()).results).toHaveLength(0);
 	});
 
 	it("keeps the app Moment ingress closed without its separate authority binding", async () => {
@@ -514,11 +524,9 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		["ios", "dev.djconnect.ios", "production"],
 		["macos", "dev.djconnect.mac", "sandbox"],
 		["macos", "dev.djconnect.mac", "production"],
-		["watchos", "dev.djconnect.ios.watch", "sandbox"],
-		["watchos", "dev.djconnect.ios.watch", "production"],
 	] as const)("signs a bounded exact-target alert for %s %s %s with mock provider egress", async (clientType, topic, environment) => {
 		await selectAppRegistration(clientType, topic, environment);
-		const hasWrongPlatform = setup({}, clientType === "watchos" ? "ios" : "watchos");
+		const hasWrongPlatform = setup({}, "watchos");
 		const e = publish();
 		await expect(hasWrongPlatform.service.dispatch(e, signal())).rejects.toThrow("moment_recipient");
 		expect(hasWrongPlatform.send).not.toHaveBeenCalled();
@@ -594,7 +602,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		const handle = createMomentHttpHandler(async (req, value, action, bytes) => {
 			expect(req.headers.get("authorization")).toBe("Bearer example-core-request");
 			expect(action).toBe("send"); expect(value).toEqual(e); expect(new TextDecoder().decode(bytes)).toBe(raw); checked++; return base.ports;
-		});
+		},"ios");
 		const response = await handle(new Request("https://example.invalid/", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer example-core-request" }, body: raw }), "send");
 		expect(response.status).toBe(200); expect(checked).toBe(1); expect(response.headers.get("cache-control")).toBe("no-store");
 		expect(await response.json()).toEqual({ version: VERSION, event_id: e.event_id, state: "provider_accepted", provider_status: 200, transport_expires_at_ms: e.expires_at_ms, retry_at_ms: null });
