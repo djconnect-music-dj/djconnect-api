@@ -1,3 +1,4 @@
+import {projectReleaseAuthority,type ProjectReleaseRuntimeConfig} from "../native-push/project-release-runtime";
 import {buildApnsPayload, isInvalidTokenReason, type Fetcher} from "../apns";
 import {base64Url, sha256Hex} from "../crypto";
 import {readFirstKeyBody} from "../native-push/first-key-service";
@@ -38,9 +39,10 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
  const platform=path===outboundMacAskDJPath ? "macos" : "ios";
  return (async()=>{
   try {
-   const env=environment as AppEnv & OrdinaryAskDJFlags, db=env.DB;
+   const env=environment as AppEnv & OrdinaryAskDJFlags & ProjectReleaseRuntimeConfig, db=env.DB;
+   const authority=projectReleaseAuthority(env);
    const current=()=>env.DB===db && ordinaryAskDJEnabled(env)
-    && (platform==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1");
+    && (platform==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1") && projectReleaseAuthority(env)===authority;
    need(current(),outboundAskDJUnavailable,503);
    need(request.method==="POST" && request.url===origin+resource && !request.headers.has("origin")
     && !request.headers.has("cookie"),"ordinary_ask_dj_route",404);
@@ -63,7 +65,7 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    const at=time();
    need(original.created_at_ms<=at+outboundAskDJChallengeMs
     && (reading ? at-original.expires_at_ms<statusGraceMs : at<original.expires_at_ms),outboundAskDJUnavailable,403);
-   const identity=await resolveOrdinaryPairedAlertIdentity(db,bearer,original,time,outboundAskDJUnavailable);
+   const identity=await resolveOrdinaryPairedAlertIdentity(db,bearer,original,time,outboundAskDJUnavailable,authority);
    const authoritySQL="("+identity.activeFence.sql+") AND ("+identity.distinctFence.sql+")";
    const authorityValues=[...identity.activeFence.values,...identity.distinctFence.values];
    const [key,digest]=await Promise.all([askDJPublicationKey(original),
@@ -81,7 +83,7 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
     const decision=await admitOrdinaryAlertDelivery(db,{
      credentialId:identity.credential.id,transportOperationId:original.transport_operation_id,
      pairingGeneration:original.pairing_generation,profileBinding:original.profile_binding,
-    },{channel:"ask_dj",privateReply:original.notification.kind==="private_reply"},recipient);
+    },{channel:"ask_dj",privateReply:original.notification.kind==="private_reply"},recipient,authority);
     need(decision && current() && !signal.aborted && original.created_at_ms>=decision.committed_at_ms,noAdmission,403);
     return {recipient,fence:decision.providerFence};
    }

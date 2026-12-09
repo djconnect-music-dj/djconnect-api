@@ -20,8 +20,13 @@ const policies = {
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:null,roles:["ask_dj","live_activity","moments"]},
  ios_internal: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"sandbox",attest:"development",
   distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:null,roles:["ask_dj","live_activity","moments"]},
+ macos_widget_internal: {platforms:["macos"],bundle:"dev.djconnect.mac",apns:"sandbox",attest:"production",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"mac_cdhash_no_environment",
+  extension:"dev.djconnect.mac.track-insight-widget",roles:["widgetkit"]},
  ios_widget_testflight: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
+ watch_moments_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
+  distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:null,roles:["watch_moments"]},
  watch_widget_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.watch.complications",roles:["watch_smart_stack"]},
 } as const;
@@ -64,7 +69,11 @@ function decode(raw: string, now: number): Descriptor {
 
  need(typeof profile==="string"&&Object.hasOwn(policies,profile),unavailable,403);
  const p=policies[profile as ProjectReleaseProfile];
- closed(d,p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : fields);
+ const nativeWatch=profile==="watch_moments_testflight";
+ closed(d,p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : nativeWatch
+  ? [...fields,"signed_capability","signed_app_attest_environment_marker"] : fields);
+ need(!nativeWatch || d.signed_capability==="watch_moment_app_attest_v1" &&
+  d.signed_app_attest_environment_marker==="production",unavailable,403);
  need(canonical(d)===raw && d.schema_version===1 && d.kind==="apple_project_push_release_v1"
   && d.app_attest_signing_shape===p.shape,unavailable,403);
  const extension=d.extension_executable_sha256;
@@ -164,4 +173,22 @@ export async function readProjectReleaseMembership(db: D1Database, lookup: Verif
   &&d.apns_environment===l.apnsEnvironment&&d.app_attest_environment===l.appAttestEnvironment
   &&d.roles.includes(l.role),unavailable,403);
  return Object.freeze({descriptorDigest:row.descriptor_digest,expiresAtMs:d.expires_at_ms});
+}
+
+/** Digest is the retained protected owner receipt, not a build selector supplied
+ * by a request. Reuse the canonical parser and unique-current membership rule. */
+export async function readNativeWatchMomentProjectRelease(db:D1Database, authority:string,
+ descriptorDigest:string, signal:AbortSignal,now=Date.now) {
+ const profile="watch_moments_testflight",platform="watchos",bundleId=policies[profile].bundle;
+ need(hex.test(authority)&&hex.test(descriptorDigest)&&!signal.aborted,unavailable,403);
+ const exact=await db.prepare(`SELECT build FROM apple_project_push_releases
+  WHERE authority=? AND descriptor_digest=? AND profile=? AND platform=? AND bundle=? AND retired=0 AND expires_at>?
+  AND NOT EXISTS (SELECT 1 FROM apple_project_push_release_revoked_authorities WHERE authority=?)
+  LIMIT 2`).bind(authority,descriptorDigest,profile,platform,bundleId,now(),authority).all<{build:string}>();
+ need(exact.results.length===1&&!signal.aborted,unavailable,403);
+ const signedBuild=exact.results[0].build;
+ const membership=await readProjectReleaseMembership(db,{profile,platform,bundleId,signedBuild,
+  apnsEnvironment:"production",appAttestEnvironment:"production",role:"watch_moments"},signal,authority,now);
+ need(membership.descriptorDigest===descriptorDigest,unavailable,403);
+ return Object.freeze({...membership,signedBuild});
 }

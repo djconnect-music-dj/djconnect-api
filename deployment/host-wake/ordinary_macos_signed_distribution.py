@@ -13,11 +13,6 @@ MAC_RELEASE_ENVIRONMENT = "apple-secure-distribution"
 MAC_ARTIFACT = "ordinary-mac-alert-signed-distribution"
 MAC_MANIFEST_ID = "release-apple-internal-4.1.19-40587-push-devices"
 MAC_MANIFEST_PATH = "docs/release/PLATFORM_4_1_APPLE_40587_PUSH_DEVICES_OPERATIONAL_MANIFEST.json"
-PROFILED_MAC_MANIFEST_ID = "release-apple-internal-4.1.21-40589-mac-mini"
-PROFILED_MAC_MANIFEST_PATH = "docs/release/PLATFORM_4_1_APPLE_40589_MAC_MINI_OPERATIONAL_MANIFEST.json"
-PROFILED_MAC_MANIFEST_REF = "8803eefcafe119ca83d6f8cfff85fd4203ff4976"
-PROFILED_MAC_SOURCE = "545deabe87b5f4714ac77fa3209c4d38ef6c0957"
-PROFILED_MAC_ATTESTATION = "macos_sandbox_apns_production_app_attest_v1"
 _CORE_REPO = "djconnect-music-dj/djconnect"
 _CORE_REPO_ID = 1258575431
 _PRIVATE_RELEASE_REPO_ID = 1444773078
@@ -51,7 +46,7 @@ class _NoManifestRedirect(HTTPRedirectHandler):
         raise URLError("canonical_mac_manifest_redirect")
 
 
-def read_core_manifest(manifest_id=MAC_MANIFEST_ID):
+def read_core_manifest():
     """Only these public, fixed reads; no relay, signing or private asset token."""
     opener = build_opener(_NoManifestRedirect())
 
@@ -67,10 +62,7 @@ def read_core_manifest(manifest_id=MAC_MANIFEST_ID):
     identity = read(f"https://api.github.com/repositories/{_CORE_REPO_ID}")
     require(identity.get("id") == _CORE_REPO_ID and identity.get("full_name") == _CORE_REPO
             and identity.get("default_branch") == "main", "canonical_mac_manifest_repository_mismatch")
-    require(manifest_id in (MAC_MANIFEST_ID, PROFILED_MAC_MANIFEST_ID), "canonical_mac_manifest_unavailable")
-    ref, path = (("main", MAC_MANIFEST_PATH) if manifest_id == MAC_MANIFEST_ID
-                 else (PROFILED_MAC_MANIFEST_REF, PROFILED_MAC_MANIFEST_PATH))
-    return read(f"https://raw.githubusercontent.com/{_CORE_REPO}/{ref}/{path}")
+    return read(f"https://raw.githubusercontent.com/{_CORE_REPO}/main/{MAC_MANIFEST_PATH}")
 
 
 def verify_manifest_binding(manifest, source, payload):
@@ -80,31 +72,27 @@ def verify_manifest_binding(manifest, source, payload):
     Release asset metadata and SHA-256 of downloaded bytes before signing.
     The public canonical manifest binds its evidence without expanding custody.
     """
-    profiled = source["manifest_id"] == PROFILED_MAC_MANIFEST_ID
-    manifest_id = PROFILED_MAC_MANIFEST_ID if profiled else MAC_MANIFEST_ID
-    version, build = ("4.1.21", "40589") if profiled else (_RELEASE_VERSION, _RELEASE_BUILD)
     require(isinstance(manifest, dict) and type(manifest.get("schema_version")) is int and
             manifest.get("schema_version") == 1 and manifest.get("kind") == "platform_release_operational_manifest" and
-            manifest.get("manifest_id") == source["manifest_id"] == manifest_id and
+            manifest.get("manifest_id") == source["manifest_id"] == MAC_MANIFEST_ID and
             manifest.get("status") in ("APPROVED_DEPLOYMENT_DISPATCH_PENDING", "APPROVED_PARTIAL_DEPLOYMENT_OPERATIONAL") and
             isinstance(manifest.get("approval"), dict) and manifest["approval"].get("state") == "APPROVED" and
             manifest.get("release_profile") == "INTERNAL_RELEASE" and manifest.get("platform_version") == "4.1" and
-            manifest.get("release_version") == version, "macos_distribution_manifest_unapproved")
+            manifest.get("release_version") == _RELEASE_VERSION, "macos_distribution_manifest_unapproved")
     repos, bindings = manifest.get("repositories"), manifest.get("artifact_bindings")
     require(isinstance(repos, list) and all(isinstance(item, dict) for item in repos) and
             isinstance(bindings, list) and all(isinstance(item, dict) for item in bindings), "macos_distribution_manifest_shape")
     apps = [item for item in repos if item.get("repository") in (REPOSITORY, "pcvantol/djconnect-app")]
     require(len(apps) == 1 and apps[0].get("repository") == REPOSITORY and
-            apps[0].get("source_sha") == payload["candidate_sha"] and apps[0].get("version") == version and
-            str(apps[0].get("build_number")) == payload["signed_bundle_build"] == build and
-            (not profiled or payload["candidate_sha"] == PROFILED_MAC_SOURCE),
+            apps[0].get("source_sha") == payload["candidate_sha"] and apps[0].get("version") == _RELEASE_VERSION and
+            str(apps[0].get("build_number")) == payload["signed_bundle_build"] == _RELEASE_BUILD,
             "macos_distribution_manifest_source_mismatch")
     asset_id = int(source["unsigned_artifact_id"])
     matches = [item for item in bindings if item.get("github_release_asset_id") == asset_id]
     require(len(matches) == 1, "macos_distribution_manifest_asset_ambiguous")
     binding = matches[0]
     target = binding.get("target_device")
-    require(target in (("macmini",) if profiled else ("macmini", "macbook")) and binding.get("target") == "apple_private_device" and
+    require(target in ("macmini", "macbook") and binding.get("target") == "apple_private_device" and
             len([item for item in bindings if item.get("target") == "apple_private_device" and
                  item.get("target_device") == target]) == 1 and
             type(binding.get("github_repository_id")) is int and binding["github_repository_id"] == _PRIVATE_RELEASE_REPO_ID and
@@ -147,30 +135,24 @@ def verify_macos_distribution_ingest(run_id, read_release=github_read, read_mani
     attestation_id, wrapper = artifact_document(read_release, artifacts, MAC_ARTIFACT,
                                                f"{MAC_ARTIFACT}-{run_id}-{run['run_attempt']}.json", run)
     payload, source, digest = wrapper.get("payload"), wrapper.get("source"), wrapper.get("signed_environment_receipt_sha256")
-    profiled = isinstance(source, dict) and source.get("manifest_id") == PROFILED_MAC_MANIFEST_ID
-    fields = _PAYLOAD | {"attestation_profile"} if profiled else _PAYLOAD
     require(set(wrapper) == {"payload", "source", "signed_environment_receipt_sha256"} and
-            isinstance(payload, dict) and set(payload) == fields and isinstance(source, dict) and set(source) == _SOURCE and
+            isinstance(payload, dict) and set(payload) == _PAYLOAD and isinstance(source, dict) and set(source) == _SOURCE and
             sha256(canonical(payload)) == digest, "macos_distribution_receipt_mismatch")
     require(source["repository"] == REPOSITORY and source["run_id"] == str(run_id) and
             source["run_attempt"] == str(run["run_attempt"]) and source["relay_source_sha"] == run["head_sha"] and
-            source["manifest_id"] in (MAC_MANIFEST_ID, PROFILED_MAC_MANIFEST_ID) and
+            source["manifest_id"] == MAC_MANIFEST_ID and
             fits(source["unsigned_artifact_id"], r"[1-9][0-9]{0,19}") and
             fits(source["unsigned_artifact_sha256"], _HEX_64), "macos_distribution_source_mismatch")
-    require(type(payload["schema_version"]) is int and payload["schema_version"] == (2 if profiled else 1) and
-            payload["kind"] == ("ordinary_mac_alert_signed_distribution_v2" if profiled else _MAC_KIND) and
+    require(type(payload["schema_version"]) is int and payload["schema_version"] == 1 and payload["kind"] == _MAC_KIND and
             fits(payload["candidate_sha"], r"[a-f0-9]{40}") and payload["distribution"] == "development" and
             payload["signed_bundle_id"] == "dev.djconnect.mac" and payload["signed_team_id"] == TEAM and
             fits(payload["signed_bundle_build"], r"[1-9][0-9]{0,19}") and
             payload["signed_artifact_sha256"] != source["unsigned_artifact_sha256"] and
             all(fits(payload[field], _HEX_64) for field in ("signed_executable_sha256", "signed_artifact_sha256")) and
             payload["apns_environment"] == "sandbox" and payload["aps_environment_entitlement"] == "development" and
-            payload["mac_app_attest_opt_in"] == "CDhash" and
-            ((payload["app_attest_environment_entitlement"] is None and
-              payload["attestation_profile"] == PROFILED_MAC_ATTESTATION) if profiled else
-             payload["app_attest_environment_entitlement"] == "development"),
+            payload["app_attest_environment_entitlement"] == "development" and payload["mac_app_attest_opt_in"] == "CDhash",
             "macos_distribution_receipt_scope_mismatch")
-    manifest = read_manifest(PROFILED_MAC_MANIFEST_ID) if profiled else read_manifest()
+    manifest = read_manifest()
     target = verify_manifest_binding(manifest, source, payload)
     artifact = next(item for item in artifacts if isinstance(item, dict) and item.get("id") == attestation_id)
     provenance = {**source, "target_device": target, "unsigned_release_repository_id": _PRIVATE_RELEASE_REPO_ID,

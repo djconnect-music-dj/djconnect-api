@@ -1,3 +1,4 @@
+import {projectReleaseAuthority,type ProjectReleaseRuntimeConfig} from "../native-push/project-release-runtime";
 import type { Fetcher } from "../apns";
 import { sha256Hex } from "../crypto";
 import { readFirstKeyBody } from "../native-push/first-key-service";
@@ -14,7 +15,7 @@ const origin = "https://api.djconnect.dev";
 const prefix = "/v1/push/moments/outbound/";
 const limits = Object.freeze({capacity: 4096, installationCapacity: 512, recipientBurst: 10});
 const headers = {"cache-control": "no-store", "x-content-type-options": "nosniff"};
-type PortableMomentEnvironment = AppEnv & {
+type PortableMomentEnvironment = AppEnv & ProjectReleaseRuntimeConfig & {
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?: string;
  readonly ORDINARY_MOMENTS_ENABLED?: string;
  readonly ORDINARY_ALERT_CONSENT_ENABLED?: string;
@@ -31,11 +32,12 @@ export function dispatchPortablePairedMomentsRequest(request: Request, environme
  if (!path.startsWith(prefix)) return undefined;
  const env = environment as PortableMomentEnvironment;
  const db = env.DB;
+ const authority=projectReleaseAuthority(env);
  const [, platform, action] = /^(ios|macos)\/(challenge|dispatch)$/.exec(path.slice(prefix.length)) ?? [];
  const clientType=platform==="macos" ? "macos" : "ios";
  const current = () => env.DB === db && env.NATIVE_PAIRED_TRANSPORT_ENABLED === "1"
   && env.ORDINARY_MOMENTS_ENABLED === "1" && env.ORDINARY_ALERT_CONSENT_ENABLED === "1"
-  && (clientType==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1");
+  && (clientType==="ios" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1") && projectReleaseAuthority(env)===authority;
  return (async () => {
   try {
    need(clientType!=="macos" || env.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED==="1", "moment_route", 404);
@@ -47,7 +49,7 @@ export function dispatchPortablePairedMomentsRequest(request: Request, environme
    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
    const input = await boundedWork(readFirstKeyBody(request, 4096, true), signal);
    need(current(), "moment_unavailable", 503);
-   const outbound = createMomentOutboundProofStore(db, now, clientType);
+   const outbound = createMomentOutboundProofStore(db, now, clientType,authority);
    if (action === "challenge") {
     const challenge = await outbound.issue(bearer, input, signal);
     need(current(), "moment_unavailable", 503);
@@ -74,7 +76,7 @@ export function dispatchPortablePairedMomentsRequest(request: Request, environme
      const categories: unknown = JSON.parse(registration.categories_json);
      need(Array.isArray(categories) && categories.includes(CATEGORY) && typeof optIn === "string" && /^[a-f0-9]{32}$/.test(optIn) &&
       typeof eligibleSince === "number" && Number.isSafeInteger(eligibleSince) && eligibleSince > 0, "moment_opt_out", 403);
-     const ordinaryAlert = await admitOrdinaryAlertDelivery(db, proof.alertProducer, {channel:CATEGORY}, registration);
+     const ordinaryAlert = await admitOrdinaryAlertDelivery(db, proof.alertProducer, {channel:CATEGORY}, registration,authority);
      need(ordinaryAlert && !readSignal.aborted, "moment_opt_out", 403);
      const registrationBinding = await sha256Hex(canonical([registration.id, registration.apns_token_hash,
       registration.apns_environment, topic, optIn, eligibleSince,

@@ -1,5 +1,5 @@
 import { base64Url, sha256Hex } from "../crypto";
-import {ordinaryPairedMacDistributionSQL} from "../native-push/ordinary-mac-distribution";
+import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distribution";
 import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
 import { findInstallTokenByBearer } from "../repositories/installTokens";
 import { momentProducerTranscript } from "./producer-proof";
@@ -48,9 +48,9 @@ function closed(input: unknown, keys: readonly string[]): asserts input is Recor
 
 /** An exact neutral native pairing can prove only that same owner and device.
  * Actual channel preference remains independently required at dispatch. */
-export function createMomentOutboundProofStore(db: D1Database, now = Date.now, platform:"ios"|"macos"="ios") {
+export function createMomentOutboundProofStore(db: D1Database, now = Date.now, platform:"ios"|"macos"="ios",authority?:string) {
  const [catalog,AUDIENCE] = platform==="macos"
-  ? [ordinaryPairedMacDistributionSQL,macAudience] : [ordinaryPairedMobileDistributionSQL,mobileAudience];
+  ? [ordinaryMacPairedEligibilitySQL(authority),macAudience] : [ordinaryPairedMobileDistributionSQL,mobileAudience];
  const active=activePair(catalog);
  let last = 0;
  function time(signal: AbortSignal) {

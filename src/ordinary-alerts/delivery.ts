@@ -1,4 +1,4 @@
-import {ordinaryPairedMacDistributionSQL} from "../native-push/ordinary-mac-distribution";
+import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distribution";
 import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
 import {sha256Hex} from "../crypto";
 import {canonical} from "../surface-push/wire";
@@ -23,9 +23,9 @@ interface AdmissionRow {
 
 const nowSQL="CAST(unixepoch('subsec')*1000 AS INTEGER)";
 const activePair=`p.retired=0 AND p.evidence_expires_at_ms>${nowSQL} AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL`;
-const admittedRecipient=(platform:"ios"|"macos")=>{
+const admittedRecipient=(platform:"ios"|"macos",authority?:string)=>{
  const [kind,bundle,catalog]=platform==="macos"
-  ? ["macos","dev.djconnect.mac",ordinaryPairedMacDistributionSQL]
+  ? ["macos","dev.djconnect.mac",ordinaryMacPairedEligibilitySQL(authority)]
   : ["ios","dev.djconnect.ios",ordinaryPairedMobileDistributionSQL];
  return `
  FROM ordinary_alert_profile_bindings b
@@ -65,7 +65,7 @@ const admittedRecipient=(platform:"ios"|"macos")=>{
 
 /** Pins the latest signed channel decision and current encrypted recipient. The
  * returned fence belongs in the last query together with the producer proof. */
-export async function admitOrdinaryAlertDelivery(db:D1Database,producer:OrdinaryAlertProducer,kind:Channel,r:Registration) {
+export async function admitOrdinaryAlertDelivery(db:D1Database,producer:OrdinaryAlertProducer,kind:Channel,r:Registration,authority?:string) {
  if (!(r.client_type==="ios" && /^djconnect-ios-[A-Za-z0-9]{12}$/.test(r.device_id)
        || r.client_type==="macos" && r.apns_environment==="sandbox" && /^djconnect-macos-[A-Za-z0-9]{12}$/.test(r.device_id)) || !/^[0-9a-f]{64}$/.test(producer.profileBinding)
     || !r.apns_token_ciphertext || !r.apns_token_nonce || !r.apns_token_key_version) return null;
@@ -73,7 +73,7 @@ export async function admitOrdinaryAlertDelivery(db:D1Database,producer:Ordinary
   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-OWNER-V1",r.ha_install_id,producer.profileBinding])),
   sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",r.ha_install_id,r.client_type,r.device_id])),
  ]);
- const filter=admittedRecipient(r.client_type)+(kind.channel==="ask_dj" && kind.privateReply ? " AND choice.private_reply_readback=1" : "");
+ const filter=admittedRecipient(r.client_type,authority)+(kind.channel==="ask_dj" && kind.privateReply ? " AND choice.private_reply_readback=1" : "");
  const values=[kind.channel,r.ha_install_id,r.device_id,producer.profileBinding,producer.credentialId,producer.pairingGeneration,
   producer.transportOperationId,owner,device,r.id,r.apns_environment,r.apns_token_hash,r.apns_token_ciphertext,
   r.apns_token_nonce,r.apns_token_key_version,device];

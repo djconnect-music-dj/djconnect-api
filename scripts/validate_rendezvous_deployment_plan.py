@@ -3239,8 +3239,85 @@ def ordinary_mac_mini_profile_delta():
     return delta
 
 
-def read_before_ordinary_mac_mini_profile(name):
+MAC_EXCEPTION_RETIREMENT_PATH = 'docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json'
+MAC_EXCEPTION_RETIREMENT_PIN = 'e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178'
+MAC_EXCEPTION_RETIREMENT_MAP = '51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4'
+MAC_EXCEPTION_RETIREMENT_PARENT = '6b7300e39d11356d5d2f46dfb91476651a1a80e8'
+SOURCE_PROVENANCE.update(ordinary_macos_device_exception_retirement_delta_sha256=MAC_EXCEPTION_RETIREMENT_PIN,
+                         ordinary_macos_device_exception_retirement_source_map_sha256=MAC_EXCEPTION_RETIREMENT_MAP)
+
+
+def ordinary_mac_exception_retirement_delta():
+    delta = pinned_working_proof(MAC_EXCEPTION_RETIREMENT_PATH, MAC_EXCEPTION_RETIREMENT_PIN)
+    require(set(delta) == {'schema_version','scope','base_source','baseline_source_map_sha256',
+                           'effective_source_map_sha256','production_effect_authorized', *MAC_MINI_PROFILE_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'RETIRE_EXACT_DEVICE_SPECIFIC_MACOS_ALERT_SOURCE_ONLY'
+            and delta['base_source'] == MAC_EXCEPTION_RETIREMENT_PARENT
+            and delta['baseline_source_map_sha256'] == MAC_MINI_PROFILE_MAP
+            and delta['effective_source_map_sha256'] == MAC_EXCEPTION_RETIREMENT_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == names for role, names in MAC_MINI_PROFILE_INPUTS.items()))
+    return delta
+
+
+INTEGRATED_FIVE_PUSH_PATH = 'docs/rendezvous/integrated-five-push-source-delta-v1.json'
+INTEGRATED_FIVE_PUSH_PIN = '5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d'
+INTEGRATED_FIVE_PUSH_PARENT = '81ba4dbaba8dfc4fe590514464cddc8a9cf1d38f'
+INTEGRATED_FIVE_PUSH_ROLES = ('changes', 'reference_changes', 'historical_changes',
+                             'source_additions', 'reference_additions')
+
+
+def integrated_five_push_delta():
+    delta = pinned_working_proof(INTEGRATED_FIVE_PUSH_PATH, INTEGRATED_FIVE_PUSH_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'migration_authorized',
+                           *INTEGRATED_FIVE_PUSH_ROLES}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_INTEGRATED_FIVE_PUSH_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == INTEGRATED_FIVE_PUSH_PARENT
+            and delta['baseline_source_map_sha256'] == MAC_EXCEPTION_RETIREMENT_MAP
+            and delta['production_effect_authorized'] is False and delta['migration_authorized'] is False)
+    require(all(isinstance(delta[role], dict) for role in INTEGRATED_FIVE_PUSH_ROLES))
+    names = [name for role in INTEGRATED_FIVE_PUSH_ROLES for name in delta[role]]
+    require(len(names) == len(set(names)) and INTEGRATED_FIVE_PUSH_PATH not in names)
+    return delta
+
+
+def read_before_integrated_five_push(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if delta is None:
+        delta = integrated_five_push_delta()
+    for role in INTEGRATED_FIVE_PUSH_ROLES[:3]:
+        if (change := delta[role].get(name)) is None:
+            continue
+        require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+                and digest(raw) == change['after'] and change['after'] != change['before']
+                and isinstance(change['previous_bytes_b64'], str)
+                and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+        previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+        require(digest(previous) == change['before']
+                and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+        return previous
+    return raw
+
+
+def read_before_ordinary_mac_exception_retirement(name):
+    raw = read_before_integrated_five_push(name)
+    role = next((role for role, names in MAC_MINI_PROFILE_INPUTS.items() if name in names), None)
+    if role is None:
+        return raw
+    change = ordinary_mac_exception_retirement_delta()[role][name]
+    require(set(change) == {'before','after','previous_bytes_b64'} and digest(raw) == change['after']
+            and change['before'] != change['after'] and isinstance(change['previous_bytes_b64'], str)
+            and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'] and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_ordinary_mac_mini_profile(name):
+    raw = read_before_ordinary_mac_exception_retirement(name)
     role = next((role for role, names in MAC_MINI_PROFILE_INPUTS.items() if name in names), None)
     if role is None:
         return raw
@@ -3911,6 +3988,29 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == MAC_MINI_PROFILE_MAP)
     refs[MAC_MINI_PROFILE_PATH] = MAC_MINI_PROFILE_PIN
+
+    retirement = ordinary_mac_exception_retirement_delta()
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in retirement[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_ordinary_mac_exception_retirement(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == MAC_EXCEPTION_RETIREMENT_MAP)
+    refs[MAC_EXCEPTION_RETIREMENT_PATH] = MAC_EXCEPTION_RETIREMENT_PIN
+    integrated = integrated_five_push_delta()
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in integrated[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_integrated_five_push(name, integrated)))
+            mapping[name] = change['after']
+    for name, change in integrated['historical_changes'].items():
+        require(name not in sources and name not in refs
+                and digest(read_before_integrated_five_push(name, integrated)) == change['before'])
+        refs[name] = change['after']
+    for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
+        for name, pin in integrated[role].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == integrated['effective_source_map_sha256'])
+    refs[INTEGRATED_FIVE_PUSH_PATH] = INTEGRATED_FIVE_PUSH_PIN
     return sources, refs
 
 
@@ -3929,7 +4029,10 @@ def validate(plan):
                  'browser_origin': 'https://vibecast.tv', 'compatibility_date': '2026-06-20'}
     for key, value in constants.items():
         require(type(plan[key]) is type(value) and plan[key] == value)
-    require(plan['source_provenance'] == SOURCE_PROVENANCE)
+    integrated = integrated_five_push_delta()
+    provenance = dict(SOURCE_PROVENANCE, integrated_five_push_delta_sha256=INTEGRATED_FIVE_PUSH_PIN,
+                      integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'])
+    require(plan['source_provenance'] == provenance)
     require(plan['activation_allowed'] is False)
     for key in ('public_entrypoint', 'central_manifest_id', 'artifact_id',
                 'artifact_sha256', 'approval', 'account_id', 'account_plan'):
@@ -3947,7 +4050,7 @@ def validate(plan):
     for path, expected_hash in {**sources, **references}.items():
         require(digest(safe_path(path).read_bytes()) == expected_hash)
     return {'status': SUCCESS, 'activation_allowed': False,
-            'supplying_source_sha': SUPPLYING_SHA, 'source_provenance': SOURCE_PROVENANCE,
+            'supplying_source_sha': SUPPLYING_SHA, 'source_provenance': provenance,
             'open_gate_count': len(GATES),
             'qualification_workflow_delta': pinned_working_proof(
                 WORKFLOW_DELTA_PATH, WORKFLOW_DELTA_SHA256)['changes']}

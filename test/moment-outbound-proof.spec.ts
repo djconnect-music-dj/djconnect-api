@@ -10,6 +10,9 @@ import revocationsSchema from "../migrations/0024_ordinary_push_revocations.sql?
 import receiptSchema from "../migrations/0025_ordinary_push_receipt_capability.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairedSchema from "../migrations/0027_native_paired_transport.sql?raw";
+import projectReleaseSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
+import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes} from "../src/native-push/project-release-catalog";
+import {projectMacAttestationProfile} from "../src/native-push/project-release-runtime";
 import macDistributionSchema from "../migrations/0037_ordinary_macos_alert_distributions.sql?raw";
 import {selectOrdinaryMacSignedDistribution} from "../src/native-push/ordinary-mac-distribution";
 import applePushArtifactProfile from "../deployment/apple-push-production.json";
@@ -237,7 +240,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  beforeAll(async () => {
   for (const sql of [registrationSchema, installSchema, diagnosticsSchema, optInSchema, ownerSchema, operationSchema,
    revocationsSchema, receiptSchema, distributionSchema, pairedSchema, renewalSchema, challengeSchema, alertConsentSchema, alertProfileSchema,
-   alertRotationSchema, askDJDeliverySchema, macDistributionSchema]) {
+   alertRotationSchema, askDJDeliverySchema, macDistributionSchema, projectReleaseSchema]) {
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
@@ -249,7 +252,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "ordinary_host_wake_distributions", "ordinary_macos_alert_distributions",
    "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens",
    "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts","ordinary_alert_profile_bindings","ordinary_alert_recipient_rotations",
-   "ordinary_ask_dj_deliveries"]
+   "ordinary_ask_dj_deliveries","apple_project_push_releases","apple_project_push_release_revoked_authorities"]
    .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
   fetcher.mockClear();
   vi.spyOn(globalThis, "fetch").mockImplementation(fetcher);
@@ -258,11 +261,15 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  });
  afterEach(() => vi.restoreAllMocks());
 
- it.each([false,true])("qualifies separate Mac pairing, signed consent and exact ordinary alerts (profiled=%s)", async(profiled)=>{
+ it.each(["legacy","retired-v2","project-build-a","project-build-b"])
+ ("qualifies separate Mac pairing, signed consent and exact ordinary alerts (%s)",async(mode)=>{
+  const profiled=mode==="retired-v2";
+  const project=mode.startsWith("project");
+  const authority="c".repeat(64);
   const attestationProfile="macos_sandbox_apns_production_app_attest_v1";
-  const profileFields=profiled?{attestation_profile:attestationProfile}:{};
+  const profileFields=profiled?{attestation_profile:attestationProfile}:project?{attestation_profile:projectMacAttestationProfile}:{};
   const source="545deabe87b5f4714ac77fa3209c4d38ef6c0957";
-  const flags={...portableFlags,...applePushArtifactProfile.vars,APNS_SANDBOX_KEY_ID:"SBOX123456",APNS_SANDBOX_PRIVATE_KEY:providerKey};
+  const flags={...portableFlags,...applePushArtifactProfile.vars,APNS_SANDBOX_KEY_ID:"SBOX123456",APNS_SANDBOX_PRIVATE_KEY:providerKey,...(project?{PROJECT_RELEASE_CATALOG_AUTHORITY:authority}:{})};
   expect(flags.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED).toBe("1");
   const mac=(path:string,body:unknown)=>post(path,body,credential.token,env.DB,flags);
   const ownDevice="djconnect-macos-ABCDEFGHIJKL", bundle="dev.djconnect.mac";
@@ -272,7 +279,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    device_binding:await sha256Hex(canonical(["DJC-INSTALLATION-PAIRED-TRANSPORT-DEVICE-V1",installation,"macos",ownDevice])),
    core_key_thumbprint:new Uint8Array(await crypto.subtle.digest("SHA-256",spki)).toHex(),client_type:"macos",apns_environment:"sandbox",...profileFields};
   const pairRoute="native/installation/transport/";
-  signed.build=profiled?"40589":"90112"; signed.category="AwAAAA==";
+  signed.build=profiled?"40589":mode==="project-build-a"?"9041337":mode==="project-build-b"?"9716221":"90112"; signed.category="AwAAAA==";
   const catalogOriginal={schema_version:profiled?2:1,kind:profiled?"ordinary_mac_alert_signed_distribution_v2":"ordinary_mac_alert_signed_distribution_v1",candidate_sha:profiled?source:"c".repeat(40),
    signed_artifact_sha256:"d".repeat(64),signed_executable_sha256:"e".repeat(64),signed_bundle_id:bundle,
    signed_team_id:"ZEML4LPXH4",signed_bundle_build:signed.build,distribution:"development",apns_environment:"sandbox",
@@ -285,21 +292,64 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
       manifest_id:"release-apple-internal-4.1.21-40589-mac-mini"}:{})})).run();
    return digest;
   };
+  if(profiled){
+   await intake(catalogOriginal);
+   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(403);
+   await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox",signed.build,Date.now()+5000,Date.now,
+    attestationProfile)).rejects.toThrow();
+   expect(fetcher).not.toHaveBeenCalled();
+   return;
+  }
   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
-  const wrongDigest=await intake({...catalogOriginal,candidate_sha:"a".repeat(40),mac_app_attest_opt_in:"anything"});
-  await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox",signed.build,Date.now()+5000,Date.now,profiled?attestationProfile:undefined)).rejects.toThrow();
-  const catalog=await intake(catalogOriginal);
-  expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
-  await env.DB.prepare("DELETE FROM ordinary_macos_alert_distributions WHERE signed_receipt_sha256=?").bind(wrongDigest).run();
-  expect((await post(pairRoute+"challenge",pairOriginal)).status).toBe(profiled?403:503);
+  let catalog:string|undefined;
+  if(project){
+   const d={schema_version:1,kind:"apple_project_push_release_v1",profile:"macos_internal",platform:"macos",
+    bundle_id:bundle,team_id:"ZEML4LPXH4",build:signed.build,source_sha:"b".repeat(40),signed_artifact_sha256:"d".repeat(64),
+    signed_executable_sha256:"e".repeat(64),artifact_format:"djconnect-signed-app-tree-v1",distribution:"development",
+    apns_environment:"sandbox",app_attest_environment:"production",app_attest_signing_shape:"mac_cdhash_no_environment",
+    roles:["ask_dj","moments"],expires_at_ms:Date.now()+30_000};
+   const raw=canonical(d), digest=await sha256Hex(raw);
+   const pin={repositoryId:1264041589,workflowPath:".github/workflows/synthetic-private-sign.yml",
+    environment:"fixture-exclusive",profile:"macos_internal"} as const;
+   const opaque=Uint8Array.of(10,20,30);
+   // Real closed catalog writer; only its protected release proof port is fixture.
+   const write=createProtectedProjectReleaseIntake(env.DB,pin,async (input,proof)=>{
+    if(input.toHex()!==projectReleaseProvenanceBytes(raw).toHex()||proof.toHex()!==opaque.toHex())return null;
+    return {...pin,kind:"verified_apple_project_release_provenance_v1",descriptorDigest:digest,sourceSha:d.source_sha,
+     signedArtifactSha256:d.signed_artifact_sha256,signedExecutableSha256:d.signed_executable_sha256,
+     extensionExecutableSha256:null,workflowArtifactDigest:"f".repeat(64),runId:"22",runAttempt:"1",artifactId:"77"};
+   },authority);
+   await expect(write(raw,Uint8Array.of(0),new AbortController().signal)).rejects.toThrow();
+   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
+   await expect(write(raw,opaque,new AbortController().signal)).resolves.toMatchObject({descriptorDigest:digest});
+   expect((await post(pairRoute+"challenge",pairOriginal,credential.token,env.DB,
+    {...flags,PROJECT_RELEASE_CATALOG_AUTHORITY:"0".repeat(64)})).status).toBe(503);
+   expect((await post(pairRoute+"challenge",pairOriginal,credential.token,env.DB,
+    {...flags,PROJECT_RELEASE_CATALOG_AUTHORITY:""})).status).toBe(403);
+   expect((await mac(pairRoute+"challenge",{...pairOriginal,attestation_profile:attestationProfile})).status).toBe(403);
+  }else{
+   const wrongDigest=await intake({...catalogOriginal,candidate_sha:"a".repeat(40),mac_app_attest_opt_in:"anything"});
+   await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox",signed.build,Date.now()+5000)).rejects.toThrow();
+   catalog=await intake(catalogOriginal);
+   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
+   await env.DB.prepare("DELETE FROM ordinary_macos_alert_distributions WHERE signed_receipt_sha256=?").bind(wrongDigest).run();
+  }
+  expect((await post(pairRoute+"challenge",pairOriginal)).status).toBe(project?403:503);
   expect((await mac(pairRoute+"challenge",{...pairOriginal,apns_environment:"production"})).status).toBe(503);
   await expect(selectOrdinaryMacSignedDistribution(env.DB,"production",signed.build,Date.now()+5000)).rejects.toThrow();
   expect(fetcher).not.toHaveBeenCalled();
   const pairing=await mac(pairRoute+"challenge",pairOriginal);
   expect(pairing.status).toBe(200);
   const coreProof=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,pairedTransportSigningBytes(await pairing.json(),pairOriginal));
-  const neutral=await mac(pairRoute+"register",{version:1,operation_id:op,core_public_key_spki_b64:base64Encode(spki),
-   core_signature_b64url:base64Url(coreProof),apple_proof:{key_id_b64:base64Encode(new Uint8Array(32).fill(3)),proof_b64:"AA=="}});
+  const registrationProof={version:1,operation_id:op,core_public_key_spki_b64:base64Encode(spki),
+   core_signature_b64url:base64Url(coreProof),apple_proof:{key_id_b64:base64Encode(new Uint8Array(32).fill(3)),proof_b64:"AA=="}};
+  if(project){
+   const exactBuild=signed.build;
+   signed.build="99155801";
+   expect((await mac(pairRoute+"register",registrationProof)).status).toBe(403);
+   signed.build=exactBuild;
+  }
+  const neutral=await mac(pairRoute+"register",registrationProof);
   expect(neutral.status).toBe(200);
   expect(await neutral.json()).toMatchObject({client_type:"macos",apns_environment:"sandbox",state:"registered",...profileFields});
   const reg=await mac("register",{ha_install_id:installation,ha_user_hash:owner,device_id:ownDevice,client_type:"macos",
@@ -338,28 +388,9 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect((await mac(momentPath+"/dispatch",await proofFor("djconnect-moment-outbound-paired-transport"))).status).toBe(403);
   expect((await mac(momentPath+"/dispatch",await proofFor(witness.audience))).status).toBe(200);
   expect(fetcher).toHaveBeenCalledTimes(2);
-  if(profiled){
-   // A valid historical catalog entry cannot change the profile of a signed
-   // pairing generation or carry its registered Apple key into another one.
-   const {attestation_profile:_profile,...remaining}=catalogOriginal;
-   const profiledBuild=signed.build;
-   signed.build="40587";
-   await intake({...remaining,schema_version:1,kind:"ordinary_mac_alert_signed_distribution_v1",
-    candidate_sha:"1".repeat(40),signed_bundle_build:signed.build,app_attest_environment_entitlement:"development"});
-   const {attestation_profile:_signedProfile,...legacy}=pairOriginal;
-   expect((await mac(pairRoute+"challenge",{...legacy,operation_id:"legacy-same-generation"})).status).toBe(409);
-   const downgraded={...legacy,operation_id:"legacy-rotated-generation",pairing_generation:"legacy-new-generation"};
-   const newChallenge=await mac(pairRoute+"challenge",downgraded);
-   expect(newChallenge.status).toBe(200);
-   const proof=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,pairedTransportSigningBytes(await newChallenge.json(),downgraded));
-   expect((await mac(pairRoute+"register",{version:1,operation_id:downgraded.operation_id,core_public_key_spki_b64:base64Encode(spki),
-    core_signature_b64url:base64Url(proof),apple_proof:{key_id_b64:base64Encode(new Uint8Array(32).fill(3)),proof_b64:"AA=="}})).status).toBe(409);
-   signed.build=profiledBuild;
-   expect(fetcher).toHaveBeenCalledTimes(2);
-  }
   // A distinct protected signing run of exactly the same unsigned source is
   // expected when installing one build on different Mac targets.
-  await intake({...catalogOriginal,signed_artifact_sha256:"1".repeat(64)});
+  if(!project) await intake({...catalogOriginal,signed_artifact_sha256:"1".repeat(64)});
   const stillCurrent=await mac(pairRoute+"status",{version:1,operation_id:op,pair_binding:pairOriginal.pair_binding,...profileFields});
   expect(await stillCurrent.json()).toMatchObject({state:"registered"});
   for(const [url,init] of fetcher.mock.calls){
@@ -368,7 +399,20 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    expect(headers.get("apns-topic")).toBe(bundle);
    expect(JSON.parse(atob(headers.get("authorization")!.slice("bearer ".length).split(".")[0]!)).kid).toBe("SBOX123456");
   }
-  await env.DB.prepare("UPDATE ordinary_macos_alert_distributions SET retired=1 WHERE signed_receipt_sha256=?").bind(catalog).run();
+  if(project) {
+   // A proof issued while the release existed is not sufficient to send
+   // when authority is revoked before the producer submits its proof.
+   const laterMoment={...moment,event_id:"second-mac-moment",moment_id:"second-mac-publication"};
+   const laterOriginal={...momentOriginal,event:laterMoment};
+   const later=await mac(momentPath+"/challenge",laterOriginal);
+   expect(later.status).toBe(200);
+   const signedLater=await later.json<typeof witness>();
+   const laterProof={...laterOriginal,challenge:signedLater.challenge,deadline_ms:signedLater.deadline_ms,
+    pairing_generation:signedLater.pairing_generation,signature:base64Url(await crypto.subtle.sign(signatureAlgorithm,core.privateKey,
+     momentProducerTranscript(signedLater.audience,signedLater.event_sha256,signedLater.challenge,"send",signedLater.deadline_ms)))};
+   await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities(authority) VALUES(?)").bind(authority).run();
+   expect((await mac(momentPath+"/dispatch",laterProof)).status).toBe(403);
+  } else await env.DB.prepare("UPDATE ordinary_macos_alert_distributions SET retired=1 WHERE signed_receipt_sha256=?").bind(catalog).run();
   const status=await mac(pairRoute+"status",{version:1,operation_id:op,pair_binding:pairOriginal.pair_binding,...profileFields});
   expect(await status.json()).toMatchObject({state:"stale"});
   expect((await mac(askPath+"/challenge",{...ask,notification:{...ask.notification,history_revision:914}})).status).toBe(403);

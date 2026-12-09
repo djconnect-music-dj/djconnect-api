@@ -15,6 +15,7 @@ DESCRIPTOR_FIELDS = {
 }
 MOBILE = ("ios", "ipados")
 WIDGET_BUNDLE = "dev.djconnect.ios.track-insight-widget"
+MAC_WIDGET_BUNDLE = "dev.djconnect.mac.track-insight-widget"
 WATCH_BUNDLE = "dev.djconnect.ios.watch"
 WATCH_WIDGET_BUNDLE = "dev.djconnect.ios.watch.complications"
 WATCH_MOMENTS_CAPABILITY = "watch_moment_app_attest_v1"
@@ -23,7 +24,10 @@ ALERTS = ["ask_dj", "moments"]
 INTERNAL_PROFILES = ("ios_internal", "macos_internal")
 TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
 TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
-CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES)
+TESTFLIGHT_NATIVE_WATCH_PROFILES = ("watch_moments_testflight",)
+MAC_WIDGET_PROFILES = ("macos_internal", "macos_widget_internal")
+CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES,
+                     TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES)
 PROFILE_RULES = {
     # platforms, bundle, distribution, format, APNs realm, App Attest realm,
     # separate signing-evidence shape, allowed role set.
@@ -31,6 +35,8 @@ PROFILE_RULES = {
                      "sandbox", "development", "development", ALERTS),
     "macos_internal": (("macos",), "dev.djconnect.mac", "development", "djconnect-signed-app-tree-v1",
                        "sandbox", "production", "mac_cdhash_no_environment", ALERTS),
+    "macos_widget_internal": (("macos",), "dev.djconnect.mac", "development", "djconnect-signed-app-tree-v1",
+                              "sandbox", "production", "mac_cdhash_no_environment", ["widgetkit"]),
     "ios_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
                        "production", "production", "production", ALERTS),
     "ios_widget_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
@@ -90,7 +96,7 @@ def _validate_descriptor(raw, source_sha, now_ms, rule, extra_fields=frozenset()
 
 
 def validate_watch_moments_projection(raw, source_sha, *, now_ms=lambda: time_ns() // 1_000_000):
-    """Pure evidence-parser sandbox. No intake, catalog or recipient action.
+    """Validate the exact sealed Watch host projection; not a recipient action.
 
     Existing native Watch sender registration/consent/actor fences are not
     replaced or qualified by signed static release evidence.
@@ -172,15 +178,24 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
                 and fits(record["source_sha"], r"[a-f0-9]{40}") and record["source_sha"] == report["source_sha"],
                 "unbound_project_release_coordinates")
     raw = evidence["descriptors"]
-    require(isinstance(raw, list) and 1 <= len(raw) <= {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5}[policy.profiles]
+    scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
+                 TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2}
+    require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
+    if policy.profiles == TESTFLIGHT_NATIVE_WATCH_PROFILES:
+        digest = validate_watch_moments_projection(raw[0], report["source_sha"], now_ms=now_ms)
+        require(report["descriptor_digests"] == [digest], "unbound_project_release_descriptors")
+        _require_unchanged_run(read, run_base, run)
+        validate_watch_moments_projection(raw[0], report["source_sha"], now_ms=now_ms)
+        return report_id, roles_id, tuple(raw)
     hosts, widgets, watch = {}, {}, {}
     for item in raw:
         descriptor = decode(item.encode("utf-8"))
         platform, profile = descriptor.get("platform"), descriptor.get("profile")
         require(isinstance(profile, str) and profile in policy.profiles, "unsupported_project_release_projection")
-        extension_bundle = {"ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE}.get(profile)
+        extension_bundle = {"ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
+                            "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
         target = watch if profile == "watch_widget_testflight" else widgets if extension_bundle else hosts
         descriptor = _validate_descriptor(item, report["source_sha"], now_ms, PROFILE_RULES[profile],
                                           EXTENSION_FIELDS if extension_bundle else frozenset())
@@ -198,6 +213,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
     if len(hosts) == 2:
         require(all(hosts["ios"][key] == hosts["ipados"][key] for key in mobile_digest),
                 "mixed_project_release_family")
+    if policy.profiles == MAC_WIDGET_PROFILES:
+        require(set(hosts) == set(widgets) == {"macos"} and not watch, "unbound_mac_widget_host_and_extension")
     if widgets:
         require(widgets.keys() == hosts.keys()
                 and all(all(hosts[platform][key] == widget[key] for key in mobile_digest + ("expires_at_ms",))
@@ -215,9 +232,13 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
                 "unbound_watch_smart_stack_companion")
     require(report["descriptor_digests"] == sorted(sha256(item.encode("ascii")) for item in raw),
             "unbound_project_release_descriptors")
+    _require_unchanged_run(read, run_base, run)
+    require(all(now_ms() < item["expires_at_ms"] for item in (*hosts.values(), *widgets.values(), *watch.values())), "stale_project_release_descriptor")
+    return report_id, roles_id, tuple(raw)
+
+
+def _require_unchanged_run(read, run_base, run):
     fresh = decode(read(run_base))
     require(all(fresh.get(key) == run.get(key) for key in ("id", "run_attempt", "path", "workflow_id", "head_sha",
                                                          "head_branch", "status", "conclusion")),
             "project_release_attempt_changed")
-    require(all(now_ms() < item["expires_at_ms"] for item in (*hosts.values(), *widgets.values(), *watch.values())), "stale_project_release_descriptor")
-    return report_id, roles_id, tuple(raw)

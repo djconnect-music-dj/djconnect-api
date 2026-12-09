@@ -113,9 +113,9 @@ export async function openSharedWatchAdmissionJournal(state: DurableObjectState,
     "SELECT identity,revision,issued_ms,expires_ms,retired,high_water_ms FROM shared_watch_enrollment_lease_v1 WHERE id=1",
   ).toArray()[0];
 
-  const advanceClock = (observed: LeaseRow, at: number) => {
+  const advanceClock = (observed: LeaseRow, at: number, readOnly = false) => {
     if (!positive(at) || at < observed.high_water_ms) return false;
-    if (at > observed.high_water_ms) sql.exec(
+    if (!readOnly && at > observed.high_water_ms) sql.exec(
       "UPDATE shared_watch_enrollment_lease_v1 SET high_water_ms=? WHERE id=1",at,
     );
     return true;
@@ -245,21 +245,22 @@ export async function openSharedWatchAdmissionJournal(state: DurableObjectState,
     },
     /** Capture only the stored exact current revision. On every subsequent
      * operation invoke this local guard before/after awaits; renew/off closes it. */
-    guard(id: WatchEnrollmentLeaseIdentity, now = Date.now): (()=>void) | null {
+    guard(id: WatchEnrollmentLeaseIdentity, now = Date.now, readOnly = false): (()=>void) | null {
       if (!validIdentity(id) || marks() || off() || pendingPreference() || watchDispatchScopeBinding(id.scope)!==scopeBinding) return null;
       const encoded=canonical(id), captured=read();
       const at = now();
-      if (!captured || !advanceClock(captured,at) || captured.retired || captured.identity!==encoded ||
+      if (!captured || !advanceClock(captured,at,readOnly) || captured.retired || captured.identity!==encoded ||
           at<captured.issued_ms || at>=captured.expires_ms) return null;
-      let closed = false;
+      let closed = false, highWater = at;
       return () => {
         if (closed) throw Error("watch_installation_lease_not_current");
         const observed=read(), at=now();
-        if (marks() || off() || pendingPreference() || !observed || !advanceClock(observed,at) || observed.retired || observed.identity!==encoded ||
+        if (at<highWater || marks() || off() || pendingPreference() || !observed || !advanceClock(observed,at,readOnly) || observed.retired || observed.identity!==encoded ||
             observed.revision!==captured.revision || at<observed.issued_ms || at>=observed.expires_ms) {
           closed = true;
           throw Error("watch_installation_lease_not_current");
         }
+        highWater = at;
       };
     },
   });

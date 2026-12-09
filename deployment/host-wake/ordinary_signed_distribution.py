@@ -20,6 +20,8 @@ _FIELDS = frozenset((
 ))
 _ACTIVITYKIT_UPDATE_FIELD = "activitykit_update_scope"
 _ACTIVITYKIT_UPDATE_SCOPE = "neutral_existing_activity_v1"
+_ACTIVITYKIT_PLAYBACK_FIELD = "activitykit_playback_update_scope"
+_ACTIVITYKIT_PLAYBACK_SCOPE = "private_existing_activity_playback_v1"
 _WORKFLOWS = {
     WORKFLOW_PATH: (RELEASE_ENVIRONMENT, "development", "development", "sandbox", "djconnect-signed-app-tree-v1"),
     IPAD_WORKFLOW_PATH: (RELEASE_ENVIRONMENT, "development", "development", "sandbox", "djconnect-signed-app-tree-v1"),
@@ -73,9 +75,11 @@ def verify_ordinary_distribution_ingest(run_id: int, read_release: Callable[[str
     payload = wrapper.get("payload")
     receipt_sha = wrapper.get("signed_environment_receipt_sha256")
     require(set(wrapper) == {"payload", "signed_environment_receipt_sha256"} and isinstance(payload, dict) and
-            set(payload) in (_FIELDS, _FIELDS | {_ACTIVITYKIT_UPDATE_FIELD}) and
+            _FIELDS <= set(payload) <= _FIELDS | {_ACTIVITYKIT_UPDATE_FIELD, _ACTIVITYKIT_PLAYBACK_FIELD} and
             sha256(canonical(payload)) == receipt_sha, "distribution_receipt_mismatch")
-    require(_ACTIVITYKIT_UPDATE_FIELD not in payload or payload[_ACTIVITYKIT_UPDATE_FIELD] == _ACTIVITYKIT_UPDATE_SCOPE,
+    require((_ACTIVITYKIT_UPDATE_FIELD not in payload or payload[_ACTIVITYKIT_UPDATE_FIELD] == _ACTIVITYKIT_UPDATE_SCOPE)
+            and (_ACTIVITYKIT_PLAYBACK_FIELD not in payload
+                 or payload[_ACTIVITYKIT_PLAYBACK_FIELD] == _ACTIVITYKIT_PLAYBACK_SCOPE),
             "distribution_activitykit_scope_mismatch")
     families = payload["device_families"]
     require(type(payload["schema_version"]) is int and payload["schema_version"] == 1 and payload["kind"] == _KIND and

@@ -7,9 +7,9 @@ let configuration: ProviderConfiguration, publicKey: CryptoKey;
 function decode(segment: string): Uint8Array {
  return Uint8Array.from(atob(segment.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
 }
-async function valid(token: string): Promise<boolean> {
+async function valid(token: string, key: CryptoKey = publicKey): Promise<boolean> {
  const [header, claims, signature] = token.split(".") as [string, string, string];
- return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, decode(signature), new TextEncoder().encode(header + "." + claims));
+ return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, decode(signature), new TextEncoder().encode(header + "." + claims));
 }
 describe("server-owned surface APNs provider with local software keys only", () => {
  beforeAll(async () => {
@@ -55,6 +55,144 @@ describe("server-owned surface APNs provider with local software keys only", () 
    await expect(production.authorizeProvider()).resolves.toBe(prod);
    expect(signing).toHaveBeenCalledTimes(2);
   } finally { signing.mockRestore(); first.close(); second.close(); production.close(); }
+ });
+ it("keeps two same-realm role signers and the other realm independently live while real signing overlaps", async () => {
+  const pair = await crypto.subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, true, ["sign", "verify"]);
+  const bytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  const roleA = {...configuration, APNS_KEY_ID: "ROLEA12345"};
+  const roleB = {...configuration, APNS_KEY_ID: "ROLEB12345",
+   APNS_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...bytes)) + "\n-----END PRIVATE KEY-----"};
+  const [a, b, other, aPeer, rotated] = [
+   openRealmProvider("sandbox", roleA), openRealmProvider("sandbox", roleB),
+   openRealmProvider("production", roleB), openRealmProvider("sandbox", roleA),
+   openRealmProvider("sandbox", {...roleB, APNS_KEY_ID: roleA.APNS_KEY_ID}),
+  ];
+  const original = crypto.subtle.sign.bind(crypto.subtle);
+  let release!: () => void, started!: () => void;
+  const firstSignRunning = new Promise<void>(resolve => { started = resolve; });
+  const waitForRelease = new Promise<void>(resolve => { release = resolve; });
+  let count = 0;
+  const sign = vi.spyOn(crypto.subtle, "sign").mockImplementation(async (...args) => {
+   if (++count === 1) { started(); await waitForRelease; }
+   return original(...args);
+  });
+  const first = a!.authorizeProvider();
+  // Capture rejections immediately, so a broken implementation cannot leak one.
+  const firstResult = first.then(token => ({token}), error => ({error}));
+  try {
+   await firstSignRunning;
+   const peer = aPeer!.authorizeProvider();
+   const [bToken, otherToken, rotatedToken] = await Promise.all([
+    b!.authorizeProvider(), other!.authorizeProvider(), rotated!.authorizeProvider()
+   ]);
+   expect(await valid(bToken, pair.publicKey)).toBe(true);
+   expect(await valid(otherToken, pair.publicKey)).toBe(true);
+   expect(await valid(rotatedToken, pair.publicKey)).toBe(true);
+   expect(await valid(rotatedToken)).toBe(false);
+   expect(sign).toHaveBeenCalledTimes(4);
+   release();
+   const aToken = await peer;
+   expect(await firstResult).toEqual({token: aToken});
+   expect(await valid(aToken)).toBe(true);
+   expect(await valid(aToken, pair.publicKey)).toBe(false);
+   expect(await b!.authorizeProvider()).toBe(bToken);
+   expect(await other!.authorizeProvider()).toBe(otherToken);
+   const kid = (jwt: string) => JSON.parse(new TextDecoder().decode(decode(jwt.split(".")[0]!))).kid;
+   expect([kid(aToken), kid(bToken), kid(otherToken), kid(rotatedToken)])
+    .toEqual([roleA.APNS_KEY_ID, roleB.APNS_KEY_ID, roleB.APNS_KEY_ID, roleA.APNS_KEY_ID]);
+   expect(sign).toHaveBeenCalledTimes(4);
+  } finally {
+   release();
+   await firstResult;
+   sign.mockRestore();
+   [a, b, other, aPeer, rotated].forEach(provider => provider!.close());
+  }
+ });
+ it("closing an in-flight request does not close its peer's shared signer", async () => {
+  const selected = {...configuration, APNS_KEY_ID: "CLOSE12345"};
+  const closing = openRealmProvider("sandbox", selected);
+  const peer = openRealmProvider("sandbox", selected);
+  const original = crypto.subtle.sign.bind(crypto.subtle);
+  let release!: () => void, entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const barrier = new Promise<void>(resolve => { release = resolve; });
+  const sign = vi.spyOn(crypto.subtle, "sign").mockImplementation(async (...args) => {
+   entered();
+   await barrier;
+   return original(...args);
+  });
+  const first = closing.authorizeProvider().then(() => null, error => error);
+  try {
+   await started;
+   const second = peer.authorizeProvider();
+   closing.close();
+   release();
+   expect(await first).toMatchObject({code: "surface_provider_not_admitted"});
+   expect(await valid(await second)).toBe(true);
+   expect(sign).toHaveBeenCalledTimes(1);
+  } finally {
+   release();
+   await first;
+   sign.mockRestore();
+   closing.close(); peer.close();
+  }
+ });
+ it("bounds the cache and does not retire any pending signer under same-realm pressure", async () => {
+  let unblock!: () => void, allSigning!: () => void;
+  const barrier = new Promise<void>(resolve => { unblock = resolve; });
+  const started = new Promise<void>(resolve => { allSigning = resolve; });
+  const original = crypto.subtle.sign.bind(crypto.subtle);
+  let count = 0;
+  const sign = vi.spyOn(crypto.subtle, "sign").mockImplementation(async (...args) => {
+   if (++count === 16) allSigning();
+   await barrier;
+   return original(...args);
+  });
+  const providers = Array.from({length: 17}, (_, i) => openRealmProvider("sandbox", {
+   ...configuration, APNS_KEY_ID: "BOUND" + String(i).padStart(5, "0"),
+  }));
+  const pending = Promise.allSettled(providers.slice(0, 16).map(provider => provider.authorizeProvider()));
+  try {
+   await started;
+   await expect(providers[16]!.authorizeProvider()).rejects.toMatchObject({code: "surface_provider_not_admitted"});
+   expect(sign).toHaveBeenCalledTimes(16);
+   unblock();
+   const results = await pending;
+   expect(results.every(result => result.status === "fulfilled")).toBe(true);
+   await expect(providers[16]!.authorizeProvider()).resolves.toMatch(/^ey/);
+   expect(sign).toHaveBeenCalledTimes(17);
+   // The oldest settled entry is now evicted; the just-used one is retained.
+   await expect(providers[16]!.authorizeProvider()).resolves.toMatch(/^ey/);
+   expect(sign).toHaveBeenCalledTimes(17);
+  } finally {
+   unblock();
+   await pending;
+   sign.mockRestore();
+   providers.forEach(provider => provider.close());
+  }
+ });
+ it("retires idle entries at the deadline without overriding a request's own close fence", async () => {
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const signed = vi.spyOn(crypto.subtle, "sign");
+  const imported = vi.spyOn(crypto.subtle, "importKey");
+  const realm = openRealmProvider("production", {...configuration, APNS_KEY_ID: "IDLE123456"});
+  try {
+   const token = await realm.authorizeProvider();
+   clock.mockReturnValue(now + REFRESH - 1);
+   expect(await realm.authorizeProvider()).toBe(token);
+   expect(imported).toHaveBeenCalledTimes(1);
+   // The prior read refreshed idle time, so this token refresh still reuses the key.
+   clock.mockReturnValue(now + REFRESH);
+   await realm.authorizeProvider();
+   expect(signed).toHaveBeenCalledTimes(2);
+   expect(imported).toHaveBeenCalledTimes(1);
+   clock.mockReturnValue(now + 2 * REFRESH);
+   await realm.authorizeProvider();
+   expect(imported).toHaveBeenCalledTimes(2);
+   realm.close();
+   await expect(realm.authorizeProvider()).rejects.toMatchObject({code: "surface_provider_not_admitted"});
+  } finally { realm.close(); imported.mockRestore(); signed.mockRestore(); clock.mockRestore(); }
  });
  it("snapshots one team/key configuration rather than switching identity through caller mutation", async () => {
   const input = { ...configuration }, provider = createSurfaceProvider(input, () => NOW);

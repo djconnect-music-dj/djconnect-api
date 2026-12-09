@@ -1,0 +1,83 @@
+--- a/qualification/watch-moment/restore/native-channel.case.ts
++++ b/qualification/watch-moment/restore/native-channel.case.ts
+@@ -1,0 +1 @@
++import mountedCore from "./mounted-core-watch-bridge.json";
+@@ -2 +3 @@
+-import {createD1WatchMomentAuthority,sharedWatchMachineSigningBytes,sharedWatchOwnerRequestDigest,sharedWatchOwnerSnapshotSigningBytes} from "../../../src/watch-lifecycle/shared-watch-moment-runtime";
++import {createSharedWatchMomentServing,createD1WatchMomentAuthority,sharedWatchMachineSigningBytes,sharedWatchOwnerRequestDigest,sharedWatchOwnerSnapshotSigningBytes} from "../../../src/watch-lifecycle/shared-watch-moment-runtime";
+@@ -51 +52 @@
+-it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","explicit-token-rotation","expired","protected-core-port","protected-missing-acceptance","protected-signer-rotation-race","protected-apple-off-race","private-actor-dispatcher","shared-runtime-a","shared-runtime-b","shared-preference-off","shared-preference-fence-missing","signed-token-delete","signed-token-rotate","signed-token-aba"] as const)("durable Watch proof and exact same-owner dispatch: %s",async scenario=>{
++it.each(["shared-runtime-core","normal-restart","token-rotation-race","issuer-withdrawal","re-pair","explicit-token-rotation","expired","protected-core-port","protected-missing-acceptance","protected-signer-rotation-race","protected-apple-off-race","private-actor-dispatcher","shared-runtime-a","shared-runtime-b","shared-preference-off","shared-preference-fence-missing","signed-token-delete","signed-token-rotate","signed-token-aba"] as const)("durable Watch proof and exact same-owner dispatch: %s",async scenario=>{
+@@ -54 +55,11 @@
+- const [core,operator,provider]=await Promise.all([0,1,2].map(()=>crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"])));
++ const crossCore=scenario==="shared-runtime-core";
++ const inputCore=async()=>{
++  const bytes=Uint8Array.from(atob(mountedCore.fixturePrivateKeyPKCS8),c=>c.charCodeAt(0));
++  const imported=await crypto.subtle.importKey("pkcs8",bytes,cryptoAlgorithm,true,["sign"]);
++  const {d:_private, key_ops:_operations,...publicJwk}=await crypto.subtle.exportKey("jwk",imported);
++  const publicKey=await crypto.subtle.importKey("jwk",publicJwk,cryptoAlgorithm,true,["verify"]);
++  return {privateKey:imported,publicKey};
++ };
++ const [core,operator,provider]=await Promise.all([
++  crossCore?inputCore():crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"]),
++  crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"]),crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"])]);
+@@ -56 +67,3 @@
+- const scope={installation:"native-watch-lab-"+scenario,receiver:"physical-watch-fixture",incarnation:"pair-v1",epoch:1,key_fingerprint};
++ const scope=crossCore?{installation:mountedCore.event.ha_install_id,...mountedCore.receiver,key_fingerprint}:
++  {installation:"native-watch-lab-"+scenario,receiver:"physical-watch-fixture",incarnation:"pair-v1",epoch:1,key_fingerprint};
++ const machineGeneration=crossCore?mountedCore.claims.machine_generation:1;
+@@ -64 +77,4 @@
+-  const credential=await issueInstallToken(db,{ha_install_id:scope.installation});
++  const credential=crossCore?{id:mountedCore.claims.credential_id,token:"djci_"+"A".repeat(43)}:
++   await issueInstallToken(db,{ha_install_id:scope.installation});
++  if(crossCore)await db.prepare("INSERT INTO install_tokens(id,ha_install_id,token_hash,token_prefix) VALUES(?,?,?,?)")
++   .bind(credential.id,scope.installation,await sha256Hex(credential.token),credential.token.slice(0,12)).run();
+@@ -73,3 +89,3 @@
+-  await db.prepare("INSERT INTO watch_lifecycle_issuer VALUES (?,1,?,'watch-lifecycle',1,?)").bind(scope.installation,scope.key_fingerprint,toHex(spki)).run();
+-  await db.prepare("INSERT INTO watch_lifecycle_preference(installation,receiver,epoch,incarnation) VALUES (?,?,1,?)")
+-   .bind(scope.installation,scope.receiver,scope.incarnation).run();
++  await db.prepare("INSERT INTO watch_lifecycle_issuer VALUES (?,?,?,'watch-lifecycle',1,?)").bind(scope.installation,scope.epoch,scope.key_fingerprint,toHex(spki)).run();
++  await db.prepare("INSERT INTO watch_lifecycle_preference(installation,receiver,epoch,incarnation) VALUES (?,?,?,?)")
++   .bind(scope.installation,scope.receiver,scope.epoch,scope.incarnation).run();
+@@ -80,0 +97,3 @@
++  const acceptActual=createWatchPreferenceAcceptanceOwner(ctx.storage);
++  const acceptance:typeof acceptActual=(bound,observed,clock)=>acceptActual(bound,observed,
++   crossCore?()=>Math.min(clock(),mountedCore.event.created_at_ms-1):clock);
+@@ -85 +104 @@
+-    qualified||fenced?createWatchPreferenceAcceptanceOwner(ctx.storage):undefined,journal&&((next,current)=>{
++    qualified||fenced?acceptance:undefined,journal&&((next,current)=>{
+@@ -93 +112 @@
+-    ha_user_hash=(realm==="production"?"c":"b").repeat(64),device_id=realm==="production"?"djconnect-watchos-BCDEFA654321":"djconnect-watchos-ABCDEF123456";
++    ha_user_hash=crossCore?mountedCore.event.ha_user_hash:(realm==="production"?"c":"b").repeat(64),device_id=crossCore?mountedCore.event.device_id:realm==="production"?"djconnect-watchos-BCDEFA654321":"djconnect-watchos-ABCDEF123456";
+@@ -264 +283 @@
+-      return {intent:leaseIntent,scope,credentialId:credential.id,machineGeneration:1,expiresAtMs:Date.now()+30_000,
++      return {intent:leaseIntent,scope,credentialId:credential.id,machineGeneration,expiresAtMs:Date.now()+30_000,
+@@ -280 +299 @@
+-      .bind(credential.id,installation,1,scope.receiver,scope.incarnation,scope.epoch,scope.key_fingerprint,
++      .bind(credential.id,installation,machineGeneration,scope.receiver,scope.incarnation,scope.epoch,scope.key_fingerprint,
+@@ -310 +329 @@
+-      const issued=Date.now(),claims={version:1,installation,credential_id:credential.id,machine_generation:1,action,
++      const issued=Date.now(),claims={version:1,installation,credential_id:credential.id,machine_generation:machineGeneration,action,
+@@ -334 +353 @@
+-     const event={version:"djc-watch-moment/1",event_type:"dj_moment_published",ha_install_id:installation,ha_user_hash,device_id,locale,
++     const event=crossCore?mountedCore.event:{version:"djc-watch-moment/1",event_type:"dj_moment_published",ha_install_id:installation,ha_user_hash,device_id,locale,
+@@ -351 +370,11 @@
+-     const answer=await publication("publication_challenge",event);expect(answer.status).toBe(200);
++     const namedNamespace={idFromName:(name:string)=>ns.idFromName(name),get:(id:DurableObjectId)=>{
++      expect(id.equals(ctx.id)).toBe(true);
++      return {watchPublication:(proof:string,action:string,wire:string)=>
++       createSharedWatchPublication({...ports,authority:authority()})(ctx,proof,action,wire)};
++     }};
++     const {WatchMomentRpc}=createSharedWatchMomentServing(()=>ports);
++     const namedRpc=new WatchMomentRpc(ctx as unknown as ExecutionContext,{...appEnv,WATCH_MOMENTS_OWNER:namedNamespace as never});
++     const answer=crossCore
++      ? await namedRpc.watchPublication(mountedCore.proof,"publication_challenge",mountedCore.wire)
++      : await publication("publication_challenge",event);
++     expect(answer.status).toBe(200);
+@@ -362,0 +392,6 @@
++     if(crossCore) {
++      console.log("DJC_CAPTURE_WATCH_APNS="+String(init?.body));
++      console.log("DJC_CAPTURE_WATCH_ROUTE="+JSON.stringify({origin:new URL(String(target)).origin,
++       topic:new Headers(init?.headers).get("apns-topic"),type:new Headers(init?.headers).get("apns-push-type"),
++       verification:"qualified retained native Watch target and synthetic sandbox provider; no egress"}));
++     }

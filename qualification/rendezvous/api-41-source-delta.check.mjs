@@ -57,6 +57,7 @@ test('JS source transition rejects each tampered pinned file', {timeout: 90000},
     const macProfilePath='docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json';
     const macProfile=JSON.parse(readFileSync(join(checkout,macProfilePath),'utf8'));
     alertFiles.push(macProfilePath,...Object.keys(macProfile.changes),...Object.keys(macProfile.reference_changes));
+    alertFiles.push('docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json');
     const watchOwnerPath='docs/rendezvous/watch-moment-owner-reference-delta-v1.json';
     const watchOwner=JSON.parse(readFileSync(join(checkout,watchOwnerPath),'utf8'));
     alertFiles.push(watchOwnerPath,...Object.keys(watchOwner.reference_changes),...Object.keys(watchOwner.historical_changes));
@@ -71,5 +72,71 @@ test('JS source transition rejects each tampered pinned file', {timeout: 90000},
       }
     }
     x=check();assert.equal(x.status,0,x.stderr);
+  } finally { rmSync(lab,{recursive:true,force:true}); }
+});
+
+test('integrated five-push source is exactly reversible and grants no authority', {timeout: 90000}, () => {
+  const source = fileURLToPath(new URL('../..', import.meta.url));
+  const lab = mkdtempSync(join(tmpdir(), 'djc-integrated-push-delta-'));
+  const checkout = join(lab, 'source'), bin = join(lab, 'bin');
+  const run = (cmd,args,opts={}) => spawnSync(cmd,args,{cwd:checkout,encoding:'utf8',...opts});
+  const git = (args,opts={}) => {
+    const x=run('git',args,opts);
+    assert.equal(x.status,0,String(x.stderr));return x.stdout;
+  };
+  try {
+    const x=spawnSync('git',['clone','--quiet','--shared',source,checkout],{encoding:'utf8'});
+    assert.equal(x.status,0,x.stderr);
+    symlinkSync(join(source,'node_modules'),join(checkout,'node_modules'));
+    writeFileSync(join(checkout,'.git/info/exclude'),'\n/node_modules\n',{flag:'a'});
+    const planPath='docs/rendezvous/deployment-preparation-v1.json';
+    const deltaPath='docs/rendezvous/integrated-five-push-source-delta-v1.json';
+    const delta=JSON.parse(readFileSync(join(checkout,deltaPath),'utf8'));
+    const base='81ba4dbaba8dfc4fe590514464cddc8a9cf1d38f';
+    assert.equal(delta.base_source,base);
+    assert.equal(delta.production_effect_authorized,false);
+    assert.equal(delta.migration_authorized,false);
+    for (const role of ['changes','reference_changes','historical_changes']) {
+      for (const [path, change] of Object.entries(delta[role])) {
+        assert.deepEqual(Buffer.from(change.previous_bytes_b64,'base64'),
+          git(['show',base+':'+path],{encoding:null}),path);
+      }
+    }
+    const prepare=()=>run('python3',['scripts/validate_rendezvous_deployment_plan.py']);
+    const prior=prepare();assert.equal(prior.status,0,prior.stderr);
+    assert.equal(JSON.parse(prior.stdout).activation_allowed,false);
+    assert.equal(JSON.parse(prior.stdout).open_gate_count,22);
+    mkdirSync(bin);
+    const preparation=join(bin,'preparation.json');writeFileSync(preparation,prior.stdout);
+    writeFileSync(join(bin,'python3'),'#!/bin/sh\ncat "$DJC_TEST_PREPARATION"\n');
+    chmodSync(join(bin,'python3'),0o755);
+    const env={...process.env,PATH:`${bin}:${process.env.PATH}`,DJC_TEST_PREPARATION:preparation};
+    const check=()=>run(process.execPath,['--input-type=module','-e',
+      'import {sourceSnapshot} from "./qualification/rendezvous/local-native-runtime.mjs"; await sourceSnapshot();'],{env});
+    assert.equal(check().status,0);
+    const paths=[deltaPath,planPath,...['changes','reference_changes','historical_changes','source_additions','reference_additions']
+      .map(role=>Object.keys(delta[role])[0]).filter(Boolean)];
+    for(const path of paths){
+      const pathname=join(checkout,path),original=readFileSync(pathname);
+      git(['update-index','--assume-unchanged','--',path]);
+      try {
+        if(path===planPath){
+          // Not a syntax-error test: a syntactically valid attempt to change the gate.
+          const unauthorized=JSON.parse(original);
+          unauthorized.activation_allowed=true;
+          writeFileSync(pathname,JSON.stringify(unauthorized));
+        }else{
+          writeFileSync(pathname,Buffer.concat([original,Buffer.from('\n')]));
+        }
+        const rejected=prepare();
+        assert.notEqual(rejected.status,0,path);
+        assert.equal(JSON.parse(rejected.stdout).activation_allowed,false,path);
+        assert.notEqual(check().status,0,path);
+      }finally{
+        writeFileSync(pathname,original);git(['update-index','--no-assume-unchanged','--',path]);
+      }
+    }
+    assert.equal(prepare().status,0);
+    assert.equal(check().status,0);
   } finally { rmSync(lab,{recursive:true,force:true}); }
 });
