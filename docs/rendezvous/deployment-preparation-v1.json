@@ -231,9 +231,10 @@
     "docs/rendezvous/workflow-action-dependency-source-delta-v1.json": "4c558f37bbcda8957b58d4be4a292cf904e6831f064ab34f75068fa53b9a8b28",
     "docs/rendezvous/shared-alert-provider-source-delta-v1.json": "52014bf2e97c835875540669a9c0bc987f64f42c85b73817bcd1e5dd04ef6827",
     "deployment/host-wake/ingest_ordinary_distributions.py": "85821e47ed60c10b0c33db3325a80dd17307214f7f4d8a63891aca46f070a207",
-    "deployment/host-wake/ordinary_macos_signed_distribution.py": "238c36244c0de2c30db1f7951de568434be9dcb2951ec6849f1f00e0ce08dd35",
+    "deployment/host-wake/ordinary_macos_signed_distribution.py": "7de14d8419b6f099992f193930c86317ef211ca83a4b928d596bb0b5416ed2db",
     "deployment/host-wake/ordinary_signed_distribution.py": "95108a0e776152c2fc939abcf895dafaa426cfb9fd72f79ce2977cda2e0864e7",
-    "docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json": "a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7"
+    "docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json": "a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7",
+    "docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json": "e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178"
   },
   "schema_version": 1,
   "secret_names": [
@@ -408,7 +409,7 @@
     "src/native-push/installation-surface-enrol.ts": "6d0cc2aabf1edc36059a2e471300461033f862e5af21796db6d4593187e72f8d",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
     "src/host-wake-receiving/ordinary-distribution.ts": "0d14cdd920760a5debd8bfb0a85b2c9c92fcdf9d708bdeabff6e4df8eb182dbc",
-    "src/native-push/paired-transport.ts": "5d0b6430451a18fd89861ffa43b4f51f5325e93206f39872c04551db8a2106c4",
+    "src/native-push/paired-transport.ts": "55348973601c6bea3038859a102d47a7ee27dc7963b99c1d7637e9a357df8df3",
     "src/live-activity/ordinary-runtime.ts": "344fe2737b8351db3a40455a9b50372f57c227804894bf277c81a0cf59050000",
     "src/live-activity/ordinary-target.ts": "21a0713484fe2e25ea18aaf3bcd4c28a03136a9e0efbe5b962cbeef3dc056d2d",
     "src/live-activity/ordinary-end.ts": "b28b6c16baa541fa85d3aa541a4bccfb3cc3de5a197b507f593d93b5af4bf0e7",
@@ -439,7 +440,7 @@
     "migrations/0038_ordinary_activity_updates.sql": "e36f0f5c45fc6a812686291599b0f7873431d0acdd7a50e001f4d10b2d0c27c7",
     "src/live-activity/ordinary-dispatch-support.ts": "d3d2971e440f31375aa064442f141d01bfe1f87833a17db17f6b220faaba6feb",
     "src/live-activity/ordinary-update.ts": "d7b67277b0cde38ff33b1f9fa60cb0be0a573f629958a27c4a0cef377088c3a4",
-    "src/native-push/ordinary-mac-distribution.ts": "db279c22caf0d1cce653a2df8649caa6356b1e79f6418e268c2f3012719b3182"
+    "src/native-push/ordinary-mac-distribution.ts": "1ab2e6cac859acd4240c3ccdd83cd61a23432e0b2aad66e4811c17874372ca4e"
   },
   "source_provenance": {
     "watch_moment_owner_reference_delta_sha256": "d20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867",
@@ -592,7 +593,9 @@
     "shared_alert_provider_delta_sha256": "52014bf2e97c835875540669a9c0bc987f64f42c85b73817bcd1e5dd04ef6827",
     "shared_alert_provider_source_map_sha256": "e53464f4c36008ee3c6136685d539c8b3c9e11f45b521e29844dbb8131c884d3",
     "ordinary_mac_mini_40589_profile_delta_sha256": "a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7",
-    "ordinary_mac_mini_40589_profile_source_map_sha256": "c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503"
+    "ordinary_mac_mini_40589_profile_source_map_sha256": "c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503",
+    "ordinary_macos_device_exception_retirement_delta_sha256": "e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178",
+    "ordinary_macos_device_exception_retirement_source_map_sha256": "51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

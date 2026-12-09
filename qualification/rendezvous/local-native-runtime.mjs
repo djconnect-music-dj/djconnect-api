@@ -929,8 +929,34 @@ async function macMiniProfileLayer(){
  for(const [role,names] of Object.entries(macMiniProfileInputs))need(sameKeys(delta[role],names));
  return delta;
 }
-async function readBeforeOrdinaryMacMiniProfile(name){
+const macExceptionRetirementPath='docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json';
+const macExceptionRetirementPin='e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178';
+const macExceptionRetirementMap='51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4';
+async function macExceptionRetirementLayer(){
+ const raw=await readFile(join(repo,macExceptionRetirementPath));
+ need(sha(raw)===macExceptionRetirementPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','changes','reference_changes','production_effect_authorized']) &&
+      delta.schema_version===1 && delta.scope==='RETIRE_EXACT_DEVICE_SPECIFIC_MACOS_ALERT_SOURCE_ONLY' &&
+      delta.base_source==='6b7300e39d11356d5d2f46dfb91476651a1a80e8' && delta.production_effect_authorized===false &&
+      delta.baseline_source_map_sha256===macMiniProfileMap && delta.effective_source_map_sha256===macExceptionRetirementMap);
+ for(const [role,names] of Object.entries(macMiniProfileInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeOrdinaryMacExceptionRetirement(name){
  const raw=await readFile(join(repo,name));
+ const role=Object.keys(macMiniProfileInputs).find(key=>macMiniProfileInputs[key].includes(name));
+ if(!role)return raw;
+ const change=(await macExceptionRetirementLayer())[role][name];
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after &&
+      typeof change.previous_bytes_b64==='string' && change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before && change.before!==change.after);
+ return previous;
+}
+async function readBeforeOrdinaryMacMiniProfile(name){
+ const raw=await readBeforeOrdinaryMacExceptionRetirement(name);
  const role=Object.keys(macMiniProfileInputs).find(key=>macMiniProfileInputs[key].includes(name));
  if(!role)return raw;
  const change=(await macMiniProfileLayer())[role][name];
@@ -1251,6 +1277,18 @@ export async function sourceSnapshot(){
  const renewal=await pairedTransportRenewalLayer();
  const actionRefresh=await workflowActionDependencyLayer();
  const sharedAlert=await sharedAlertProviderLayer();
+ const retirement=await macExceptionRetirementLayer();
+ need(plan.reference_hashes[macExceptionRetirementPath]===macExceptionRetirementPin &&
+      plan.source_provenance.ordinary_macos_device_exception_retirement_delta_sha256===macExceptionRetirementPin &&
+      plan.source_provenance.ordinary_macos_device_exception_retirement_source_map_sha256===macExceptionRetirementMap &&
+      mapHash(plan.source_hashes)===macExceptionRetirementMap);
+ for(const [target,changes] of [[plan.source_hashes,retirement.changes],[plan.reference_hashes,retirement.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(target[name]===change.after && sha(await readBeforeOrdinaryMacExceptionRetirement(name))===change.before);
+   target[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macExceptionRetirementPath];
  const macMiniProfile=await macMiniProfileLayer();
  need(macMiniProfile.baseline_source_map_sha256===sharedAlert.effective_source_map_sha256 &&
       plan.reference_hashes[macMiniProfilePath]===macMiniProfilePin &&

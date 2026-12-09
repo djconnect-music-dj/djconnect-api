@@ -11,7 +11,7 @@ import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import { canonical } from "../src/surface-push/wire";
 import { createPairedTransportEnrollment, pairedTransportPrefix, pairedTransportRenewalBytes, pairedTransportSigningBytes } from "../src/native-push/paired-transport";
-import {nativeMacAttestationProfile} from "../src/native-push/ordinary-mac-distribution";
+import {nativeMacAttestationProfile,ordinaryPairedMacDistributionSQL,selectOrdinaryMacSignedDistribution} from "../src/native-push/ordinary-mac-distribution";
 import { dispatchNativeInstallationRequest } from "../src/native-push/installation-dispatch";
 
 const handler = createPairedTransportEnrollment(env.DB, () => true);
@@ -86,90 +86,50 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   expect(await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first()).toEqual({receipt_json:null});
  });
 
- it("binds the scoped Mac App Attest profile to its sandbox transport without opening iPad or legacy fallback", async () => {
-  const profile = nativeMacAttestationProfile;
-  const base = {...original, client_type:"macos"};
-  const mac = {...base, attestation_profile:profile};
-  const request = (action: string, value: unknown, token = credential.token) => post(action,value,token,undefined,macHandler);
-  const macOnly = {schema_version:2,kind:"ordinary_mac_alert_signed_distribution_v2",
+ it("refuses the retired exact v2 Mac receipt at challenge, catalog lookup and sender authority",async()=>{
+  const profile=nativeMacAttestationProfile;
+  const mac={...original,client_type:"macos",attestation_profile:profile};
+  const evidence={schema_version:2,kind:"ordinary_mac_alert_signed_distribution_v2",
    candidate_sha:"545deabe87b5f4714ac77fa3209c4d38ef6c0957",signed_artifact_sha256:"d".repeat(64),
    signed_executable_sha256:"e".repeat(64),signed_bundle_id:"dev.djconnect.mac",signed_team_id:"ZEML4LPXH4",
    signed_bundle_build:"40589",distribution:"development",apns_environment:"sandbox",
    aps_environment_entitlement:"development",app_attest_environment_entitlement:null,
    mac_app_attest_opt_in:"CDhash",attestation_profile:profile};
-  async function add(row: Record<string,unknown>,run:string,owner="macmini") {
-   const receipt=canonical(row);
-   await env.DB.prepare("INSERT INTO ordinary_macos_alert_distributions VALUES(?,?,?,?,?,?,0)")
-    .bind(await sha256Hex(receipt),run,"1",row.signed_bundle_build,receipt,
-     canonical({manifest_id:"release-apple-internal-4.1.21-40589-mac-mini",target_device:owner,
-      unsigned_artifact_sha256:"a".repeat(64)})).run();
-  }
-  expect((await request("challenge", mac)).status).toBe(503);
-  await add(macOnly,"201","macbook");
-  expect((await request("challenge", mac)).status).toBe(503);
-  await env.DB.prepare("DELETE FROM ordinary_macos_alert_distributions").run();
-  await add(macOnly,"201");
-  expect((await request("challenge", {...mac,apns_environment:"production"})).status).toBe(503);
-  expect((await request("challenge", {...mac,client_type:"ios"})).status).toBe(503);
-  expect((await post("challenge", mac)).status).toBe(403);
-  expect((await request("challenge", {...base,attestation_profile:"unknown"})).status).toBe(403);
-  expect((await request("challenge", base)).status).toBe(503);
-  const result=await request("challenge",mac);
-  expect(result.status).toBe(200);
-  const challenge=await result.json();
-  expect(challenge).toMatchObject({attestation_profile:profile});
-  const select={version:1,operation_id:original.operation_id,pair_binding:original.pair_binding};
-  expect(await (await request("status",select)).json()).toEqual({version:1,state:"absent",expires_at_ms:null});
-  expect(await (await request("status",{...select,attestation_profile:profile})).json())
-   .toMatchObject({state:"pending",attestation_profile:profile});
-  const verify=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockResolvedValue(null);
-  try {
-   expect((await request("register",await signedRegister(challenge,base))).status).toBe(403);
-   expect(verify).not.toHaveBeenCalled();
-   expect((await request("register",await signedRegister(challenge,mac))).status).toBe(403);
-   expect(verify).toHaveBeenCalledTimes(1);
-   expect(verify.mock.calls[0][3]).toMatchObject({app_identifier:"ZEML4LPXH4.dev.djconnect.mac",
-    app_attest_environment:"production",launch_validation_category_b64:"AwAAAA=="});
-   await add({...macOnly,candidate_sha:"b".repeat(40)},"202");
-   expect((await request("register",await signedRegister(challenge,mac))).status).toBe(503);
-   expect(verify).toHaveBeenCalledTimes(1);
-   await env.DB.prepare("UPDATE ordinary_macos_alert_distributions SET retired=1").run();
-   expect((await request("register",await signedRegister(challenge,mac))).status).toBe(503);
-   expect(verify).toHaveBeenCalledTimes(1);
-  } finally {verify.mockRestore();}
-  expect(await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first())
-   .toEqual({receipt_json:null});
+  const raw=canonical(evidence),digest=await sha256Hex(raw);
+  await env.DB.prepare("INSERT INTO ordinary_macos_alert_distributions VALUES(?,?,?,?,?,?,0)")
+   .bind(digest,"201","1","40589",raw,
+    canonical({manifest_id:"release-apple-internal-4.1.21-40589-mac-mini",target_device:"macmini",
+     unsigned_artifact_sha256:"a".repeat(64)})).run();
+  const request=(action:string,value:unknown)=>post(action,value,credential.token,undefined,macHandler);
+  expect((await request("challenge",mac)).status).toBe(403);
+  expect((await request("challenge",{...mac,client_type:"ios"})).status).toBe(403);
+  expect((await request("challenge",{...mac,apns_environment:"production"})).status).toBe(403);
+  const {attestation_profile:_,...legacy}=mac;
+  expect((await request("challenge",legacy)).status).toBe(503);
+  await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox","40589",Date.now()+10000,Date.now,profile)).rejects.toThrow();
+  await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox","40589",Date.now()+10000)).rejects.toThrow();
+  const candidate=await env.DB.prepare(`SELECT ${ordinaryPairedMacDistributionSQL} AS eligible
+   FROM (SELECT ? AS original_json,? AS distribution_receipt_sha256) p`).bind(canonical(mac),digest).first();
+  expect(candidate).toEqual({eligible:0});
+  const fallback=await env.DB.prepare(`SELECT ${ordinaryPairedMacDistributionSQL} AS eligible
+   FROM (SELECT ? AS original_json,? AS distribution_receipt_sha256) p`).bind(canonical(legacy),digest).first();
+  expect(fallback).toEqual({eligible:0});
+  expect(await env.DB.prepare("SELECT count(*) AS n FROM native_paired_transport_originals").first()).toEqual({n:0});
 
-  await env.DB.prepare("UPDATE ordinary_macos_alert_distributions SET retired=0 WHERE run_id='201'").run();
-  const expires=Date.now()+600_000;
-  // Only the cryptographic Apple port is simulated. The actual transport still
-  // signs the closed original and commits the exact current catalog atomically.
-  const positive=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockResolvedValue({
-   expires:expires+1,statusExpiresAt:expires,bundle_version:"40589",
-   launch_validation_category_b64:"AwAAAA==", public_key_spki_b64:"synthetic",
-   receiptCertificates:{issuer_b64:"synthetic",signer_b64:"synthetic"},
-  });
-  try {
-   const signed=await signedRegister(challenge,mac);
-   const completed=await request("register",signed);
-   expect(completed.status).toBe(200);
-   const receipt=await completed.json();
-   expect(receipt).toMatchObject({state:"registered",attestation_profile:profile,
-    client_type:"macos",apns_environment:"sandbox",evidence_expires_at_ms:expires});
-   expect(await (await request("register",signed)).json()).toEqual(receipt);
-   expect(positive).toHaveBeenCalledTimes(1);
-   const renewalTranscript=pairedTransportRenewalBytes(String(original.operation_id),String(original.pair_binding),expires);
-   const signature=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,renewalTranscript);
-   const renewal={...select,previous_evidence_expires_at_ms:expires,core_signature_b64url:base64Url(signature)};
-   expect(await (await request("renew",renewal)).json()).toEqual({version:1,state:"registered",expires_at_ms:expires});
-   await env.DB.prepare("UPDATE ordinary_macos_alert_distributions SET retired=1").run();
-   expect((await request("renew",renewal)).status).toBe(409);
-   expect(await (await request("status",{...select,attestation_profile:profile})).json())
-    .toMatchObject({state:"stale",attestation_profile:profile});
-  } finally {positive.mockRestore();}
-  const ios = await request("challenge",{...original,operation_id:"ios-separated",pairing_generation:"ios-generation"});
-  expect(ios.status).toBe(200);
-  expect(await ios.json()).not.toHaveProperty("attestation_profile");
+  // The excluded profile cannot poison ambiguity for an original v1 family.
+  const {attestation_profile:ignored,...legacyFields}=evidence;
+  const v1=canonical({...legacyFields,schema_version:1,kind:"ordinary_mac_alert_signed_distribution_v1",
+   candidate_sha:"a".repeat(40),signed_bundle_build:"40587",app_attest_environment_entitlement:"development"});
+  const v1Digest=await sha256Hex(v1);
+  const conflictingV2=canonical({...evidence,signed_bundle_build:"40587"});
+  await env.DB.prepare("INSERT INTO ordinary_macos_alert_distributions VALUES(?,?,?,?,?,?,0)")
+   .bind(v1Digest,"202","1","40587",v1,canonical({unsigned_artifact_sha256:"a".repeat(64)})).run();
+  await env.DB.prepare("INSERT INTO ordinary_macos_alert_distributions VALUES(?,?,?,?,?,?,0)")
+   .bind(await sha256Hex(conflictingV2),"203","1","40587",conflictingV2,
+    canonical({unsigned_artifact_sha256:"b".repeat(64)})).run();
+  await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox","40587",Date.now()+10000))
+   .resolves.toMatchObject({signedEnvironmentReceiptSha256:v1Digest});
+  expect((await request("challenge",legacy)).status).toBe(200);
  });
 
  it("does not enable consent or delivery with the shared transport configuration", async () => {

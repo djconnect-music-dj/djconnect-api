@@ -285,6 +285,14 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
       manifest_id:"release-apple-internal-4.1.21-40589-mac-mini"}:{})})).run();
    return digest;
   };
+  if(profiled){
+   await intake(catalogOriginal);
+   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(403);
+   await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox",signed.build,Date.now()+5000,Date.now,
+    attestationProfile)).rejects.toThrow();
+   expect(fetcher).not.toHaveBeenCalled();
+   return;
+  }
   expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
   const wrongDigest=await intake({...catalogOriginal,candidate_sha:"a".repeat(40),mac_app_attest_opt_in:"anything"});
   await expect(selectOrdinaryMacSignedDistribution(env.DB,"sandbox",signed.build,Date.now()+5000,Date.now,profiled?attestationProfile:undefined)).rejects.toThrow();
@@ -338,25 +346,6 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect((await mac(momentPath+"/dispatch",await proofFor("djconnect-moment-outbound-paired-transport"))).status).toBe(403);
   expect((await mac(momentPath+"/dispatch",await proofFor(witness.audience))).status).toBe(200);
   expect(fetcher).toHaveBeenCalledTimes(2);
-  if(profiled){
-   // A valid historical catalog entry cannot change the profile of a signed
-   // pairing generation or carry its registered Apple key into another one.
-   const {attestation_profile:_profile,...remaining}=catalogOriginal;
-   const profiledBuild=signed.build;
-   signed.build="40587";
-   await intake({...remaining,schema_version:1,kind:"ordinary_mac_alert_signed_distribution_v1",
-    candidate_sha:"1".repeat(40),signed_bundle_build:signed.build,app_attest_environment_entitlement:"development"});
-   const {attestation_profile:_signedProfile,...legacy}=pairOriginal;
-   expect((await mac(pairRoute+"challenge",{...legacy,operation_id:"legacy-same-generation"})).status).toBe(409);
-   const downgraded={...legacy,operation_id:"legacy-rotated-generation",pairing_generation:"legacy-new-generation"};
-   const newChallenge=await mac(pairRoute+"challenge",downgraded);
-   expect(newChallenge.status).toBe(200);
-   const proof=await crypto.subtle.sign(signatureAlgorithm,core.privateKey,pairedTransportSigningBytes(await newChallenge.json(),downgraded));
-   expect((await mac(pairRoute+"register",{version:1,operation_id:downgraded.operation_id,core_public_key_spki_b64:base64Encode(spki),
-    core_signature_b64url:base64Url(proof),apple_proof:{key_id_b64:base64Encode(new Uint8Array(32).fill(3)),proof_b64:"AA=="}})).status).toBe(409);
-   signed.build=profiledBuild;
-   expect(fetcher).toHaveBeenCalledTimes(2);
-  }
   // A distinct protected signing run of exactly the same unsigned source is
   // expected when installing one build on different Mac targets.
   await intake({...catalogOriginal,signed_artifact_sha256:"1".repeat(64)});

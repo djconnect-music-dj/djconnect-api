@@ -22,12 +22,8 @@ const catalogFor = (clientType: "ios"|"macos", profile?: typeof nativeMacAttesta
  clientType==="ios" ? mobileCatalog : ordinaryMacCatalog(profile);
 
 function pairedTarget(client: "ios"|"macos", realm: "sandbox"|"production", profile: unknown) {
- if (profile !== undefined && (profile !== nativeMacAttestationProfile || client !== "macos" || realm !== "sandbox")) return;
- const target = widgetInstallationTarget(client, realm);
- if (!target || profile === undefined) return target;
- // The approved Mac Development executable continues to require category 3.
- // Only App Attest's cryptographic realm changes; APNs remains sandbox.
- return {...target, apple:{...target.apple, app_attest_environment:"production" as const}};
+ if (profile !== undefined) return;
+ return widgetInstallationTarget(client, realm);
 }
 
 const profileFields = (profile: unknown) => profile === nativeMacAttestationProfile ? {attestation_profile:profile} : {};
@@ -179,7 +175,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     : action === "renew" ? ["version", "operation_id", "pair_binding", "previous_evidence_expires_at_ms", "core_signature_b64url"]
     : ["version", "operation_id", "core_public_key_spki_b64", "core_signature_b64url", "apple_proof"]);
    need(input.version === 1 && live());
-   need(!hasProfile || macEnabled && input.attestation_profile === nativeMacAttestationProfile,"native_transport_apple_policy_unavailable",403);
+   need(!hasProfile,"native_transport_apple_policy_unavailable",403);
    id(input.operation_id);
    const scope: [string,string,string,string] = [...principal, input.operation_id];
 

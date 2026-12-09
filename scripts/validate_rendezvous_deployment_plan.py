@@ -3239,8 +3239,44 @@ def ordinary_mac_mini_profile_delta():
     return delta
 
 
-def read_before_ordinary_mac_mini_profile(name):
+MAC_EXCEPTION_RETIREMENT_PATH = 'docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json'
+MAC_EXCEPTION_RETIREMENT_PIN = 'e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178'
+MAC_EXCEPTION_RETIREMENT_MAP = '51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4'
+MAC_EXCEPTION_RETIREMENT_PARENT = '6b7300e39d11356d5d2f46dfb91476651a1a80e8'
+SOURCE_PROVENANCE.update(ordinary_macos_device_exception_retirement_delta_sha256=MAC_EXCEPTION_RETIREMENT_PIN,
+                         ordinary_macos_device_exception_retirement_source_map_sha256=MAC_EXCEPTION_RETIREMENT_MAP)
+
+
+def ordinary_mac_exception_retirement_delta():
+    delta = pinned_working_proof(MAC_EXCEPTION_RETIREMENT_PATH, MAC_EXCEPTION_RETIREMENT_PIN)
+    require(set(delta) == {'schema_version','scope','base_source','baseline_source_map_sha256',
+                           'effective_source_map_sha256','production_effect_authorized', *MAC_MINI_PROFILE_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'RETIRE_EXACT_DEVICE_SPECIFIC_MACOS_ALERT_SOURCE_ONLY'
+            and delta['base_source'] == MAC_EXCEPTION_RETIREMENT_PARENT
+            and delta['baseline_source_map_sha256'] == MAC_MINI_PROFILE_MAP
+            and delta['effective_source_map_sha256'] == MAC_EXCEPTION_RETIREMENT_MAP
+            and delta['production_effect_authorized'] is False
+            and all(set(delta[role]) == names for role, names in MAC_MINI_PROFILE_INPUTS.items()))
+    return delta
+
+
+def read_before_ordinary_mac_exception_retirement(name):
     raw = safe_path(name).read_bytes()
+    role = next((role for role, names in MAC_MINI_PROFILE_INPUTS.items() if name in names), None)
+    if role is None:
+        return raw
+    change = ordinary_mac_exception_retirement_delta()[role][name]
+    require(set(change) == {'before','after','previous_bytes_b64'} and digest(raw) == change['after']
+            and change['before'] != change['after'] and isinstance(change['previous_bytes_b64'], str)
+            and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'] and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_ordinary_mac_mini_profile(name):
+    raw = read_before_ordinary_mac_exception_retirement(name)
     role = next((role for role, names in MAC_MINI_PROFILE_INPUTS.items() if name in names), None)
     if role is None:
         return raw
@@ -3911,6 +3947,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == MAC_MINI_PROFILE_MAP)
     refs[MAC_MINI_PROFILE_PATH] = MAC_MINI_PROFILE_PIN
+
+    retirement = ordinary_mac_exception_retirement_delta()
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in retirement[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_ordinary_mac_exception_retirement(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == MAC_EXCEPTION_RETIREMENT_MAP)
+    refs[MAC_EXCEPTION_RETIREMENT_PATH] = MAC_EXCEPTION_RETIREMENT_PIN
     return sources, refs
 
 
