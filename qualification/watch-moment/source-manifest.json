@@ -41,7 +41,7 @@
     "src/http.ts": "3828f75c474dd5dcab4d5804cbcb48b129bfda684a32ff5261123e50914cbc5f",
     "src/messages.ts": "7c662a1a1fabab90974ccfb6de042d4aaf86e142f25f2d98ef56111856175758",
     "src/surface-push/provider.ts": "e7f7abe7bbc5cc2b1875db877a830be16024b8bc1ffd2c4c212a88a9bec23392",
-    "src/surface-push/realm-provider.ts": "5a5248bb86ab32cf1955ecf9e3cc8fbce982b745fc122e886c5481140b13c396",
+    "src/surface-push/realm-provider.ts": "150dd3af54a596729a535feaff3593380799a54275903c901e6dd6cc2de95121",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "src/types.ts": "e8f63da110d6276c668cf3d03c1793073ea8679c2e1839e55ab13b076e15515b",
     "src/validation.ts": "1d6cbe02accd6d63825375229116ea6f9e2f22ad99366988d9445b10ed7d2dd6",

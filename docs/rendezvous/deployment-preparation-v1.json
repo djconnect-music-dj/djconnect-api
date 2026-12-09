@@ -103,7 +103,7 @@
     "coordinator/installation-registry/source-manifest.json": "6bdc7843a3c8d5f76f8faf4fcf9a3b8e00cb09b3b52af5b03ab5bc592683289e",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "af422d68018594d05b25e66a7db1982a6f9154e3483ea99717052b661dfbde23",
+    "qualification/watch-moment/source-manifest.json": "5ae721343f8718143b7243ab55bed3d22f0b789d69970ca68ba0e3ceecc6c9c8",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -263,7 +263,7 @@
     "test/ordinary-activitykit-update-runtime.spec.ts": "c3b6277a09a31bbf2d1235b38e72c11f3971edddf2fa615facc3fdcf3318f331",
     "test/project-watch-release.spec.ts": "916eb5fdd1db3d39d3b64553d1dbc96c23a2aece4d0b7e9c28b0c85427b21a43",
     "test/surface-provider.spec.ts": "8805fbca96e8d8236024f771dc5e5a2205c6f2ea7dd2c77257d0b8b1f248c9fa",
-    "docs/rendezvous/integrated-five-push-source-delta-v1.json": "5577ea7ddc345385d51aa527168ecb57f5074974f4d6e9939bc3851dd372d4fd"
+    "docs/rendezvous/integrated-five-push-source-delta-v1.json": "5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d"
   },
   "schema_version": 1,
   "secret_names": [
@@ -634,7 +634,7 @@
     "ordinary_mac_mini_40589_profile_source_map_sha256": "c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503",
     "ordinary_macos_device_exception_retirement_delta_sha256": "e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178",
     "ordinary_macos_device_exception_retirement_source_map_sha256": "51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4",
-    "integrated_five_push_delta_sha256": "5577ea7ddc345385d51aa527168ecb57f5074974f4d6e9939bc3851dd372d4fd",
+    "integrated_five_push_delta_sha256": "5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d",
     "integrated_five_push_source_map_sha256": "0e8576d24ac2c01bbd2aa1316f0529a88d9b82e25554495cec665cd796c24afe"
   },
   "status": "NOT_AUTHORIZED",

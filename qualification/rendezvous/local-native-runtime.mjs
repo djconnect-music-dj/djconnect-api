@@ -945,7 +945,7 @@ async function macExceptionRetirementLayer(){
  return delta;
 }
 const integratedFivePushPath='docs/rendezvous/integrated-five-push-source-delta-v1.json';
-const integratedFivePushPin='5577ea7ddc345385d51aa527168ecb57f5074974f4d6e9939bc3851dd372d4fd';
+const integratedFivePushPin='5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d';
 const integratedFivePushRoles=['changes','reference_changes','historical_changes','source_additions','reference_additions'];
 async function integratedFivePushLayer(){
  const raw=await readFile(join(repo,integratedFivePushPath));need(sha(raw)===integratedFivePushPin);
