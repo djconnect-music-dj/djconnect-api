@@ -416,7 +416,14 @@ class PreparationTests(unittest.TestCase):
             pinned[v.MAC_EXCEPTION_RETIREMENT_PATH] = v.MAC_EXCEPTION_RETIREMENT_PIN
             for role in v.MAC_MINI_PROFILE_INPUTS:
                 pinned.update({name: change['after'] for name, change in retirement[role].items()})
-            for path in dict.fromkeys(additions):
+            integrated = v.integrated_five_push_delta()
+            pinned[v.INTEGRATED_FIVE_PUSH_PATH] = v.INTEGRATED_FIVE_PUSH_PIN
+            for role in v.INTEGRATED_FIVE_PUSH_ROLES[:3]:
+                pinned.update({name: change['after'] for name, change in integrated[role].items()})
+            for role in v.INTEGRATED_FIVE_PUSH_ROLES[3:]:
+                pinned.update(integrated[role])
+            for path in dict.fromkeys((*additions, v.INTEGRATED_FIVE_PUSH_PATH,
+                                       *(name for role in v.INTEGRATED_FIVE_PUSH_ROLES for name in integrated[role]))):
                 raw = (canonical / path).read_bytes()
                 expected = pinned[path]
                 self.assertEqual(v.digest(raw), expected)
@@ -429,8 +436,11 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(out['open_gate_count'], 22)
 
     def test_baseline_source_is_machine_distinguished_from_effective_source(self):
-        self.assertEqual(self.plan['source_provenance'], v.SOURCE_PROVENANCE)
-        self.assertEqual(v.validate(self.plan)['source_provenance'], v.SOURCE_PROVENANCE)
+        integrated = v.integrated_five_push_delta()
+        provenance = dict(v.SOURCE_PROVENANCE, integrated_five_push_delta_sha256=v.INTEGRATED_FIVE_PUSH_PIN,
+                          integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'])
+        self.assertEqual(self.plan['source_provenance'], provenance)
+        self.assertEqual(v.validate(self.plan)['source_provenance'], provenance)
         for field, value in [('kind', 'CURRENT_MAIN'), ('baseline_sha', 'f' * 40),
                              ('delta_sha256', 'f' * 64),
                              ('effective_source_map_sha256', 'f' * 64)]:
@@ -516,6 +526,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
             | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
+            | v.integrated_five_push_delta()['source_additions'].keys()
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -531,6 +542,19 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        integrated = v.integrated_five_push_delta()
+        self.assertIs(integrated['production_effect_authorized'], False)
+        self.assertIs(integrated['migration_authorized'], False)
+        self.assertEqual(v.source_map_digest(current), integrated['effective_source_map_sha256'])
+        for name, pin in integrated['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
+        for name, change in integrated['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_integrated_five_push(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), integrated['baseline_source_map_sha256'])
         shared_alert = v.shared_alert_provider_delta()
         mac_profile = v.ordinary_mac_mini_profile_delta()
         retired = v.ordinary_mac_exception_retirement_delta()
@@ -538,7 +562,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(v.source_map_digest(current), retired['effective_source_map_sha256'])
         for name, change in retired['changes'].items():
             self.assertEqual(current[name], change['after'])
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_integrated_five_push(name)), change['after'])
             self.assertEqual(v.digest(v.read_before_ordinary_mac_exception_retirement(name)), change['before'])
             current[name] = change['before']
         self.assertIs(mac_profile['production_effect_authorized'], False)
@@ -1027,6 +1051,7 @@ class PreparationTests(unittest.TestCase):
             | v.ORDINARY_APPLE_PUSH_PRODUCTION_INPUTS['source_additions']
             | v.APPLE_PUSH_WORKER_REDIRECT_INPUTS['source_additions']
             | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
+            | v.integrated_five_push_delta()['source_additions'].keys()
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:

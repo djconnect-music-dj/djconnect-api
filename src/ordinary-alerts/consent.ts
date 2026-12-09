@@ -137,13 +137,13 @@ export function createOrdinaryAlertConsentRegistry(db:D1Database, now=Date.now) 
 }
 
 /** Source-owned composition for the independently bound ordinary iOS recipient. */
-export function createBoundOrdinaryAlertConsentRegistry(db:D1Database, current:()=>boolean, now=Date.now, macEnabled=false) {
- return createConsentRegistry(db,now,true,current,macEnabled);
+export function createBoundOrdinaryAlertConsentRegistry(db:D1Database, current:()=>boolean, now=Date.now, macEnabled=false,authority?:string) {
+ return createConsentRegistry(db,now,true,current,macEnabled,authority);
 }
 
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:false,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt>;
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:true,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt | RotationReceipt>;
-function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,current:()=>boolean,macEnabled:boolean):ConsentRegistry<Receipt | RotationReceipt> {
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:false,current:()=>boolean,macEnabled:boolean,authority?:string):ConsentRegistry<Receipt>;
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:true,current:()=>boolean,macEnabled:boolean,authority?:string):ConsentRegistry<Receipt | RotationReceipt>;
+function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,current:()=>boolean,macEnabled:boolean,authority?:string):ConsentRegistry<Receipt | RotationReceipt> {
  let last = 0;
  function time(signal:AbortSignal) {
   const at=now();
@@ -155,7 +155,7 @@ function createConsentRegistry(db:D1Database,now:()=>number,bindProfile:boolean,
   time(signal);
   need(bindProfile || original.action!=="rotate",error,403);
   const {credential,pair,spki,pairBinding,thumbprint,activeFence,distinctFence}=
-   await resolveOrdinaryPairedAlertIdentity(db,bearer,original,()=>time(signal),error);
+   await resolveOrdinaryPairedAlertIdentity(db,bearer,original,()=>time(signal),error,authority);
   const receiver=[original.ha_install_id,original.device_id];
   const savedBinding=bindProfile ? await db.prepare("SELECT "+bindingFields.join(",")+",recipient_generation"
    +" FROM ordinary_alert_profile_bindings WHERE "+bindingWhere).bind(...receiver).first<CurrentBinding>() : null;

@@ -2,7 +2,7 @@
  * synthetic storage-boundary fixtures, not Apple evidence or device admission. */
 import cbor from "cbor";
 import * as pki from "pkijs";
-import { env } from "cloudflare:test";
+import { createExecutionContext,env,waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import m1 from "../migrations/0001_initial.sql?raw";
 import m2 from "../migrations/0002_install_tokens.sql?raw";
@@ -21,6 +21,16 @@ import m14 from "../migrations/0014_native_installation_publisher.sql?raw";
 import m15 from "../migrations/0015_native_installation_surface_roles.sql?raw";
 import m16 from "../migrations/0016_native_installation_apple_key.sql?raw";
 import m17 from "../migrations/0017_native_installation_role_challenges.sql?raw";
+import m40 from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
+import m41 from "../migrations/0041_native_project_widget_release_roles.sql?raw";
+import m43 from "../migrations/0043_native_project_widget_reauthorization.sql?raw";
+import m44 from "../migrations/0044_native_project_mac_widget_role.sql?raw";
+import worker from "../src/index";
+import * as appleEvidence from "../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
+import {firstKeyRegisterBytes,installationFirstKeyAudience,type FirstKeyChallenge} from "../src/native-push/first-key-wire";
+import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes} from "../src/native-push/project-release-catalog";
+import {projectWidgetRole} from "../src/native-push/project-widget-role";
+import {sha256Hex} from "../src/crypto";
 import {createInstallationReauthorization,reauthorizationPrefix,reauthorizationSigningBytes} from "../src/native-push/installation-reauthorization";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import { base64Encode, base64Url } from "../src/crypto";
@@ -66,8 +76,8 @@ async function enrolledHash() {
  const { thumbprint } = await import("../src/surface-push/issuer-wire");
  return thumbprint(declaration.public_key);
 }
-async function issued(service: ReturnType<typeof createInstallationSurfaceService>) {
- await enrolled();
+async function issued(service: ReturnType<typeof createInstallationSurfaceService>, enrol=true) {
+ if(enrol)await enrolled();
  const challengeRequest = await signed("challenge");
  const original = (await challengeRequest.clone().json() as { payload: Statement }).payload;
  const response = await service(challengeRequest);
@@ -94,7 +104,7 @@ function coordinate(value: ReturnType<typeof registration>) {
  return { contract_version, registration_id, generation, revision, binding_id, device_binding, owner_binding, operation_id: op() };
 }
 beforeAll(async () => {
- for (const schema of [m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15,m16,m17]) {
+ for (const schema of [m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15,m16,m17,m40,m41,m43,m44]) {
   const triggers = schema.match(/CREATE TRIGGER[\s\S]*?END;/g) ?? [];
   const plain = schema.replace(/CREATE TRIGGER[\s\S]*?END;/g, "").replace(/^--.*$/gm, "");
   for (const sql of plain.split(";").map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
@@ -108,7 +118,7 @@ beforeAll(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 beforeEach(async () => {
- for (const table of ["native_installation_role_challenges","native_installation_surface_bindings","surface_push_targets","surface_push_operations",
+ for (const table of ["native_project_widget_rotation_commits","native_installation_project_widget_roles","apple_project_push_release_revoked_authorities","apple_project_push_releases","native_installation_role_challenges","native_installation_surface_bindings","surface_push_targets","surface_push_operations",
  "surface_push_issuer_operations","surface_push_capabilities","surface_push_delegations","surface_push_operator_operations",
  "native_installation_first_key","native_installation_pair_publications","native_installation_consent_withdrawals",
  "native_installation_key_retirements","native_installation_key_decisions","install_tokens"]) await db.prepare("DELETE FROM " + table).run();
@@ -151,6 +161,280 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
+it.each(["ios","ipados","watchos","macos"] as const)
+("uses actual native first-key, protected project role and final Widget APNs fence (%s)",async platform=>{
+ const role=projectWidgetRole(platform)!;
+ const build={ios:"7612391",ipados:"7843219",watchos:"9947821",macos:"8725831"}[platform];
+ const mac=platform==="macos",realm=mac?"sandbox":"production",category=mac?3:2;
+ const categoryB64=mac?"AwAAAA==":"AgAAAA==";
+ const authority="b".repeat(64);
+ const sandboxKey=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
+ const sandboxPem="-----BEGIN PRIVATE KEY-----\n"+base64Encode(new Uint8Array(await crypto.subtle.exportKey("pkcs8",sandboxKey.privateKey)))+"\n-----END PRIVATE KEY-----";
+ const originConfig={...config,PROJECT_RELEASE_CATALOG_AUTHORITY:authority,
+  APNS_ENVIRONMENT:"production" as const,APNS_SANDBOX_KEY_ID:"SNDBOX1234",APNS_SANDBOX_PRIVATE_KEY:sandboxPem,
+  APNS_PRODUCTION_KEY_ID:"PROD123456",APNS_PRODUCTION_PRIVATE_KEY:config.APNS_PRIVATE_KEY};
+ const provider=vi.spyOn(globalThis,"fetch").mockImplementation(async url=>{
+  expect(String(url)).toBe((mac?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"01".repeat(32));
+  return new Response(null,{status:200});
+ });
+ const run=(async (request:Request)=>{
+  const ctx=createExecutionContext();
+  const response=await worker.fetch(request,originConfig,ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+ }) as ReturnType<typeof createInstallationSurfaceService>;
+ const runNoPin=async(request:Request)=>{
+  const ctx=createExecutionContext();
+  const response=await worker.fetch(request,config,ctx);
+  await waitOnExecutionContext(ctx);
+  return response;
+ };
+ const app="ZEML4LPXH4."+role.bundleId;
+ const apple = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
+ const appleID=base64Encode(new Uint8Array(await crypto.subtle.digest("SHA-256",await crypto.subtle.exportKey("raw",apple.publicKey))));
+ const appleSPKI=base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",apple.publicKey)));
+ await db.prepare("DELETE FROM native_installation_first_key WHERE credential_id=?").bind(credential.id).run();
+ const verifier=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockImplementation(async (_a,_b,_c,policy)=>{
+  if(policy.app_identifier!==app||policy.app_attest_environment!=="production"||policy.launch_validation_category_b64!==categoryB64)return null;
+  return {bundle_version:build,public_key_spki_b64:appleSPKI,
+   launch_validation_category_b64:categoryB64,expires:Date.now()+240000,statusExpiresAt:Date.now()+240000,
+   receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
+ });
+ const native=async(action:string,body:object,expiry:number|null)=>{
+  const at=Date.now();
+  const decision={...original,api_audience:installationFirstKeyAudience,action,decision_id:crypto.randomUUID(),
+   install_credential_id:credential.id,request_sha256:await sha256Hex(canonical(body)),issued_at_ms:at,
+   expires_at_ms:Math.min(at+9000,expiry??Infinity),operation_expires_at_ms:expiry};
+  return new Request(origin+"/v1/push/native/key/"+action,{method:"POST",headers:{"content-type":"application/json",
+   authorization:"Bearer "+credential.token,"x-djc-first-key-currentness":canonical(decision)},body:canonical(body)});
+ };
+ const d={schema_version:1,kind:"apple_project_push_release_v1",profile:role.profile,platform,
+  bundle_id:role.bundleId,team_id:"ZEML4LPXH4",build,source_sha:"a".repeat(40),signed_artifact_sha256:"b".repeat(64),
+  signed_executable_sha256:"c".repeat(64),artifact_format:mac?"djconnect-signed-app-tree-v1":"sha256-ipa-v1",distribution:mac?"development":"testflight",apns_environment:realm,
+  app_attest_environment:"production",app_attest_signing_shape:mac?"mac_cdhash_no_environment":"production",roles:[role.role],
+  expires_at_ms:Date.now()+180_000,extension_bundle_id:role.extensionBundle,extension_executable_sha256:"d".repeat(64)};
+ const raw=canonical(d),digest=await sha256Hex(raw);
+ const pin={repositoryId:1264041589,workflowPath:".github/workflows/fixture-issuer.yml",environment:"fixture-only",profile:role.profile};
+ const write=createProtectedProjectReleaseIntake(db,pin,async(bytes,evidence)=>{
+  if(bytes.toHex()!==projectReleaseProvenanceBytes(raw).toHex()||evidence.toHex()!=="7f")return null;
+  return {...pin,kind:"verified_apple_project_release_provenance_v1",descriptorDigest:digest,sourceSha:d.source_sha,
+   signedArtifactSha256:d.signed_artifact_sha256,signedExecutableSha256:d.signed_executable_sha256,
+   extensionExecutableSha256:d.extension_executable_sha256,workflowArtifactDigest:"f".repeat(64),runId:"61",runAttempt:"1",artifactId:"151"};
+ },authority);
+ await expect(write(raw,Uint8Array.of(3),new AbortController().signal)).rejects.toThrow();
+ if(mac)await write(raw,Uint8Array.of(127),new AbortController().signal);
+ const begun=await run(await native("challenge",original,null));
+ expect(begun.status).toBe(200);
+ const challenge=await begun.json<FirstKeyChallenge>();
+ const transcript=firstKeyRegisterBytes(challenge,original as unknown as import("../src/native-push/first-key-wire").FirstKeyPairBinding,installationFirstKeyAudience);
+ const proof={...challenge,...original,core_public_key_spki_b64:base64Encode(new Uint8Array(spki)),
+  core_signature_b64url:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,transcript)),
+  apple_proof:{kind:"attestation",key_id_b64:appleID,proof_b64:"AA=="}};
+ const first=await run(await native("register",proof,challenge.expires_at_ms));
+ expect(first.status).toBe(200);
+ receipt=await first.json<Record<string,unknown>>();
+ expect(receipt).toMatchObject({state:"registered",install_credential_id:credential.id});
+ expect(verifier.mock.calls.at(-1)?.[3]).toMatchObject({app_identifier:app,app_attest_environment:"production"});
+ declaration={...declaration,approval_reference:String(receipt.registry_generation),install_id:String(receipt.api_installation_id),
+  policy:{...declaration.policy,platform:role.targetPlatform as "ios"|"watchos"|"macos",apns_environment:realm,
+   original_grant_expires_at_ms:Date.now()+100_000,target:{app_bundle_id:role.bundleId,extension_bundle_id:role.extensionBundle,
+    widget_kind:role.kind}}};
+ const projectEnrol=async(selected=declaration,signPlatform:string=platform)=>{
+  const statement=installationEnrolSigningBytes(receipt,selected,signPlatform);
+  return {contract_version:1,first_key_receipt:receipt,delegation:selected,project_release_platform:platform,
+   signature:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,statement))};
+ };
+ expect((await runNoPin(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
+ if(!mac)expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
+ if(!mac)await write(raw,Uint8Array.of(127),new AbortController().signal);
+ if(mac){
+  const saved=await db.prepare("SELECT apple_assertion_policy_json FROM native_installation_first_key").first<string>("apple_assertion_policy_json");
+  expect(JSON.parse(saved!)).toMatchObject({app_identifier:app,launch_validation_category_b64:"AwAAAA==",verified_app_attest_environment:"production"});
+  // Static signed CDhash/bin catalogue and a development category do not
+  // prove production App Attest: the saved verifier realm is mandatory.
+  await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=json_remove(apple_assertion_policy_json,'$.verified_app_attest_environment')").run();
+  expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
+  await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=?").bind(saved).run();
+  expect((await run(post(installationEnrolPath,await enrolBody(),credential.token))).status).toBe(403);
+ }
+ expect((await run(post(installationEnrolPath,await projectEnrol(declaration,"wrong-platform"),credential.token))).status).toBe(403);
+ const otherRole=projectWidgetRole(platform==="watchos"?"ios":"watchos")!;
+ const altered={...declaration,policy:{...declaration.policy,target:{app_bundle_id:otherRole.bundleId,
+  extension_bundle_id:otherRole.extensionBundle,widget_kind:otherRole.kind}}};
+ expect((await run(post(installationEnrolPath,await projectEnrol(altered),credential.token))).status).toBe(403);
+ expect((await run(post(installationEnrolPath,await projectEnrol(),other.token))).status).toBe(403);
+ const opened=await run(post(installationEnrolPath,await projectEnrol(),credential.token));
+ expect(opened.status).toBe(200);
+ expect(await db.prepare("SELECT descriptor_digest FROM native_installation_project_widget_roles").first()).toEqual({descriptor_digest:digest});
+ await expect(db.prepare("UPDATE native_installation_first_key SET apple_counter=apple_counter+1 WHERE credential_id=?")
+  .bind(credential.id).run()).rejects.toThrow();
+ expect(await db.prepare("SELECT apple_counter FROM native_installation_first_key WHERE credential_id=?")
+  .bind(credential.id).first()).toEqual({apple_counter:0});
+ const bearer=await issued(run,false);
+ const tokenRegistration={...registration(),platform:role.targetPlatform,apns_environment:realm};
+ expect((await run(post("/v1/push/surface/register",{...tokenRegistration,apns_environment:mac?"production":"sandbox"},bearer))).status).toBe(403);
+ expect((await run(post("/v1/push/surface/register",tokenRegistration,bearer))).status).toBe(200);
+ expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},bearer))).status).toBe(200);
+ expect(provider).toHaveBeenCalledTimes(1);
+ expect(provider.mock.calls[0]?.[1]?.headers).toMatchObject({"apns-topic":role.bundleId+".push-type.widgets","apns-push-type":"widgets"});
+ const bearerToken=new Headers(provider.mock.calls[0]?.[1]?.headers).get("authorization")!.split(" ")[1]!;
+ const jwtSegment=bearerToken.split(".")[0]!.replaceAll("-","+").replaceAll("_","/");
+ expect(JSON.parse(atob(jwtSegment)).kid).toBe(mac?"SNDBOX1234":"PROD123456");
+ if(mac){
+  const jwt=bearerToken.split(".");
+  const signerBytes=Uint8Array.from(atob(jwt[2]!.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+  expect(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},sandboxKey.publicKey,signerBytes,
+   new TextEncoder().encode(jwt[0]+"."+jwt[1]))).toBe(true);
+  const wrongContext=createExecutionContext();
+  const wrong=await worker.fetch(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},bearer),
+   {...originConfig,APNS_SANDBOX_KEY_ID:undefined,APNS_SANDBOX_PRIVATE_KEY:undefined},wrongContext);
+  await waitOnExecutionContext(wrongContext);
+  expect(wrong.status).toBeGreaterThanOrEqual(400);
+  expect(provider).toHaveBeenCalledTimes(1);
+ }
+ if(platform==="ios"||platform==="ipados"){
+  // App Attest doesn't identify iPhone vs iPad hardware. The release catalogue
+  // must refuse conflicting bytes for the same signed mobile build across both.
+  const otherPlatform=platform==="ios"?"ipados":"ios";
+  const competing=canonical({...d,platform:otherPlatform,signed_executable_sha256:"6".repeat(64)});
+  const competingDigest=await sha256Hex(competing);
+  await db.prepare(`INSERT INTO apple_project_push_releases
+   (authority,family,descriptor_digest,profile,platform,bundle,build,source,artifact,executable,expires_at,descriptor,provenance_digest)
+   SELECT authority,?, ?,profile,?,bundle,build,source,artifact,?,expires_at,?,provenance_digest
+   FROM apple_project_push_releases WHERE descriptor_digest=?`)
+   .bind("5".repeat(64),competingDigest,otherPlatform,"6".repeat(64),competing,digest).run();
+  expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},bearer))).status).toBe(403);
+  await db.prepare("DELETE FROM apple_project_push_releases WHERE descriptor_digest=?").bind(competingDigest).run();
+ }
+ const firstDelegation=declaration.delegation_id;
+ const newer=String(BigInt(build)+1003n);
+ const d2={...d,build:newer,source_sha:"e".repeat(40),signed_artifact_sha256:"7".repeat(64),
+  signed_executable_sha256:"8".repeat(64),extension_executable_sha256:"9".repeat(64)};
+ const raw2=canonical(d2),digest2=await sha256Hex(raw2);
+ const write2=createProtectedProjectReleaseIntake(db,pin,async(bytes,evidence)=>{
+  if(bytes.toHex()!==projectReleaseProvenanceBytes(raw2).toHex()||evidence.toHex()!=="78")return null;
+  return {...pin,kind:"verified_apple_project_release_provenance_v1",descriptorDigest:digest2,sourceSha:d2.source_sha,
+   signedArtifactSha256:d2.signed_artifact_sha256,signedExecutableSha256:d2.signed_executable_sha256,
+   extensionExecutableSha256:d2.extension_executable_sha256,workflowArtifactDigest:"e".repeat(64),runId:"62",runAttempt:"1",artifactId:"152"};
+ },authority);
+ const renew={...declaration,operation_id:op(),delegation_id:"next-generic-widget"};
+ const pub=async(suffix:string)=> {
+  const publication={...original,install_credential_id:credential.id,operation_id:"next-project-publication-"+suffix,
+   request_expires_at_ms:Date.now()+90_000,consent_revision:1};
+  expect((await run(post("/v1/push/native/installation/publisher/operation",publication,credential.token))).status).toBe(200);
+  return publication.operation_id;
+ };
+ const nextPub=await pub("a"),project={platform,build:newer};
+ const challengeBody=async(publication:string, next:Enrolment=renew, scope:{platform:string;build:string}|null=project)=>{
+  const signature=base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,
+   reauthorizationSigningBytes("challenge",receipt,publication,next,scope??undefined)));
+  return {contract_version:1,first_key_receipt:receipt,publication_operation_id:publication,delegation:next,signature,
+   ...(scope?{project_release_platform:scope.platform,project_release_build:scope.build}:{})};
+ };
+ const start=async(publication:string=nextPub,next=renew,scope:{platform:string;build:string}|null=project)=>
+  run(post(reauthorizationPrefix+"challenge",await challengeBody(publication,next,scope),credential.token));
+ expect((await start()).status).toBe(403); // signed claim with no qualified release is not authority
+ await write2(raw2,Uint8Array.of(0x78),new AbortController().signal);
+ expect((await start(nextPub,renew,null)).status).toBe(403);
+ expect((await runNoPin(post(reauthorizationPrefix+"challenge",await challengeBody(nextPub,renew,null),credential.token))).status).toBe(403);
+ expect((await start(nextPub,{...renew,owner_binding:"f".repeat(64)})).status).toBe(403);
+ expect((await start(nextPub,renew,{...project,build:String(BigInt(build)-1n)})).status).toBe(403);
+ const requested=await start();
+ const approvedChallenge=await requested.json() as Record<string,unknown>;
+ expect(requested.status,JSON.stringify(approvedChallenge)).toBe(200);
+ const makeAssertion=async(challenge:Record<string,unknown>,claimedBuild=newer,observedCategory=category,counter=1,next=renew)=>{
+  const props=cbor.encode(new Map<string,unknown>([["apple_bundle_version_01",claimedBuild],["apple_validation_category_01",Buffer.from([observedCategory,0,0,0])]]));
+  const auth=new Uint8Array(37+props.length);
+  auth.set(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(app))));
+  auth[32]=0xc0;new DataView(auth.buffer).setUint32(33,counter,false);auth.set(props,37);
+  const client=new Uint8Array(await crypto.subtle.digest("SHA-256",reauthorizationSigningBytes("register",receipt,challenge,next,project)));
+  const combined=new Uint8Array(auth.length+client.length);combined.set(auth);combined.set(client,auth.length);
+  const nonce=await crypto.subtle.digest("SHA-256",combined);
+  const rawSig=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},apple.privateKey,nonce);
+  const proof_b64=base64Encode(new Uint8Array(cbor.encode(new Map([["signature",Buffer.from(pki.createCMSECDSASignature(rawSig))],
+   ["authenticatorData",Buffer.from(auth)]]))));
+  return {contract_version:1,challenge,first_key_receipt:receipt,delegation:next,
+   project_release_platform:platform,project_release_build:newer,apple_proof:{kind:"assertion",key_id_b64:appleID,proof_b64}};
+ };
+ const register=async(body:unknown,bearer=credential.token)=>run(post(reauthorizationPrefix+"register",body,bearer));
+ expect((await register(await makeAssertion(approvedChallenge,newer),other.token)).status).toBe(403);
+ expect((await register(await makeAssertion(approvedChallenge,build))).status).toBe(403);
+ const wrongRealm=await start(await pub("realm"));
+ expect(wrongRealm.status).toBe(200);
+ expect((await register(await makeAssertion(await wrongRealm.json() as Record<string,unknown>,newer,mac?2:3))).status).toBe(403);
+ // Introduce independently conflicting release bytes after the challenge.
+ // Even a correct same-key/realm/build proof must not pass the final catalogue fence.
+ const racingResponse=await start(await pub("ambiguous"));
+ expect(racingResponse.status).toBe(200);
+ const conflicting=canonical({...d2,signed_executable_sha256:"4".repeat(64)});
+ const conflictingDigest=await sha256Hex(conflicting);
+ await db.prepare(`INSERT INTO apple_project_push_releases
+ (authority,family,descriptor_digest,profile,platform,bundle,build,source,artifact,executable,expires_at,descriptor,provenance_digest)
+ SELECT authority,?,?,profile,platform,bundle,build,source,artifact,?,expires_at,?,provenance_digest
+ FROM apple_project_push_releases WHERE descriptor_digest=?`)
+ .bind("6".repeat(64),conflictingDigest,"4".repeat(64),conflicting,digest2).run();
+ expect((await register(await makeAssertion(await racingResponse.json() as Record<string,unknown>))).status).toBe(403);
+ await db.prepare("DELETE FROM apple_project_push_releases WHERE descriptor_digest=?").bind(conflictingDigest).run();
+ // Exercise actual D1 rollback when a later generation CAS misses, not just
+ // a pre-check rejection. The one-shot remains unusable.
+ const aborting={...renew,operation_id:op(),delegation_id:"must-rollback-project-role"};
+ const abortResponse=await start(await pub("rollback"),aborting);
+ expect(abortResponse.status).toBe(200);
+ const abortingProof=await makeAssertion(await abortResponse.json() as Record<string,unknown>,newer,category,1,aborting);
+ await db.prepare(`CREATE TRIGGER fixture_project_link_cas_miss BEFORE UPDATE OF delegation_id ON native_installation_project_widget_roles
+ WHEN NEW.delegation_id='must-rollback-project-role' BEGIN SELECT RAISE(IGNORE); END;`).run();
+ try {
+  expect((await register(abortingProof)).status).toBe(503);
+ } finally { await db.prepare("DROP TRIGGER fixture_project_link_cas_miss").run(); }
+ expect(await db.prepare("SELECT apple_counter FROM native_installation_first_key").first()).toEqual({apple_counter:0});
+ expect(await db.prepare("SELECT 1 FROM native_project_widget_rotation_commits WHERE delegation_id=?").bind(aborting.delegation_id).first()).toBeNull();
+ expect(await db.prepare("SELECT 1 FROM surface_push_delegations WHERE id=?").bind(aborting.delegation_id).first()).toBeNull();
+ expect(await db.prepare("SELECT revoked_at FROM surface_push_delegations WHERE id=?").bind(firstDelegation).first()).toEqual({revoked_at:null});
+ expect(await db.prepare("SELECT state FROM surface_push_targets").first()).toEqual({state:"active"});
+ const winningResponse=await start(await pub("win"));
+ expect(winningResponse.status).toBe(200);
+ const winning=await makeAssertion(await winningResponse.json() as Record<string,unknown>);
+ const accepted=await register(winning);
+ const ack=await accepted.json();
+ expect(accepted.status,JSON.stringify(ack)).toBe(200);
+ expect(ack).toMatchObject({success:true,delegation_id:renew.delegation_id});
+ expect((await register(winning)).status).toBe(403);
+ expect(await db.prepare("SELECT delegation_id,descriptor_digest,signed_build,generation FROM native_installation_project_widget_roles").first())
+  .toEqual({delegation_id:renew.delegation_id,descriptor_digest:digest2,signed_build:newer,generation:1});
+ expect(await db.prepare("SELECT apple_counter,json_extract(apple_assertion_policy_json,'$.bundle_version') AS first_build FROM native_installation_first_key").first())
+  .toEqual({apple_counter:1,first_build:build});
+ expect(await db.prepare("SELECT revoked_at FROM surface_push_delegations WHERE id=?").bind(firstDelegation).first("revoked_at")).not.toBeNull();
+ expect(await db.prepare("SELECT ciphertext,nonce,state FROM surface_push_targets").first())
+  .toEqual({ciphertext:null,nonce:null,state:"revoked"});
+ expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},bearer))).status).toBe(403);
+ declaration=renew;
+ const renewedBearer=await issued(run,false);
+ expect((await run(post("/v1/push/surface/register",tokenRegistration,renewedBearer))).status).toBe(200);
+ expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},renewedBearer))).status).toBe(200);
+ expect(provider).toHaveBeenCalledTimes(2);
+ // The previously qualified signed build is still catalogued but cannot
+ // downgrade the current generation even when the old build remains signed.
+ expect((await start(await pub("downgrade"),{...renew,operation_id:op(),delegation_id:"older-approved-build"},
+  {...project,build})).status).toBe(403);
+ // Withdraw the authority after challenge construction for a fresh ingest:
+ // even a genuine same-build assertion then cannot advance the saved counter.
+ const finalDelegation={...renew,operation_id:op(),delegation_id:"must-not-resurrect-project"};
+ const pending=await start(await pub("revoke"),finalDelegation);
+ expect(pending.status).toBe(200);
+ const late=await makeAssertion(await pending.json() as Record<string,unknown>,newer,category,2,finalDelegation);
+ await db.prepare("INSERT INTO apple_project_push_release_revoked_authorities(authority) VALUES(?)").bind(authority).run();
+ expect((await register(late)).status).toBeGreaterThanOrEqual(400);
+ expect(await db.prepare("SELECT apple_counter FROM native_installation_first_key").first()).toEqual({apple_counter:1});
+ expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},renewedBearer))).status).toBe(403);
+ expect((await run(post("/v1/push/surface/register",{...tokenRegistration,operation_id:op(),revision:2},renewedBearer))).status).toBe(403);
+ const retained=await run(post("/v1/push/surface/status",coordinate(registration()),renewedBearer));
+ expect(retained.status).toBe(200);
+ expect(await retained.json()).toMatchObject({state:"revoked"});
+ expect(await db.prepare("SELECT ciphertext,nonce,state FROM surface_push_targets").first())
+  .toEqual({ciphertext:null,nonce:null,state:"revoked"});
+ expect(provider).toHaveBeenCalledTimes(2);
+});
+
 it("keeps TestFlight and development WidgetKit routes available on the same relay", async () => {
  const testFlight = structuredClone(declaration);
  testFlight.policy.apns_environment = "production";

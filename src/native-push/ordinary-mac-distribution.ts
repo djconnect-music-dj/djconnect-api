@@ -1,6 +1,7 @@
 import {sha256Hex} from "../crypto";
 import {closed} from "../surface-push/issuer-wire";
 import {canonical, need, parseStrictJson} from "../surface-push/wire";
+import {projectMacPairedSQL} from "./project-release-runtime";
 
 const unavailable = "ordinary_macos_development_distribution_unavailable";
 const hex64 = /^[a-f0-9]{64}$/;
@@ -34,6 +35,11 @@ export const ordinaryPairedMacDistributionSQL = `(json_extract(p.original_json,'
  AND json_type(p.original_json,'$.attestation_profile') IS NULL
  AND EXISTS(SELECT 1 FROM ordinary_macos_alert_distributions d WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256
  AND d.retired=0 AND ${unambiguous} AND ${legacyDistribution}))`;
+
+/** Explicitly separate old catalog receipts from generic project release rows. */
+export const ordinaryMacPairedEligibilitySQL=(authority?:string)=>authority
+ ? `(${ordinaryPairedMacDistributionSQL} OR ${projectMacPairedSQL(authority)})`
+ : ordinaryPairedMacDistributionSQL;
 
 /** Called after Apple's assertion proves the host build. The caller cannot
  * supply evidence bytes or substitute a Widget extension, host-wake grant,

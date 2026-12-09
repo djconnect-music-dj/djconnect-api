@@ -9,8 +9,8 @@ import distributionSchema from "../migrations/0026_ordinary_host_wake_distributi
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import targetSchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
 import updateSchema from "../migrations/0038_ordinary_activity_updates.sql?raw";
-import {ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
-import {ACTIVITY_UPDATE_PATH,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
+import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
+import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {unseal} from "../src/surface-push/crypto";
@@ -50,11 +50,16 @@ beforeAll(async ()=>{
   for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(statement).run();
 });
-it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"]] as const)(
+it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"],["sandbox","playback"],["production","playback"]] as const)(
  "validates the ordinary Activity target in %s with initial consent case %s", async (environment,mode)=>{
  const entitlement = environment==="sandbox" ? "development" : "production";
  const distribution = environment==="sandbox" ? "development" : "testflight";
- const [firstBuild,nextBuild] = mode==="update" ? ["92001","92002"] : ["91001","91002"];
+ const playbackMode=mode==="playback";
+ const hasUpdates=playbackMode || mode==="update";
+ const scope=playbackMode ? ACTIVITY_PLAYBACK_SCOPE : ACTIVITY_UPDATE_SCOPE;
+ const path=playbackMode ? ACTIVITY_PLAYBACK_UPDATE_PATH : ACTIVITY_UPDATE_PATH;
+ const signingBytes=playbackMode ? activityPlaybackSigningBytes : activityUpdateSigningBytes;
+ const [firstBuild,nextBuild] = playbackMode ? ["93001","93002"] : mode==="update" ? ["92001","92002"] : ["91001","91002"];
  const [core,role,apple] = await Promise.all([issueKey(),issueKey(),issueKey()]);
  const credential=await issueInstallToken(env.DB,{ha_install_id:"selected-ha"});
  const pair = {owner_binding:"a".repeat(64),device_binding:"b".repeat(64),client_type:"ios",apns_environment:environment,
@@ -73,7 +78,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   const evidence={schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
    signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
    distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2],
-   ...(mode==="update" ? {activitykit_update_scope:ACTIVITY_UPDATE_SCOPE} : {})};
+   ...(playbackMode ? {activitykit_playback_update_scope:ACTIVITY_PLAYBACK_SCOPE} : mode==="update" ? {activitykit_update_scope:ACTIVITY_UPDATE_SCOPE} : {})};
   const body=canonical(evidence);
   await env.DB.prepare("INSERT OR IGNORE INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind((environment==="sandbox"?"1":"2")+build,"1",evidence.candidate_sha,evidence.signed_bundle_id,build,evidence.signed_team_id,evidence.distribution,
@@ -81,17 +86,19 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   if (build===firstBuild) await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
    .bind(await sha256Hex(body),credential.id).run();
  }
- const attributes=new TextEncoder().encode('{"presentationID":"actual-local-presentation"}');
+ const presentationID=playbackMode?"5988C1EC-266A-4435-968C-08E04AE98B7D":"actual-local-presentation";
+ const generation=playbackMode?"591FE36E-DBD5-44A3-B59D-65D62123EDDD":"presentation-gen";
+ const attributes=new TextEncoder().encode(canonical({presentationID}));
  const now=Date.now();
  const original:ActivityTargetOriginal={version:1,token_role:ACTIVITY_ROLE,transport_operation_id:transport,
   operation_id:crypto.randomUUID(),role_core_key_thumbprint:(await digest(await crypto.subtle.exportKey("spki",role.publicKey))).toHex(),
   platform:"ipados",apns_environment:environment,owner_binding_sha256:pair.owner_binding,device_binding_sha256:pair.device_binding,
   source_binding_sha256:"1".repeat(64),session_binding_sha256:"2".repeat(64),consent_generation:crypto.randomUUID(),
-  original_authorize_request_sha256:"3".repeat(64),activity_id:"actual-ActivityKit.id",presentation_id:"actual-local-presentation",
-  presentation_generation:"presentation-gen",attributes_utf8_sha256:(await digest(attributes)).toHex(),
+  original_authorize_request_sha256:"3".repeat(64),activity_id:"actual-ActivityKit.id",presentation_id:presentationID,
+  presentation_generation:generation,attributes_utf8_sha256:(await digest(attributes)).toHex(),
   native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),expected_registration_operation_id:null,
-  issued_at_ms:mode==="update"?now-6500:now,expires_at_ms:mode==="update"?now+8000:now+10_000,original_activity_expires_at_ms:now+50_000,
-  ...(mode==="update" ? {update_scope:ACTIVITY_UPDATE_SCOPE} : {})};
+  issued_at_ms:hasUpdates?now-6500:now,expires_at_ms:hasUpdates?now+8000:now+10_000,original_activity_expires_at_ms:now+50_000,
+  ...(hasUpdates ? {update_scope:scope} : {})};
  const encryption=base64Encode(new Uint8Array(32).fill(23));
  const provider=await issueKey();
  const encodedProvider=base64Encode(await crypto.subtle.exportKey("pkcs8",provider.privateKey));
@@ -142,6 +149,10 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect((await send("challenge",original,withoutProvider)).status).toBe(503);
  expect((await send("challenge",{...original,token_role:"host_app_wake"}))?.status).toBe(503);
  expect((await send("challenge",{...original,owner_binding_sha256:"9".repeat(64)}))?.status).toBe(503);
+ if (playbackMode) {
+  expect((await send("challenge",{...original,presentation_id:"not-a-native-uuid"})).status).toBe(503);
+  expect((await send("challenge",{...original,presentation_generation:"not-a-native-uuid"})).status).toBe(503);
+ }
  const first=await makeProof(original,1,firstBuild,"11".repeat(32),true);
  if (mode==="before" || mode==="race") {
   const retained=(await env.DB.prepare("SELECT challenge_json FROM ordinary_activity_target_attempts WHERE credential_id=? AND operation_id=?")
@@ -189,7 +200,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect(targetReceipt).toMatchObject({state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,
   registration_operation_id:rotated.operation_id,expires_at_ms:original.original_activity_expires_at_ms});
  expect((await send("confirm",update))?.status).toBe(503);
- if (mode==="update") expect(targetReceipt.update_scope).toBe(ACTIVITY_UPDATE_SCOPE);
+ if (hasUpdates) expect(targetReceipt.update_scope).toBe(scope);
  else {
   expect(Object.hasOwn(targetReceipt,"update_scope")).toBe(false);
   const local=new TextEncoder().encode('{"presentationID":"no-release-scope"}');
@@ -241,9 +252,11 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   expect((await dispatch("",request))?.status).toBe(503);
   expect((await send("challenge",{...original,operation_id:crypto.randomUUID()}))?.status).toBe(503);
   expect(deliveries).toHaveLength(0);
-  const recreatedAttributes=new TextEncoder().encode('{"presentationID":"new-local-presentation"}');
+  const recreatedID=playbackMode?"16DB60D0-52F2-498E-A8B4-D1948879C611":"new-local-presentation";
+  const recreatedGen=playbackMode?"88A23070-1D78-493D-ADB8-D0B9DA593317":"new-presentation-gen";
+  const recreatedAttributes=new TextEncoder().encode(canonical({presentationID:recreatedID}));
   const recreated={...original,operation_id:crypto.randomUUID(),consent_generation:crypto.randomUUID(),activity_id:"new-ActivityKit.id",
-   presentation_id:"new-local-presentation",presentation_generation:"new-presentation-gen",native_token_sha256:rotated.native_token_sha256,
+   presentation_id:recreatedID,presentation_generation:recreatedGen,native_token_sha256:rotated.native_token_sha256,
    attributes_utf8_sha256:(await digest(recreatedAttributes)).toHex()};
   const newRegistration=await makeProof(recreated,3,nextBuild,"22".repeat(32),false,recreatedAttributes);
   expect((await send("confirm",newRegistration))?.status).toBe(200);
@@ -255,25 +268,48 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   permitted={version:1,request:newEnd,challenge_id:newChallenge.challenge_id,role_core_signature_b64url:base64Url(
    await crypto.subtle.sign(signing,role.privateKey,activityEndSigningBytes(newChallenge,newEnd)))};
  }
- const updateSend=(route:string,input:unknown)=>worker.fetch(new Request("https://api.djconnect.dev"+ACTIVITY_UPDATE_PATH+route,
-  {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}),api,createExecutionContext());
+ const updateSend=(route:string,input:unknown,targetPath=path,token=credential.token)=>worker.fetch(new Request("https://api.djconnect.dev"+targetPath+route,
+  {method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:canonical(input)}),api,createExecutionContext());
  const current=Date.now();
- const updateCommand={...permitted.request,event:"update",operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current,expires_at_ms:current+12_000,
+ const playback={item_id:"abcdef012345abcdef012345", title:"Authorized Test Track",artist:"Authorized Test Artist",position_ms:27100,duration_ms:144000,is_playing:true};
+ const updateCommand={...permitted.request,event:playbackMode?"playback_update":"update",...(playbackMode ? {playback} : {}),operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current,expires_at_ms:current+12_000,
   source_observed_at_ms:Math.floor(current/1000)*1000-5000,source_expires_at_ms:current+30_000};
- if (mode!=="update") {
+ if (!hasUpdates) {
   expect((await updateSend("/challenge",updateCommand))?.status).toBe(503);
+  expect((await updateSend("/challenge",{...updateCommand,event:"playback_update",playback},ACTIVITY_PLAYBACK_UPDATE_PATH))?.status).toBe(503);
  } else {
   for (const bad of [{event:"start"},{activity_id:"another-activity"},{registration_operation_id:original.operation_id},
    {consent_generation:crypto.randomUUID()},{session_binding_sha256:"9".repeat(64)},{now_playing:"never sent"},
    {source_expires_at_ms:current}]) expect((await updateSend("/challenge",{...updateCommand,...bad}))?.status).toBe(503);
+  const wrongPath=playbackMode ? ACTIVITY_UPDATE_PATH : ACTIVITY_PLAYBACK_UPDATE_PATH;
+  const {playback:_noPrivateContent,...neutral}=updateCommand;
+  const wrongBody=playbackMode ? {...neutral,event:"update"} : {...neutral,event:"playback_update",playback};
+  expect((await updateSend("/challenge",wrongBody,wrongPath))?.status).toBe(503);
+  const other=await issueInstallToken(env.DB,{ha_install_id:"different-owning-ha"});
+  expect((await updateSend("/challenge",updateCommand,path,other.token))?.status).toBe(503);
+  if (playbackMode) {
+   for (const bad of [{artwork_url:"https://cdn.invalid/cover"}, {album:"Not admitted"}, {duration_ms:0}, {position_ms:144001},
+     {title:"Invalid\nScreen"}, {artist:"a".repeat(257)}, {item_id:"spotify:track:raw-identifier"}]) {
+    expect((await updateSend("/challenge",{...updateCommand,playback:{...playback,...bad}}))?.status).toBe(503);
+   }
+  }
   const proof=async(command:typeof updateCommand)=>{
    const nonce=(await updateSend("/challenge",command))!;
    expect(nonce.status).toBe(200);
    const witness=await nonce.json<{challenge_id:string}>();
    return {witness,value:{version:1,request:command,challenge_id:witness.challenge_id,role_core_signature_b64url:base64Url(
-    await crypto.subtle.sign(signing,role.privateKey,activityUpdateSigningBytes(witness,command)))}};
+    await crypto.subtle.sign(signing,role.privateKey,signingBytes(witness,command)))}};
   };
   const authorized=await proof(updateCommand);
+  if (playbackMode) {
+   const stored=await env.DB.prepare("SELECT request_json,challenge_json FROM ordinary_activity_update_attempts WHERE credential_id=? AND operation_id=?")
+    .bind(credential.id,updateCommand.operation_id).first<{request_json:string,challenge_json:string}>();
+   expect(stored?.request_json).toBe(await sha256Hex(canonical(updateCommand)));
+   expect(JSON.stringify(stored)).not.toContain(playback.title);
+   const wrongSignature=base64Url(await crypto.subtle.sign(signing,role.privateKey,activityUpdateSigningBytes(authorized.witness,updateCommand)));
+   expect((await updateSend("",{...authorized.value,role_core_signature_b64url:wrongSignature}))?.status).toBe(503);
+   expect((await updateSend("",{...authorized.value,request:{...updateCommand,playback:{...playback,title:"Tampered"}}}))?.status).toBe(503);
+  }
   const endSignature=base64Url(await crypto.subtle.sign(signing,role.privateKey,activityEndSigningBytes(authorized.witness,updateCommand)));
   expect((await updateSend("",{...authorized.value,role_core_signature_b64url:endSignature}))?.status).toBe(503);
   expect((await updateSend("",{...authorized.value,request:{...updateCommand,revision:7}}))?.status).toBe(503);
@@ -290,7 +326,11 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   expect(providerHeaders.get("apns-push-type")).toBe("liveactivity");
   expect(packet.url).toBe((environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"22".repeat(32));
   expect(JSON.parse(String(packet.init.body))).toEqual({aps:{timestamp:updateCommand.source_observed_at_ms/1000,event:"update",
-   "content-state":{observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
+   "content-state":playbackMode ? {schema:"djc_activity_playback/1",
+    presentation_id:environment==="production"?"16DB60D0-52F2-498E-A8B4-D1948879C611":original.presentation_id,
+    presentation_generation:environment==="production"?"88A23070-1D78-493D-ADB8-D0B9DA593317":original.presentation_generation,
+    revision:updateCommand.revision,source_observed_at_ms:updateCommand.source_observed_at_ms,source_expires_at_ms:updateCommand.source_expires_at_ms,
+    playback} : {observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
    "stale-date":Math.floor(updateCommand.source_expires_at_ms/1000)}});
   expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(503);
   expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(503);

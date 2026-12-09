@@ -1,7 +1,8 @@
 import { installationNativePolicy, widgetAppleAttestationPolicies } from "./installation-policy";
 import { canonical } from "../surface-push/wire";
 import type { NativeAppleEvidencePolicy } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
-import { createWidgetFirstKeyAppleVerifier } from "./first-key-apple";
+import {projectMacWidgetApplePolicy,verifyProjectWidgetRole} from "./project-widget-role";
+import { createWidgetFirstKeyAppleVerifier,readVerifiedFirstKeyApplePolicy } from "./first-key-apple";
 import { createWidgetFirstKeyHandler, createWidgetFirstKeyRetirementHandler, type WidgetFirstKeyPolicy } from "./first-key-service";
 import type { FirstKeyPairBinding } from "./first-key-wire";
 import { authenticateInstallation } from "./installation-publisher";
@@ -20,7 +21,7 @@ const nowSQL = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
  * and first-key journal can produce a registration receipt.
  */
 export function createInstallationFirstKey(db: D1Database, origin: string, current: () => boolean,
- selected?: Readonly<SelectedApplePolicy>) {
+ selected?: Readonly<SelectedApplePolicy>, projectAuthority?:string) {
  return async (request: Request) => {
   try {
    const retiring = new URL(request.url).pathname === "/v1/push/native/key/retire";
@@ -68,6 +69,7 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
      ...(retirementDeadline === undefined ? [] : [retirementDeadline])],
    });
    const verifyApple = widgetAppleAttestationPolicies.map(policy => createWidgetFirstKeyAppleVerifier(policy));
+   const projectMacVerifier=projectAuthority&&createWidgetFirstKeyAppleVerifier(projectMacWidgetApplePolicy,undefined,true);
    const policy: WidgetFirstKeyPolicy = {
     id: selected.id, expiresAt: selected.expiresAt, isCurrent: live,
     async isPairCurrent(credentialId, original) {
@@ -84,6 +86,15 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
      for (const verify of verifyApple) {
       const evidence = await verify(...proof);
       if (evidence) return evidence;
+     }
+     if(projectMacVerifier&&projectAuthority){
+      const evidence=await projectMacVerifier(...proof);
+      const exact=readVerifiedFirstKeyApplePolicy(evidence);
+      if(!exact||exact.verified_app_attest_environment!=="production")return false;
+      try {
+       await verifyProjectWidgetRole(db,projectAuthority,"macos",exact.bundle_version,proof[4]);
+       return live()?evidence:false;
+      } catch {return false;}
      }
      return false;
     },

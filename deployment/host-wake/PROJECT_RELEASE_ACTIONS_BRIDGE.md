@@ -33,10 +33,11 @@ evidence remains insufficient. Exact Apple team, Watch identities, production
 APNs and App Attest, and signed Watch host/extension digests are separated
 from other roles. Matching source, IPA digest, build and expiry plus an
 iPhone companion record are required. No iPad-only, extension-only,
-phoneWidget or fallback inference. A separate static native Watch Moments
-parser checks the precise signed capability and App Attest marker, same
-Watch host identity, no extension, and production realms, but that
-profile cannot enter the transport or catalog. This does not qualify exact
+phoneWidget or fallback inference. A separate, explicitly pinned native Watch Moments scope checks one Watch host
+projection, its precise signed capability and App Attest marker, no extension,
+and production realms. The private intake stores the unchanged canonical bytes
+and exact digest. The native owner uses that digest only with a current
+independent retirement fence; the Smart Stack scope cannot supply it. This does not qualify exact
 native first-key, linked actor, consent or scoped provider path. Mac's sandbox APNs and production App Attest proof are separate.
 Its signed App Attest opt-in shape is explicitly CDhash-only,
 without a scalar environment entitlement, not a production APNs or legacy development App Attest claim.

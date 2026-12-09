@@ -1,9 +1,13 @@
 import { canonical, need } from "../surface-push/wire";
 import { closed, hex, id } from "../surface-push/issuer-wire";
-import { ACTIVITY_UPDATE_SCOPE } from "../host-wake-receiving/ordinary-distribution";
+import { ACTIVITY_PLAYBACK_SCOPE,isActivityUpdateScope,type ActivityUpdateScope } from "../host-wake-receiving/ordinary-distribution";
 
 export const ACTIVITY_TARGET_PREFIX = "/v1/push/live-activity/ordinary/target/";
 export const ACTIVITY_ROLE = "live_activity_update";
+/** Private content is decoded against native Foundation UUIDs on Apple.
+ * Keep neutral and terminal opaque-ID wire as-is. */
+export const isPrivateActivityPresentationUUID=(value:unknown):value is string =>
+ typeof value==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const originalFields = ["version","token_role","transport_operation_id","operation_id","role_core_key_thumbprint",
  "platform","apns_environment","owner_binding_sha256","device_binding_sha256","source_binding_sha256","session_binding_sha256",
  "consent_generation","original_authorize_request_sha256","activity_id","presentation_id","presentation_generation",
@@ -15,7 +19,7 @@ export interface ActivityTargetOriginal {
  readonly transport_operation_id:string;
  readonly operation_id:string;
  readonly role_core_key_thumbprint:string;
- readonly update_scope?:typeof ACTIVITY_UPDATE_SCOPE;
+ readonly update_scope?:ActivityUpdateScope;
  readonly platform:"ios"|"ipados";
  readonly apns_environment:"sandbox"|"production";
  readonly owner_binding_sha256:string;
@@ -46,11 +50,13 @@ export interface ActivityTargetChallenge {
 export function decodeActivityTargetOriginal(value:unknown,now:number):ActivityTargetOriginal {
  const hasUpdate=value!==null && typeof value==="object" && Object.hasOwn(value,"update_scope");
  closed(value,hasUpdate ? [...originalFields,"update_scope"] : originalFields);
- need(!hasUpdate || value.update_scope===ACTIVITY_UPDATE_SCOPE);
+ need(!hasUpdate || isActivityUpdateScope(value.update_scope));
  need(value.version===1 && value.token_role===ACTIVITY_ROLE &&
   (value.platform==="ios" || value.platform==="ipados") &&
   (value.apns_environment==="sandbox" || value.apns_environment==="production"));
  for (const field of ["transport_operation_id","presentation_id","presentation_generation"]) id(value[field]);
+ need(value.update_scope!==ACTIVITY_PLAYBACK_SCOPE ||
+  (isPrivateActivityPresentationUUID(value.presentation_id)&&isPrivateActivityPresentationUUID(value.presentation_generation)));
  need(typeof value.activity_id==="string" && /^[^\u0000-\u0020\u007f]{1,200}$/u.test(value.activity_id));
  for (const field of ["operation_id","consent_generation","expected_registration_operation_id"]) {
   if (field==="expected_registration_operation_id" && value[field]===null) continue;

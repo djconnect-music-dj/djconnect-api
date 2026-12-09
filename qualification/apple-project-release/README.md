@@ -6,7 +6,7 @@
 | iOS/iPad TestFlight Ask DJ/Moments and native WidgetKit | Closed transport under separate explicitly verified TestFlight scope; WidgetKit binds exact signed IPA/host and distinct extension | Disabled: final IPA producer binding, independently verified control-plane port and protected writer not connected |
 | Internal Mac Ask DJ/Moments | Same strict protected redacted transport fixtures; sandbox APNs / production App Attest, exact CDhash signing shape | Disabled: independently verified control-plane port and protected writer not connected |
 | Watch Smart Stack | Exact separately authorized TestFlight+Watch transport with independent Watch host and signed extension, same IPA and iPhone companion | Disabled: production Watch signed host proof must actually pass in a qualified final release; no controller/writer connected |
-| Native Watch Moments | Separate static parser only; Watch host and signed native capability markers, no extension inference | Not in transport or catalog; exact native device first-key, same actor, consent and provider qualification remain separate |
+| Native Watch Moments | Separate exact Watch-only protected Actions scope, canonical Watch host and signed native capability markers, role-restricted catalog and private owner resolver | No deployed issuer or writer binding. Exact device first-key, same actor, consent and provider qualification remain separate |
 | ActivityKit ongoing updates; public Mac push and Mac WidgetKit via this bridge | Not admitted by protected intake | Disabled; separate qualified signing/runtime role required |
 
 Use the existing protected Actions-reader/D1-writer model, not a second

@@ -1,3 +1,7 @@
+import ownerMapping from "../../../migrations/0042_shared_watch_moment_owners.sql?raw";
+import {createD1WatchMomentAuthority,sharedWatchMachineSigningBytes,sharedWatchOwnerRequestDigest,sharedWatchOwnerSnapshotSigningBytes} from "../../../src/watch-lifecycle/shared-watch-moment-runtime";
+import {createSharedWatchPublication} from "../../../src/watch-lifecycle/protected-shared-watch-publication";
+import {watchDispatchScopeBinding} from "../../../src/watch-lifecycle/dispatch-identity";
 import {createSharedWatchRegistrationTransition, captureSharedWatchRegistrationNegativeFence, readProtectedWatchInvalidation, watchRegistrationTransitionSigningBytes} from "../../../src/watch-lifecycle/shared-watch-registration-transition";
 import {env,runInDurableObject} from "cloudflare:test";
 import {expect,it,vi} from "vitest";
@@ -44,7 +48,9 @@ const toHex=(bytes:ArrayBuffer)=>Array.from(new Uint8Array(bytes),b=>b.toString(
 const encode=(value:unknown)=>Uint8Array.from(new TextEncoder().encode(canonical(value)));
 const grantSign=(key:CryptoKey,value:unknown)=>crypto.subtle.sign(signatureAlgorithm,key,watchMomentRecipientGrantSigningBytes(value));
 
-it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","explicit-token-rotation","expired","protected-core-port","protected-missing-acceptance","protected-signer-rotation-race","protected-apple-off-race","private-actor-dispatcher","shared-preference-off","shared-preference-fence-missing","signed-token-delete","signed-token-rotate","signed-token-aba"] as const)("durable Watch proof and exact same-owner dispatch: %s",async scenario=>{
+it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","explicit-token-rotation","expired","protected-core-port","protected-missing-acceptance","protected-signer-rotation-race","protected-apple-off-race","private-actor-dispatcher","shared-runtime-a","shared-runtime-b","shared-preference-off","shared-preference-fence-missing","signed-token-delete","signed-token-rotate","signed-token-aba"] as const)("durable Watch proof and exact same-owner dispatch: %s",async scenario=>{
+ const sharedRuntime=scenario.startsWith("shared-runtime-");
+ const realm=scenario==="shared-runtime-b"?"production":"sandbox";
  const [core,operator,provider]=await Promise.all([0,1,2].map(()=>crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"])));
  const spki=await crypto.subtle.exportKey("spki",core.publicKey),key_fingerprint=toHex(await crypto.subtle.digest("SHA-256",spki));
  const scope={installation:"native-watch-lab-"+scenario,receiver:"physical-watch-fixture",incarnation:"pair-v1",epoch:1,key_fingerprint};
@@ -67,7 +73,7 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
   await db.prepare("INSERT INTO watch_lifecycle_issuer VALUES (?,1,?,'watch-lifecycle',1,?)").bind(scope.installation,scope.key_fingerprint,toHex(spki)).run();
   await db.prepare("INSERT INTO watch_lifecycle_preference(installation,receiver,epoch,incarnation) VALUES (?,?,1,?)")
    .bind(scope.installation,scope.receiver,scope.incarnation).run();
-  const qualified=scenario==="private-actor-dispatcher"||scenario.startsWith("protected-")&&scenario!=="protected-missing-acceptance";
+  const qualified=sharedRuntime||scenario==="private-actor-dispatcher"||scenario.startsWith("protected-")&&scenario!=="protected-missing-acceptance";
   const preference=(operation:string,enabled:boolean,version:number)=>encode({...scope,operation,enabled,expected_version:version,
    audience:"fixture-watch-preferences",action:"preference-write",expiry:Math.floor(Date.now()/1000)+25});
   const fenced=scenario.startsWith("shared-preference-");
@@ -83,7 +89,8 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
   };
   const chosen=preference("user-enabled-watch-moments",true,0);
   expect(await apply(chosen)).toMatchObject({operation:"user-enabled-watch-moments",revision:1,enabled:1});
-  const now=Date.now(),scopeHash="a".repeat(64),locale="nl-NL",ha_user_hash="b".repeat(64), device_id="djconnect-watchos-ABCDEF123456";
+  const now=Date.now(),scopeHash=(realm==="production"?"d":"a").repeat(64),locale="nl-NL",
+    ha_user_hash=(realm==="production"?"c":"b").repeat(64),device_id=realm==="production"?"djconnect-watchos-BCDEFA654321":"djconnect-watchos-ABCDEF123456";
   const consent_body_sha256=await sha256Hex(new TextDecoder().decode(chosen)),consent_generation=await sha256Hex(canonical([1,"user-enabled-watch-moments",consent_body_sha256]));
   if(journal){
     const id:WatchEnrollmentLeaseIdentity={scope,credentialId:credential.id,machineGeneration:1,deviceId:device_id,realm:"sandbox",
@@ -134,11 +141,11 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
   await db.prepare(`INSERT INTO registrations(id,apns_token_hash,ha_install_id,ha_user_hash,device_id,topic,apns_environment,disabled,invalid,last_error_code,client_type,
      app_bundle_id,categories_json,apns_token_ciphertext,apns_token_nonce,apns_token_key_version,apns_token,updated_at,last_success_at)
      VALUES(?,?,?,?,?,?,?,0,0,NULL,'watchos',?,'["ask_dj"]',?,?,?,NULL,NULL,NULL)`)
-   .bind(registration_id,apns_token_sha256,scope.installation,ha_user_hash,device_id,topic,"sandbox",topic,cipher.ciphertext,cipher.nonce,cipher.keyVersion).run();
+   .bind(registration_id,apns_token_sha256,scope.installation,ha_user_hash,device_id,topic,realm,topic,cipher.ciphertext,cipher.nonce,cipher.keyVersion).run();
   const key_id_b64=btoa("Q".repeat(32));
   const key_hash=await sha256Hex(key_id_b64);
-  const release:ProtectedWatchMomentRelease={platform:"watchos",team_id:"ZEML4LPXH4",bundle_id:topic,distribution:"development",
-   signed_build:"90111",apns_environment:"sandbox",protected_release_receipt_sha256:scopeHash};
+  const release:ProtectedWatchMomentRelease={platform:"watchos",team_id:"ZEML4LPXH4",bundle_id:topic,distribution:realm==="production"?"testflight":"development",
+   signed_build:realm==="production"?"91837":"90111",apns_environment:realm,protected_release_receipt_sha256:scopeHash};
   let appleMode:"good"|"rejected"|"wrong-build"|"expired-status"="good";
   const trace:string[]=[];
   let appleGate:(()=>Promise<void>)|undefined;
@@ -149,7 +156,7 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
    if(scenario==="token-rotation-race")await db.prepare("UPDATE registrations SET apns_token_hash=? WHERE id=?").bind("2".repeat(64),registration_id).run();
    if(scenario==="protected-apple-off-race")expect(await apply(preference("user-disabled-during-apple",false,1))).toMatchObject({revision:2,enabled:0});
    return {
-   scope:"APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT",launch_validation_category_b64:"AwAAAA==",bundle_version:appleMode==="wrong-build"?"99999":"90111",
+   scope:"APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT",launch_validation_category_b64:realm==="production"?"AgAAAA==":"AwAAAA==",bundle_version:appleMode==="wrong-build"?"99999":release.signed_build,
    public_key_spki_b64:"AA==",receipt:Uint8Array.of(0),expires:now+60_000,receiptCreated:now,
    attestationPathScope:"APPLE_APPATTEST_PROTOCOL_PATH_VALIDITY_ONLY_NO_REVOCATION_ASSERTION",
    receiptScope:"APPLE_RECEIPT_SIGNATURE_PATH_FIELDS_AND_FRESH_SIGNED_COMMON_STATUS_ONLY_NO_ENROLLMENT",
@@ -168,17 +175,19 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
     trust:{release,grantIssuer:operator.publicKey,assertCurrent(){}},resolveSignedGrant:grantFor,now:()=>Date.now()+clockOffset};
    const originalOwner=createWatchMomentNativeReceiptOwner(selected);
    expect(await createWatchMomentNativeReceiptOwner().challenge(signal)).toBeNull();
-   if(scenario==="private-actor-dispatcher"){
+   if(scenario==="private-actor-dispatcher"||sharedRuntime){
     const [machine,preKey]=await Promise.all([0,1].map(()=>crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"])));
     const [preSpki,postSpki]=await Promise.all([preKey.publicKey,operator.publicKey].map(key=>crypto.subtle.exportKey("spki",key)));
     const [preFingerprint,postFingerprint]=await Promise.all([preSpki,postSpki].map(async raw=>toHex(await crypto.subtle.digest("SHA-256",raw))));
     const signerPkcs8=new Uint8Array(await crypto.subtle.exportKey("pkcs8",provider.privateKey));
-    const appEnv={DB:db,APNS_ENVIRONMENT:"sandbox",APNS_TEAM_ID:"fixture-team",APNS_KEY_ID:"fixture-key",APNS_TOKEN_ENCRYPTION_KEY:cipherKey,
-     APNS_PRIVATE_KEY:"-----BEGIN PRIVATE KEY-----\n"+btoa(String.fromCharCode(...signerPkcs8))+"\n-----END PRIVATE KEY-----"} as AppEnv;
+    const pem="-----BEGIN PRIVATE KEY-----\n"+btoa(String.fromCharCode(...signerPkcs8))+"\n-----END PRIVATE KEY-----";
+    const appEnv={DB:db,APNS_ENVIRONMENT:realm,APNS_TEAM_ID:sharedRuntime?"FIXTURE123":"fixture-team",APNS_KEY_ID:"fixture-key",APNS_TOKEN_ENCRYPTION_KEY:cipherKey,
+     ...(sharedRuntime?{APNS_SANDBOX_KEY_ID:"SANDBOX123",APNS_SANDBOX_PRIVATE_KEY:pem,
+      APNS_PRODUCTION_KEY_ID:"RELEASE123",APNS_PRODUCTION_PRIVATE_KEY:pem}:{APNS_PRIVATE_KEY:pem})} as AppEnv;
     const providerFetch=vi.fn(async(_input:RequestInfo|URL,_init?:RequestInit)=>new Response("{}",{status:200}));
     const role="watch_moment_alert" as const,installation=scope.installation,expiresAtMs=now+60_000;
     const corePair={pair_binding:"7".repeat(64),pair_generation:"01234567-89ab-4cde-8f01-234567890123",profile_binding:"8".repeat(32)};
-    const selection={consent_generation,registration_id,apns_token_sha256,apns_environment:"sandbox" as const,protected_release_receipt_sha256:scopeHash};
+    const selection={consent_generation,registration_id,apns_token_sha256,apns_environment:realm,protected_release_receipt_sha256:scopeHash};
     const preSign=vi.fn(async(frame:Uint8Array<ArrayBuffer>)=>new Uint8Array(await crypto.subtle.sign(signatureAlgorithm,preKey.privateKey,frame)));
     const postSign=vi.fn(async(frame:Uint8Array<ArrayBuffer>)=>{
      trace.push("post_key_signer");
@@ -264,6 +273,100 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
     catalogActive=true;
     expect(await realIssuer(leaseRequest,"protected-machine-fixture","install",1)).toBe(true);
     expect(leaseSigner).toHaveBeenCalledOnce();
+    if(sharedRuntime){
+     for(const sql of (ownerMapping+"\n"+markerSchema).replace(/^\s*--[^\n]*$/gm,"").trim()
+       .split(/(?<=;)\s*(?=CREATE (?:TABLE|INDEX|TRIGGER))/))if(sql.trim())await create(sql);
+     await db.prepare(`INSERT INTO shared_watch_moment_owners_v1 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)`)
+      .bind(credential.id,installation,1,scope.receiver,scope.incarnation,scope.epoch,scope.key_fingerprint,
+       corePair.pair_binding,corePair.pair_generation,corePair.profile_binding,ha_user_hash,device_id,realm,release.signed_build,
+       scopeHash,expiresAtMs).run();
+     await db.prepare("INSERT INTO protected_watch_registrations VALUES(?,?,?,?,?,?,0)")
+      .bind(installation,device_id,watchDispatchScopeBinding(scope),registration_id,cipher.nonce,apns_token_sha256).run();
+     const ownerSeal=await crypto.subtle.generateKey(cryptoAlgorithm,true,["sign","verify"]);
+     const ownerSealSpki=new Uint8Array(await crypto.subtle.exportKey("spki",ownerSeal.publicKey));
+     let revoked=false,wrongRole=false,wrongRealm=false,revokeWhenSigning=false;
+     const ports={
+      assertEnabled(){}, captureOwnerFence(){return ()=>{if(revoked)throw Error("synthetic owner withdrawn");};},
+      captureRegistrationFence(a:ProtectedWatchMomentActorAdmission,hash:string){
+       return a.scope.installation===installation&&a.deviceId===device_id&&hash===nonceHash?()=>{}:null;
+      },
+      async readRelease(digest:string){
+       if(digest!==scopeHash)return null;
+       return {role:wrongRole?"watch_smart_stack" as never:role,release:wrongRealm?{...release,
+        apns_environment:(realm==="sandbox"?"production":"sandbox") as typeof realm}:release,expiresAtMs,assertCurrent(){}};
+      },
+      actorConfig:()=>options,
+      ownerSnapshotSigner:{publicKeySpki:ownerSealSpki,assertCurrent(){},
+       async sign(frame:Uint8Array<ArrayBuffer>){
+        const signed=new Uint8Array(await crypto.subtle.sign(signatureAlgorithm,ownerSeal.privateKey,frame));
+        if(revokeWhenSigning)revoked=true;
+        return signed;
+       }},
+      providerFetch,
+     };
+     const nonceHash=await sha256Hex(cipher.nonce);
+     const authority=()=>createD1WatchMomentAuthority({...appEnv,WATCH_MOMENTS_OWNER:ns as never},ports)!;
+     const issue=async(action:ProtectedWatchMomentAction|"owner_snapshot",data:unknown,key=core.privateKey,changes:Record<string,unknown>={})=>{
+      const issued=Date.now(),claims={version:1,installation,credential_id:credential.id,machine_generation:1,action,
+       request_sha256:action==="owner_snapshot"?await sharedWatchOwnerRequestDigest(data):await protectedWatchMomentActorRequestSha256(action,data),
+       issued_at_ms:issued,submit_before_ms:issued+10_000,...changes};
+      return "v1."+base64Url(encode(claims).buffer)+"."+base64Url(await crypto.subtle.sign(signatureAlgorithm,key,sharedWatchMachineSigningBytes(claims)));
+     };
+     const enrollment=async(action:ProtectedWatchMomentAction,data:unknown,proof?:string)=>
+      runSharedWatchEnrollment(authority(),{DB:db},ctx,proof??await issue(action,data),action,canonical(data));
+     const publication=async(action:ProtectedWatchMomentAction,data:unknown,proof?:string)=>
+      createSharedWatchPublication({...ports,authority:authority()})(ctx,proof??await issue(action,data),action,canonical(data));
+     const ownerRequest={version:1,device_id,client_nonce:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer)};
+     const snapshot=async (data=ownerRequest,opaque?:string)=>authority().signOwnerSnapshot(ctx,opaque??await issue("owner_snapshot",data),canonical(data),signal);
+     const before=await snapshot();
+     expect(before?.payload).toMatchObject({installation,ha_user_hash,device_id,apns_environment:realm,
+      watch_build:release.signed_build,first_key_sha256:null,preference:{enabled:1,revision:1}});
+     const s=before!.signature_b64url;
+     const raw=Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+     expect(await crypto.subtle.verify(signatureAlgorithm,ownerSeal.publicKey,raw,sharedWatchOwnerSnapshotSigningBytes(before!.payload))).toBe(true);
+     expect(await snapshot({...ownerRequest,client_nonce:base64Url(new Uint8Array(32).buffer)},await issue("owner_snapshot",ownerRequest))).toBeNull();
+     expect((await enrollment("native_challenge",null,await issue("native_challenge",null,machine.privateKey))).status).toBe(403);
+     expect((await enrollment("native_challenge",null,await issue("native_challenge",null,core.privateKey,
+      {installation:"native-watch-lab-shared-runtime-"+(realm==="sandbox"?"b":"a")}))).status).toBe(403);
+     wrongRole=true;expect((await enrollment("native_challenge",null)).status).toBe(403);wrongRole=false;
+     wrongRealm=true;expect((await enrollment("native_challenge",null)).status).toBe(403);wrongRealm=false;
+     expect((await enrollment("pre_key_scope",ownerRequest.client_nonce)).status).toBe(200);
+     const event={version:"djc-watch-moment/1",event_type:"dj_moment_published",ha_install_id:installation,ha_user_hash,device_id,locale,
+      event_id:"generic-native-watch-event",session_id:"watch-session",moment_id:"watch-moment",created_at_ms:Date.now(),expires_at_ms:now+30_000};
+     expect((await publication("publication_challenge",event)).status).toBe(403);
+     const originalResponse=await enrollment("native_challenge",null);
+     expect(originalResponse.status).toBe(200);
+     const original=await originalResponse.json<WatchMomentNativeChallenge>();
+     const proof={version:1,operation_id:original.operation_id,key_id_b64,attestation_b64:"AA=="};
+     appleMode="rejected";expect((await enrollment("native_register",proof)).status).toBe(403);
+     appleMode="good";
+     const register=await enrollment("native_register",proof);expect(register.status).toBe(200);
+     const {state:_,expires_at_ms:__,...query}=await register.json<Record<string,unknown>>();
+     expect((await enrollment("native_status",query)).status).toBe(200);
+     expect((await snapshot())?.payload.first_key_sha256).toMatch(/^[a-f0-9]{64}$/);
+     expect((await publication("publication_challenge",{...event,ha_install_id:"another-installation"})).status).toBe(403);
+     expect((await publication("publication_challenge",{...event,device_id:"djconnect-watchos-ZZZZZZ654321"})).status).toBe(403);
+     expect((await publication("publication_challenge",{...event,ha_user_hash:"9".repeat(64)})).status).toBe(403);
+     expect(providerFetch).not.toHaveBeenCalled();
+     const answer=await publication("publication_challenge",event);expect(answer.status).toBe(200);
+     const ch=await answer.json<{audience:string;event_sha256:string;challenge:string;deadline_ms:number}>();
+     const frame=momentProducerTranscript(ch.audience,ch.event_sha256,ch.challenge,"send",ch.deadline_ms);
+     const signature=base64Url(await crypto.subtle.sign(signatureAlgorithm,core.privateKey,frame));
+     const command={event,challenge:ch.challenge,signature};
+     const accepted=await publication("publication_dispatch",command);expect(accepted.status).toBe(200);
+     expect(await accepted.json()).toMatchObject({state:"provider_accepted"});
+     expect(providerFetch).toHaveBeenCalledOnce();
+     const [target,init]=providerFetch.mock.calls[0]!;
+     expect(new URL(String(target)).origin).toBe(realm==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com");
+     expect(new Headers(init?.headers).get("apns-topic")).toBe("dev.djconnect.ios.watch");
+     expect(new Headers(init?.headers).get("apns-push-type")).toBe("alert");
+     expect((await publication("publication_dispatch",command)).status).toBe(403);
+     revokeWhenSigning=true;expect(await snapshot()).toBeNull();
+     expect(await snapshot()).toBeNull();
+     expect((await publication("publication_challenge",event)).status).toBe(403);
+     expect(providerFetch).toHaveBeenCalledOnce();
+     return;
+    }
     const send=(path:ProtectedWatchMomentAction,data:unknown)=>
      wireProof(path,data).then(cap=>forwardSharedWatchEnrollment(serving,cap,path,JSON.stringify(data)));
     const nonce=base64Url(Uint8Array.from({length:32},(_,i)=>i).buffer);

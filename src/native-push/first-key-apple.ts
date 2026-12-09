@@ -17,6 +17,15 @@ interface OriginalAppleKey {
 }
 const originals = new WeakMap<VerifiedFirstKeyApple, {key: Readonly<OriginalAppleKey>; transcript: Uint8Array; deadline: number}>();
 
+/** Read only the exact signed coordinates of a privately minted handle.
+ * It is still one-use for the owning enrollment transaction. */
+export function readVerifiedFirstKeyApplePolicy(value:unknown) {
+ if(value===null||typeof value!=="object")return null;
+ const original=originals.get(value as VerifiedFirstKeyApple);
+ if(!original||Date.now()>=Math.min(original.deadline,original.key.evidence_expires_at_ms,original.key.status_expires_at_ms))return null;
+ return JSON.parse(original.key.policy_json) as {bundle_version:string;verified_app_attest_environment?:string};
+}
+
 /** Only the actual verifier continuation below can produce this one-use input.
  * It is native key DATA, not a role grant, SDK admission or enrolled ACK. */
 export function consumeFirstKeyApple(value: unknown, transcript: Uint8Array, keyId: string): Readonly<OriginalAppleKey> | null {
@@ -33,6 +42,7 @@ export function consumeFirstKeyApple(value: unknown, transcript: Uint8Array, key
 export function createWidgetFirstKeyAppleVerifier(
 	policy: Readonly<NativeAppleEvidencePolicy>,
 	restoration?: Readonly<{originalChallengeExpiry: number}>,
+	recordProjectMacRealm = false,
 ): WidgetFirstKeyPolicy["verifyApple"] {
 	const selected = Object.freeze({
 		...policy,
@@ -40,6 +50,8 @@ export function createWidgetFirstKeyAppleVerifier(
 			Object.freeze([...policy.allowed_launch_validation_categories_b64]),
 	});
 	return async (attestation, keyId, transcript, expiresAt, signal) => {
+		if (recordProjectMacRealm && (selected.app_identifier !== "ZEML4LPXH4.dev.djconnect.mac" ||
+			selected.app_attest_environment !== "production" || selected.launch_validation_category_b64 !== "AwAAAA==")) return false;
 		const remaining = expiresAt - Date.now();
 		if (remaining <= 0 || signal.aborted) return false;
 		const deadline = AbortSignal.any([signal, AbortSignal.timeout(remaining)]);
@@ -54,7 +66,8 @@ export function createWidgetFirstKeyAppleVerifier(
                 key: Object.freeze({key_id_b64: keyId, public_key_spki_b64: evidence.public_key_spki_b64,
                     policy_json: canonical({profile: "host_wake_apple_assertion_properties_v2",
                         app_identifier: selected.app_identifier, bundle_version: evidence.bundle_version,
-                        launch_validation_category_b64: evidence.launch_validation_category_b64}),
+                        launch_validation_category_b64: evidence.launch_validation_category_b64,
+                        ...(recordProjectMacRealm?{verified_app_attest_environment:"production"}:{})}),
                     evidence_expires_at_ms: evidence.expires, status_expires_at_ms: evidence.statusExpiresAt,
                     receipt_certificates: evidence.receiptCertificates,
                     counter: 0 as const})});

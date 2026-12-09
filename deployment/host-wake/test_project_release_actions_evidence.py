@@ -4,7 +4,7 @@ from time import time_ns
 from dataclasses import replace
 from zipfile import ZipFile
 
-from project_release_actions_evidence import (CONTROLLER_BRANCH, CONTROLLER_PATH, SIGN_JOB, IndependentControllerProof,
+from project_release_actions_evidence import (CONTROLLER_BRANCH, CONTROLLER_PATH, MAC_WIDGET_PROFILES, SIGN_JOB, IndependentControllerProof,
                                               StableControllerPolicy, check_transport)
 from verified_iphone_release import REPOSITORY, REPOSITORY_ID, TEAM, ReleaseRejected, canonical, sha256
 
@@ -173,6 +173,40 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
             with self.assertRaisesRegex(ReleaseRejected, "unverified_exclusive_output_authority"):
                 check_transport(self.read, 79, 2, self.pin, lambda *_: replace(self.proof, **change))
 
+    def test_mac_widget_requires_protected_host_extension_pair_and_mixed_realms(self):
+        pin = replace(self.pin, profiles=MAC_WIDGET_PROFILES)
+        def proof(*_):
+            return replace(self.proof, profiles=pin.profiles)
+        base = self.mac()
+        for build in ("8392567", "8775143"):
+            host = base | {"build": build}
+            widget = host | {"profile": "macos_widget_internal", "roles": ["widgetkit"],
+                             "extension_bundle_id": "dev.djconnect.mac.track-insight-widget",
+                             "extension_executable_sha256": "6" * 64}
+            self.descriptor = host
+            self.package(extra_descriptors=(widget,))
+            self.assertEqual(len(check_transport(self.read, 79, 2, pin, proof)[2]), 2)
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, self.pin, self.verify)
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, self.verify)
+            for update in ({"apns_environment": "production"}, {"app_attest_environment": "development"},
+                           {"extension_bundle_id": "dev.djconnect.ios.track-insight-widget"},
+                           {"signed_executable_sha256": "9" * 64}, {"signed_artifact_sha256": "9" * 64},
+                           {"extension_executable_sha256": host["signed_executable_sha256"]},
+                           {"roles": ["ask_dj"]}, {"build": "9900221"}, {"device": "macmini"}):
+                with self.subTest(update=update):
+                    self.package(extra_descriptors=(widget | update,))
+                    with self.assertRaises(ReleaseRejected):
+                        check_transport(self.read, 79, 2, pin, proof)
+            self.package()
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, proof)
+            self.descriptor = widget
+            self.package()
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, proof)
+
     def test_ipad_same_family_allowed_but_not_mac_or_different_binary(self):
         phone = self.descriptor
         ipad = phone | {"platform": "ipados"}
@@ -293,7 +327,27 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseRejected, "unbound_watch_smart_stack_companion"):
             check_transport(self.read, 79, 2, self._watch_pin(), self._watch_verify)
 
-    def test_watch_moments_separate_parser_not_catalog_transport(self):
+    def test_watch_moments_exact_sealed_evidence_only_with_distinct_authority(self):
+        from project_release_actions_evidence import TESTFLIGHT_NATIVE_WATCH_PROFILES
+
+        host = self._testflight(build="9124925")
+        self.descriptor = self._watch_moments(host)
+        self.package()
+        pin = replace(self._testflight_pin(), profiles=TESTFLIGHT_NATIVE_WATCH_PROFILES)
+        verifier = lambda *coords: replace(self.verify(*coords), profiles=TESTFLIGHT_NATIVE_WATCH_PROFILES)
+        self.assertEqual(check_transport(self.read, 79, 2, pin, verifier)[2],
+                         (canonical(self.descriptor).decode("ascii"),))
+        with self.assertRaisesRegex(ReleaseRejected, "unverified_exclusive_output_authority"):
+            check_transport(self.read, 79, 2, pin, self._watch_verify)
+        self.package(extra_descriptors=(self._watch_stack(host),))
+        with self.assertRaisesRegex(ReleaseRejected, "invalid_project_release_descriptors"):
+            check_transport(self.read, 79, 2, pin, verifier)
+        self.descriptor = self._watch_moments(host, signed_capability="not-proven")
+        self.package()
+        with self.assertRaisesRegex(ReleaseRejected, "unproven_watch_native_moments_projection"):
+            check_transport(self.read, 79, 2, pin, verifier)
+
+    def test_watch_moments_projection_cannot_enter_smart_stack_transport(self):
         from project_release_actions_evidence import validate_watch_moments_projection
         host = self._testflight(build="9124925")
         moment = self._watch_moments(host)

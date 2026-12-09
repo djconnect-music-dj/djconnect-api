@@ -1,0 +1,89 @@
+import {createExecutionContext,env} from "cloudflare:test";
+import {expect,it,vi} from "vitest";
+import worker from "../src/index";
+import fixture from "./mounted-core-private-activity-bridge.json";
+import {ACTIVITY_PLAYBACK_UPDATE_PATH} from "../src/live-activity/ordinary-update";
+import {ACTIVITY_PLAYBACK_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
+import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
+import {issueInstallToken} from "../src/repositories/installTokens";
+import {seal} from "../src/surface-push/crypto";
+import {canonical} from "../src/surface-push/wire";
+import {activityTargetTokenAAD} from "../src/live-activity/ordinary-target";
+import installation from "../migrations/0002_install_tokens.sql?raw";
+import distributions from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
+import pairing from "../migrations/0027_native_paired_transport.sql?raw";
+import targets from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import updates from "../migrations/0038_ordinary_activity_updates.sql?raw";
+
+it("dispatches the exact signed live playback vector emitted by mounted Python Core",async()=>{
+ for (const migration of [installation,distributions,pairing,targets,updates])
+  for (const sql of migration.replace(/^--.*$/gm,"").split(";").map(line=>line.trim()).filter(Boolean))
+   await env.DB.prepare(sql).run();
+ const {proof,challenge,original,pairedOriginal,roleSPKI,coreSPKI,token}=fixture;
+ const credential=await issueInstallToken(env.DB,{ha_install_id:"synthetic-ha"});
+ const foreign=await issueInstallToken(env.DB,{ha_install_id:"isolated-ha"});
+ const build="90691", source="d".repeat(40), artifact="e".repeat(64);
+ const receiptJSON=canonical({schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
+  signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:source,signed_artifact_sha256:artifact,
+  distribution:"testflight",aps_environment_entitlement:"production",app_attest_environment_entitlement:"production",device_families:[1,2],
+  activitykit_playback_update_scope:ACTIVITY_PLAYBACK_SCOPE});
+ const receiptDigest=await sha256Hex(receiptJSON);
+ await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+  .bind(build,"1",source,"dev.djconnect.ios",build,"ZEML4LPXH4","testflight","production",artifact,receiptDigest,receiptJSON,1,1).run();
+ const transport=original.transport_operation_id, expiry=original.original_activity_expires_at_ms;
+ const appleDigest=await sha256Hex("synthetic retained Apple key");
+ const pairReceipt=canonical({version:1,state:"registered",audience:"djconnect-installation-paired-transport",
+  operation_id:transport,install_credential_id:credential.id,ha_install_id:"synthetic-ha",evidence_expires_at_ms:expiry,
+  client_type:"ios",apns_environment:"production",pairing_generation:pairedOriginal.pairing_generation,
+  core_key_thumbprint:pairedOriginal.core_key_thumbprint});
+ await env.DB.prepare(`INSERT INTO native_paired_transport_originals(credential_id,credential_hash,ha_install_id,operation_id,
+  pairing_generation,pair_binding,original_json,challenge_json,challenge_expires_at_ms,core_public_spki,apple_key_sha256,
+  receipt_json,evidence_expires_at_ms,distribution_receipt_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  .bind(credential.id,credential.tokenHash,"synthetic-ha",transport,pairedOriginal.pairing_generation,pairedOriginal.pair_binding,
+   canonical(pairedOriginal),"{}",expiry,coreSPKI,appleDigest,pairReceipt,expiry,receiptDigest).run();
+ await env.DB.prepare("INSERT INTO ordinary_activity_roles VALUES(?,?,?,?,?,?,?)")
+  .bind(credential.id,transport,roleSPKI,original.role_core_key_thumbprint,appleDigest,1,"fixture-role").run();
+ const rawOriginal=canonical(original), tokenKey=base64Encode(new Uint8Array(32).fill(23));
+ const sealed=await seal(token,tokenKey,activityTargetTokenAAD(credential.id,rawOriginal));
+ await env.DB.prepare("INSERT INTO ordinary_activity_targets VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+  .bind(credential.id,transport,original.activity_id,original.operation_id,original.consent_generation,original.session_binding_sha256,
+   "{}",rawOriginal,base64Url(canonical({presentationID:original.presentation_id})),receiptDigest,expiry,sealed.ciphertext,sealed.nonce).run();
+ // Cross-runtime handoff starts immediately after the challenge Core was given.
+ // The separate route tests cover actual challenge minting, without inserting a row.
+ const command=proof.request;
+ const pin=await sha256Hex(canonical(command));
+ expect(pin).toBe(challenge.request_sha256);
+ await env.DB.prepare(`INSERT INTO ordinary_activity_update_attempts(credential_id,transport_operation_id,activity_id,operation_id,
+  consent_generation,revision,source_timestamp,activity_expires_at_ms,request_json,challenge_json,deadline_ms,state)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending')`).bind(credential.id,transport,original.activity_id,command.operation_id,
+  original.consent_generation,command.revision,Math.floor(command.source_observed_at_ms/1000),expiry,pin,canonical(challenge),challenge.deadline_ms).run();
+ const syntheticKey=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign"]);
+ const pem=base64Encode(await crypto.subtle.exportKey("pkcs8",syntheticKey.privateKey));
+ const bindings={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_ACTIVITYKIT_ENABLED:"1",
+  ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY:tokenKey,ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_KEY_ID:"ABCDEFGHIJ",
+  ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`};
+ const send=(canonicalProof:typeof proof,bearer=credential.token)=>worker.fetch(
+  new Request("https://api.djconnect.dev"+ACTIVITY_PLAYBACK_UPDATE_PATH,{method:"POST",
+   headers:{authorization:"Bearer "+bearer,"content-type":"application/json"},body:canonical(canonicalProof)}),bindings,createExecutionContext());
+ const provider=vi.spyOn(globalThis,"fetch").mockImplementation(async (url,init)=>{
+  expect(String(url)).toBe("https://api.push.apple.com/3/device/"+token);
+  expect(JSON.parse(String(init?.body)).aps["content-state"]).toMatchObject({schema:"djc_activity_playback/1",
+   presentation_id:original.presentation_id,presentation_generation:original.presentation_generation,playback:command.playback});
+  console.log("DJC_CAPTURE_ACTIVITY_APNS="+String(init?.body));
+  console.log("DJC_CAPTURE_ACTIVITY_ROUTE="+JSON.stringify({origin:new URL(String(url)).origin,
+   topic:new Headers(init?.headers).get("apns-topic"),type:new Headers(init?.headers).get("apns-push-type"),
+   verification:"qualified retained target and synthetic production provider; no egress"}));
+  return new Response(null,{status:200});
+ });
+ try {
+  expect((await send(proof,foreign.token)).status).toBe(503);
+  const changed={...proof,request:{...command,playback:{...command.playback,position_ms:999}}};
+  expect((await send(changed)).status).toBe(503);
+  expect(provider).not.toHaveBeenCalled();
+  const result=await send(proof);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toMatchObject({state:"provider_accepted",operation_id:command.operation_id});
+  expect((await send(proof)).status).toBe(503);
+  expect(provider).toHaveBeenCalledTimes(1);
+ } finally {provider.mockRestore();}
+});

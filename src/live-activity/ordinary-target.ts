@@ -2,7 +2,7 @@ import { base64Url, sha256Hex } from "../crypto";
 import { authenticateInstallation } from "../native-push/installation-publisher";
 import { readFirstKeyBody } from "../native-push/first-key-service";
 import { widgetInstallationTarget } from "../native-push/installation-policy";
-import { ACTIVITY_UPDATE_SCOPE, ordinaryPairedMobileDistributionSQL, selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
+import { ACTIVITY_PLAYBACK_SCOPE, ordinaryPairedMobileDistributionSQL, selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
 import { seal } from "../surface-push/crypto";
 import { bytes, closed } from "../surface-push/issuer-wire";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
@@ -25,7 +25,7 @@ const samePair = (requireCurrentDistribution: boolean) => `EXISTS(SELECT 1 ${pai
 const roleScope = "credential_id=? AND transport_operation_id=?";
 const targetScope = roleScope+" AND activity_id=?";
 const attemptScope = roleScope+" AND operation_id=?";
-const eligibleDistribution = "EXISTS(SELECT 1 FROM ordinary_host_wake_distributions WHERE signed_receipt_sha256=? AND retired=0)";
+const eligibleDistribution = "EXISTS(SELECT 1 FROM ordinary_host_wake_distributions WHERE signed_receipt_sha256=? AND receipt_json=? AND retired=0)";
 const openAttempt = `EXISTS(SELECT 1 FROM ordinary_activity_target_attempts WHERE ${attemptScope}
  AND original_json=? AND challenge_json=? AND deadline_ms>${sqlNow})`;
 const notClosed = `NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals WHERE ${roleScope} AND consent_generation=?)
@@ -201,7 +201,8 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
      launch_validation_category_b64:appPolicy.launch_validation_category_b64},w);
    need(counter!==null && live());
    const release = await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:build,expiresAt:challenge.deadline_ms},now));
-   need(original.update_scope===undefined || release.activitykitUpdateScope===ACTIVITY_UPDATE_SCOPE);
+   need(original.update_scope===undefined || (original.update_scope===ACTIVITY_PLAYBACK_SCOPE
+    ? release.activitykitPlaybackUpdateScope===original.update_scope : release.activitykitUpdateScope===original.update_scope));
    const attributes = decodeAttributes(input.attributes_utf8_b64u,original.presentation_id);
    need(await w.run(()=>spkiDigest(attributes))===original.attributes_utf8_sha256 &&
     typeof input.apns_token==="string" && /^(?:[a-f0-9]{2}){16,2048}$/.test(input.apns_token));
@@ -230,7 +231,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
      WHERE ?=0 AND apple_counter=? AND apple_counter<excluded.apple_counter AND apple_key_sha256=excluded.apple_key_sha256
       AND role_core_public_key_spki_b64=excluded.role_core_public_key_spki_b64 AND role_core_key_thumbprint=excluded.role_core_key_thumbprint`)
      .bind(...identity,input.role_core_public_key_spki_b64,original.role_core_key_thumbprint,pair.apple_key_sha256,counter,claim,
-      ...pairGuard,...attemptGuard,distributionDigest,...targetState,...closure,...roleArguments,challenge.first_role ? 1 : 0,role?.apple_counter??0),
+      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,...targetState,...closure,...roleArguments,challenge.first_role ? 1 : 0,role?.apple_counter??0),
     db.prepare(`INSERT INTO ordinary_activity_targets(credential_id,transport_operation_id,activity_id,registration_operation_id,
      consent_generation,session_binding_sha256,immutable_scope_json,original_json,attributes_utf8_b64u,distribution_receipt_sha256,
      expires_at_ms,token_ciphertext,token_nonce)
@@ -242,7 +243,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
      WHERE registration_operation_id=? AND immutable_scope_json=excluded.immutable_scope_json`)
      .bind(...target,original.operation_id,original.consent_generation,original.session_binding_sha256,persistentScope,originalJSON,
       input.attributes_utf8_b64u,distributionDigest,original.original_activity_expires_at_ms,encrypted.ciphertext,encrypted.nonce,
-      ...pairGuard,...attemptGuard,distributionDigest,...targetState,...closure,...identity,claim,counter,original.expected_registration_operation_id),
+      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,...targetState,...closure,...identity,claim,counter,original.expected_registration_operation_id),
    ]));
    need(write.meta.changes===1 && live() && w.check()<challenge.deadline_ms);
    return Response.json({version:1,state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,

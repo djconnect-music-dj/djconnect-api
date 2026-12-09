@@ -74,6 +74,23 @@ class OrdinarySignedDistributionTests(unittest.TestCase):
                 run, docs = distribution_fixture(overrides={field: value})
                 verify_ordinary_distribution_ingest(run, docs.__getitem__)
 
+    def test_private_and_neutral_scopes_are_independently_signed(self):
+        neutral = {"activitykit_update_scope": "neutral_existing_activity_v1"}
+        direct = {"activitykit_playback_update_scope": "private_existing_activity_playback_v1"}
+        for platform in (False, True):
+            for signed in (neutral, direct, neutral | direct):
+                run, docs = distribution_fixture(testflight=platform, overrides=signed)
+                write = verify_ordinary_distribution_ingest(run, docs.__getitem__)
+                receipt = decode(write.parameters[10].encode("ascii"))
+                for key in neutral | direct:
+                    self.assertEqual(receipt.get(key), signed.get(key))
+        for bad in ({"activitykit_update_scope": direct["activitykit_playback_update_scope"]},
+                    {"activitykit_playback_update_scope": neutral["activitykit_update_scope"]},
+                    {"activitykit_playback_update_scope": list(direct.values())}):
+            run, docs = distribution_fixture(overrides=neutral | direct | bad)
+            with self.assertRaisesRegex(ReleaseRejected, "distribution_activitykit_scope_mismatch"):
+                verify_ordinary_distribution_ingest(run, docs.__getitem__)
+
     def test_fails_closed_for_wrong_entitlement_team_workflow_source_or_device_family(self):
         for changes in ({"aps_environment_entitlement": "development"}, {"signed_team_id": "ABCDEFGHIJ"},
                         {"relay_source_sha": "f" * 40}, {"device_families": [1, 1]}, {"device_families": [True, 2]}):

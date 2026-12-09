@@ -8,6 +8,10 @@ const unavailable = "host_wake_ordinary_distribution_unavailable";
 const team = "ZEML4LPXH4";
 const bundle = "dev.djconnect.ios";
 export const ACTIVITY_UPDATE_SCOPE = "neutral_existing_activity_v1";
+export const ACTIVITY_PLAYBACK_SCOPE = "private_existing_activity_playback_v1";
+export type ActivityUpdateScope = typeof ACTIVITY_UPDATE_SCOPE | typeof ACTIVITY_PLAYBACK_SCOPE;
+export const isActivityUpdateScope = (value:unknown):value is ActivityUpdateScope =>
+  value === ACTIVITY_UPDATE_SCOPE || value === ACTIVITY_PLAYBACK_SCOPE;
 
 /** Use with the original retained pair as p, including in the last write/read fence. */
 export const ordinaryPairedMobileDistributionSQL = `EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
@@ -58,7 +62,9 @@ export async function selectOrdinarySignedDistribution(db: D1Database, witness: 
   Array.isArray(families) && families.includes(platform === "ios" ? 1 : 2) && now() < expiresAt, unavailable, 503);
  return Object.freeze({team, bundle, platform, environment, build, distribution, signedArtifactSha256: found.artifact_sha256,
   signedEnvironmentReceiptSha256: found.signed_receipt_sha256,
-  activitykitUpdateScope: receipt.activitykit_update_scope === ACTIVITY_UPDATE_SCOPE ? ACTIVITY_UPDATE_SCOPE : null});
+  canonicalReceiptJSON: found.receipt_json,
+  activitykitUpdateScope: receipt.activitykit_update_scope === ACTIVITY_UPDATE_SCOPE ? ACTIVITY_UPDATE_SCOPE : null,
+  activitykitPlaybackUpdateScope: receipt.activitykit_playback_update_scope === ACTIVITY_PLAYBACK_SCOPE ? ACTIVITY_PLAYBACK_SCOPE : null});
 }
 
 export interface OrdinaryHostWakeProvider extends ProviderConfiguration {

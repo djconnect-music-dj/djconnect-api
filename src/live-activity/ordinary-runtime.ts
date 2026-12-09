@@ -8,7 +8,7 @@ import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-w
 import {ACTIVITY_APNS_TOPIC,ACTIVITY_END_PATH,createOrdinaryActivityEndHttp,type ActivityProvider} from "./ordinary-end";
 import {ACTIVITY_ROLE,ACTIVITY_TARGET_PREFIX} from "./ordinary-target-wire";
 import {createOrdinaryActivityTargetHttp} from "./ordinary-target";
-import {ACTIVITY_UPDATE_PATH,createOrdinaryActivityUpdateHttp} from "./ordinary-update";
+import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,createOrdinaryActivityUpdateHttp} from "./ordinary-update";
 
 interface OrdinaryActivityEnvironment extends AppEnv {
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
@@ -123,7 +123,8 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
    if (path.startsWith(ACTIVITY_TARGET_PREFIX)) {
     return await createOrdinaryActivityTargetHttp(db,encryptionKey,current,admitRealm)(request) ?? unavailable();
    }
-   if (path===ACTIVITY_UPDATE_PATH || path===ACTIVITY_UPDATE_PATH+"/challenge") {
+   if (path===ACTIVITY_UPDATE_PATH || path===ACTIVITY_UPDATE_PATH+"/challenge" ||
+       path===ACTIVITY_PLAYBACK_UPDATE_PATH || path===ACTIVITY_PLAYBACK_UPDATE_PATH+"/challenge") {
     return await createOrdinaryActivityUpdateHttp(db,providers,encryptionKey,current)(request) ?? unavailable();
    }
    if (path===ACTIVITY_END_PATH || path.startsWith(ACTIVITY_END_PATH+"/")) {
