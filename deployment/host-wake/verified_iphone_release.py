@@ -100,6 +100,18 @@ def github_read(path):
     """Fixed official repository endpoints, using the operator's existing gh session."""
     require(path.startswith(f"repos/{REPOSITORY}/actions/") or
             path.startswith(f"repos/{REPOSITORY}/environments/"), "unexpected_provider_path")
+    return _github_read_permitted(path)
+
+
+def project_release_github_read(path):
+    if path == "installation/repositories?per_page=2":
+        # Exact token-scope proof used by the existing protected Actions job.
+        # Successful provider response is still validated by the controller port.
+        return _github_read_permitted(path)
+    return github_read(path)
+
+
+def _github_read_permitted(path):
     env = {k: v for k, v in os.environ.items() if k != "GH_DEBUG"}
     env["GH_PROMPT_DISABLED"] = "1"
     try:
@@ -111,7 +123,7 @@ def github_read(path):
     return result.stdout
 
 
-def artifact_document(read, artifacts, name, filename, run):
+def artifact_document(read, artifacts, name, filename, run, *, expected_branch="main"):
     hits = [item for item in artifacts if isinstance(item, dict) and item.get("name") == name]
     require(len(hits) == 1, "missing_or_ambiguous_artifact")
     item = hits[0]
@@ -121,7 +133,7 @@ def artifact_document(read, artifacts, name, filename, run):
         type(artifact_id) is int and artifact_id > 0 and item.get("expired") is False and
         producer.get("id") == run["id"] and producer.get("head_sha") == run["head_sha"] and
         producer.get("repository_id") == REPOSITORY_ID and
-        producer.get("head_repository_id") == REPOSITORY_ID and producer.get("head_branch") == "main" and
+        producer.get("head_repository_id") == REPOSITORY_ID and producer.get("head_branch") == expected_branch and
         fits(item.get("digest"), r"sha256:[a-f0-9]{64}") and
         type(item.get("size_in_bytes")) is int and 1 <= item["size_in_bytes"] <= 131_072,
         "untrusted_artifact_metadata",
