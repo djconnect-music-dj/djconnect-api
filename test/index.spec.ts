@@ -9,7 +9,7 @@ import appMomentOwnerMigration from "../migrations/0021_app_moment_owner.sql?raw
 import ordinaryPushRevocations from "../migrations/0024_ordinary_push_revocations.sql?raw";
 import ordinaryPushReceiptCapability from "../migrations/0025_ordinary_push_receipt_capability.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
-import { readStoredWatchAskCandidate } from "../src/repositories/registrations";
+import { readStoredWatchAskCandidate } from "../src/native-push/watch-ask-stored-candidate";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
 import type { Registration } from "../src/types";
