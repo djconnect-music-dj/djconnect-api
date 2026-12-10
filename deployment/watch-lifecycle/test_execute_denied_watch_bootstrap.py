@@ -27,6 +27,7 @@ class ExecuteBootstrapTests(unittest.TestCase):
         self.records={}
         self.response_status=200
         self.revoke_on_tls=False
+        self.change_fence_on_tls=None
         self.bad_namespace=False
         self.account=digest(canonical(["DJC-WATCH-RESERVATION-ACCOUNT-V1",ACCOUNT]))
         self.rows=[{"name":name,"worker_id":str(idx+1)*32,"closed":EMPTY} for idx,name in enumerate(NAMES)]
@@ -130,6 +131,8 @@ class ExecuteBootstrapTests(unittest.TestCase):
             status=t.response_status
             def connect(self):
                 if t.revoke_on_tls: t.owner=False
+                if t.change_fence_on_tls is not None:
+                    t.change_fence_on_tls()
             def close(self): pass
             def getresponse(self): return self
             def getheader(self,k,d): return "application/json" if k=="Content-Type" else d
@@ -192,6 +195,29 @@ class ExecuteBootstrapTests(unittest.TestCase):
             self.submit()
         self.assertEqual(self.posts,[])
         self.assertEqual(list(self.records.values()),["unknown"])
+
+    def test_fence_change_on_tls_stops_before_first_send(self):
+        for index, field in ((0,"exclusive_control_current"),(1,"no_bindings_empty_state"),
+                             (2,"no_routes_previews_or_external_egress")):
+            with self.subTest(row=index,field=field):
+                self.setUp()
+                worker=self.rows[index]["worker_id"]
+                self.change_fence_on_tls=lambda: self.states.__setitem__(worker,replace(self.states[worker],**{field:False}))
+                with self.assertRaisesRegex(ValueError,"BOOTSTRAP_EFFECT_UNCERTAIN_STOP_STATUS_ONLY"):
+                    self.submit()
+                self.assertEqual(self.posts,[])
+                self.assertEqual(list(self.records.values()),["unknown"])
+
+    def test_prior_worker_changes_during_second_tls(self):
+        worker=self.rows[0]["worker_id"]
+        def change():
+            if len(self.posts)==1:
+                self.states[worker]=replace(self.states[worker],namespace_id="f"*32)
+        self.change_fence_on_tls=change
+        with self.assertRaisesRegex(ValueError,"BOOTSTRAP_EFFECT_UNCERTAIN_STOP_STATUS_ONLY"):
+            self.submit()
+        self.assertEqual(self.posts,[worker])
+        self.assertEqual(list(self.records.values()),["confirmed","unknown"])
 
     def test_wrong_namespace_halts_before_broker_no_retry(self):
         self.bad_namespace=True
