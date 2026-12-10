@@ -173,15 +173,18 @@ def execute_review(*, gh, requested, target_bytes, effects=None, now_ms,
     for slot in slots:
         current()
         need(effects.journal(slot)=="unseen","BOOTSTRAP_PREVIOUS_ATTEMPT_STATUS_ONLY")
-    for row in workers:
-        empty(row)
+    def require_transition_fence(index):
+        # The independent reader must attest that its exclusive route and writer
+        # fence remains held, not just report successive Cloudflare snapshots.
+        for earlier, state in zip(workers[:index], retained, strict=True):
+            need(observe(earlier)==state,"BOOTSTRAP_PRIOR_WORKER_CHANGED")
+        for pending in workers[index:]:
+            empty(pending)
+
     retained=[]
     namespaces=set()
     for i, (row, slot, (member,(sha,klass))) in enumerate(zip(workers[:2],slots,selected.items())):
-        for older,state in zip(workers[:i],retained):
-            need(observe(older)==state,"BOOTSTRAP_PRIOR_WORKER_CHANGED")
-        empty(workers[2])
-        empty(row)
+        require_transition_fence(i)
         current()
         try:
             need(effects.burn_once(slot,approved) is True,"BOOTSTRAP_NO_RETRY_JOURNAL_UNAVAILABLE")
@@ -194,9 +197,13 @@ def execute_review(*, gh, requested, target_bytes, effects=None, now_ms,
                     (slot,row["worker_id"],intent,approved.writer_principal)
                  and type(lease.expires_at_ms) is int and lease.expires_at_ms<=approved.expires_at_ms,
                  "BOOTSTRAP_SCOPED_WRITE_CUSTODY_UNAVAILABLE")
+            def just_before_send():
+                require_transition_fence(i)
+                current(lease)
+
             current(lease)
             version=_post(lease,request=_request_body(member,klass,code[member]),
-                          current=lambda: current(lease),connect=connect)
+                          current=just_before_send,connect=connect)
             state=observe(row)
             need(state.versions==(version,) and state.active_version==version and
                  _identifier(UUID,state.deployment_id) and _identifier(ACCOUNT,state.namespace_id)
