@@ -98,9 +98,10 @@ async function verified(token:string,policy:ReviewedMachineAccess,resolve:Return
  };
  if(!current())return null;
  const key=await bounded(resolve(h.kid,signal),signal);
- if(!key||key.type!=="public"||key.algorithm.name!=="RSASSA-PKCS1-v1_5"||
-  (key.algorithm as RsaHashedKeyAlgorithm).hash.name!=="SHA-256"||
-  (key.algorithm as RsaHashedKeyAlgorithm).modulusLength<2048||!await bounded(crypto.subtle.verify(
+ const algorithm=key?.algorithm as {name:string;hash?:{name:string};modulusLength?:number}|undefined;
+ if(!key||key.type!=="public"||algorithm?.name!=="RSASSA-PKCS1-v1_5"||algorithm.hash?.name!=="SHA-256"||
+  !Number.isSafeInteger(algorithm.modulusLength)||(algorithm.modulusLength??0)<2048||
+  !await bounded(crypto.subtle.verify(
    "RSASSA-PKCS1-v1_5",key,b64(signature),encoder.encode(header+"."+payload)),signal)||!current())return null;
  return current;
 }

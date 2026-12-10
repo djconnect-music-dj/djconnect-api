@@ -3262,7 +3262,7 @@ def ordinary_mac_exception_retirement_delta():
 
 
 INTEGRATED_FIVE_PUSH_PATH = 'docs/rendezvous/integrated-five-push-source-delta-v1.json'
-INTEGRATED_FIVE_PUSH_PIN = '0b603d79268a6438ce80544f124fedbd0a3136de48cf94e4f63dd6a86e834823'
+INTEGRATED_FIVE_PUSH_PIN = 'daedb4cf3e187d4a2e20b6ceea354778758d8b7acb4edcb51a92537fbb945d8c'
 INTEGRATED_FIVE_PUSH_PARENT = '81ba4dbaba8dfc4fe590514464cddc8a9cf1d38f'
 INTEGRATED_FIVE_PUSH_ROLES = ('changes', 'reference_changes', 'historical_changes',
                              'source_additions', 'reference_additions')

@@ -273,7 +273,7 @@
     "test/ordinary-activitykit-update-runtime.spec.ts": "c3b6277a09a31bbf2d1235b38e72c11f3971edddf2fa615facc3fdcf3318f331",
     "test/project-watch-release.spec.ts": "916eb5fdd1db3d39d3b64553d1dbc96c23a2aece4d0b7e9c28b0c85427b21a43",
     "test/surface-provider.spec.ts": "8805fbca96e8d8236024f771dc5e5a2205c6f2ea7dd2c77257d0b8b1f248c9fa",
-    "docs/rendezvous/integrated-five-push-source-delta-v1.json": "0b603d79268a6438ce80544f124fedbd0a3136de48cf94e4f63dd6a86e834823"
+    "docs/rendezvous/integrated-five-push-source-delta-v1.json": "daedb4cf3e187d4a2e20b6ceea354778758d8b7acb4edcb51a92537fbb945d8c"
   },
   "schema_version": 1,
   "secret_names": [
@@ -489,7 +489,7 @@
     "src/native-push/project-widget-role.ts": "f0b4d5f4b5a19073993e6733e8f49defeb02c770cb8383f1e752fc44390e1c70",
     "src/watch-lifecycle/moment-release-policy.ts": "1c830b4d98b4b10b1e495ef33295c161a594ff872e30621f5ace1f64a532de1c",
     "src/watch-lifecycle/project-watch-release.ts": "4553c79e36f56351adc605bcfa6dddc8a9dee0b842b9b5ecb4cf192aa8c0cd1a",
-    "src/watch-lifecycle/shared-watch-machine-ingress.ts": "ab46f47c05118bd364fca2efabc6914e5911530acb6fd6dba7142302f4f00fcf",
+    "src/watch-lifecycle/shared-watch-machine-ingress.ts": "8011c132b2da47661e0860d0237e43bb9cb922bda43a73a8e57cb873c4641720",
     "src/watch-lifecycle/shared-watch-moment-runtime.ts": "9fbc9f01e8837a36e7242457232304bd0ca4a400ba40f4933f10e08886274b6e",
     "src/watch-lifecycle/shared-watch-owner-projection.ts": "553952daf1e06ac0c6618eada574b742635f3b5b4b14cb9f708f2e37b2801375",
     "src/watch-lifecycle/shared-watch-reviewed-assembly.ts": "7c3c43d252c66b2db9561454e76d02d3eef0407793c47be430f9dde10e448f3a"
@@ -648,8 +648,8 @@
     "ordinary_mac_mini_40589_profile_source_map_sha256": "c29f974cf9d3f8c5d69338a3b75bfd87f1edcf0b95b7c4fbcc72676c26c0e503",
     "ordinary_macos_device_exception_retirement_delta_sha256": "e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178",
     "ordinary_macos_device_exception_retirement_source_map_sha256": "51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4",
-    "integrated_five_push_delta_sha256": "0b603d79268a6438ce80544f124fedbd0a3136de48cf94e4f63dd6a86e834823",
-    "integrated_five_push_source_map_sha256": "2a9d9371f4923fe83c752f67feb3641dbbf0287806a9fede32589ee915f5b0ee"
+    "integrated_five_push_delta_sha256": "daedb4cf3e187d4a2e20b6ceea354778758d8b7acb4edcb51a92537fbb945d8c",
+    "integrated_five_push_source_map_sha256": "c7f45f589bed3334b9bf074776ba8312c8315063228abbdc52c1a7a36390bb1e"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
