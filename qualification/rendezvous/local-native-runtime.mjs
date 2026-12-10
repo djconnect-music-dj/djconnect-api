@@ -945,7 +945,7 @@ async function macExceptionRetirementLayer(){
  return delta;
 }
 const integratedFivePushPath='docs/rendezvous/integrated-five-push-source-delta-v1.json';
-const integratedFivePushPin='5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d';
+const integratedFivePushPin='fb0546cc382eca5a05d5ae281792fbbd5d0febffe0493748337c122274dd0d3d';
 const integratedFivePushRoles=['changes','reference_changes','historical_changes','source_additions','reference_additions'];
 async function integratedFivePushLayer(){
  const raw=await readFile(join(repo,integratedFivePushPath));need(sha(raw)===integratedFivePushPin);
@@ -960,9 +960,37 @@ async function integratedFivePushLayer(){
  need(new Set(names).size===names.length && !names.includes(integratedFivePushPath));
  return delta;
 }
+const appleProjectIntakePath='docs/rendezvous/apple-project-intake-source-delta-v1.json';
+const appleProjectIntakePin='726966c3cd77b14fdca41f76e74fb618fbd811e0af8849cbea2eb7f6742e9273';
+const appleProjectIntakeInputs={"changes":["src/live-activity/ordinary-runtime.ts","src/live-activity/ordinary-update.ts","src/native-push/installation-dispatch.ts"],"reference_changes":["deployment/host-wake/PROJECT_RELEASE_ACTIONS_BRIDGE.md","deployment/host-wake/project_release_actions_evidence.py","deployment/host-wake/test_project_release_actions_evidence.py","qualification/apple-project-release/MAC_WIDGET_ROLE.md","qualification/rendezvous/api-41-source-delta.check.mjs","scripts/test_rendezvous_deployment_plan.py","src/native-push/project-release-catalog.ts","test/native-installation-surface.spec.ts","test/ordinary-activitykit-update-runtime.spec.ts"],"source_additions":["src/native-push/project-mac-widget-role-status.ts"],"reference_additions":["deployment/host-wake/project_release_catalog_writer.py","deployment/host-wake/project_release_controller_authority.py","deployment/host-wake/test_project_release_catalog_writer.py"]};
+async function appleProjectIntakeLayer(){
+ const raw=await readFile(join(repo,appleProjectIntakePath));need(sha(raw)===appleProjectIntakePin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+      'effective_source_map_sha256','production_effect_authorized','migration_authorized',...Object.keys(appleProjectIntakeInputs)]) &&
+      delta.schema_version===1 && delta.scope==='EXACT_APPLE_PROJECT_INTAKE_SOURCE_ONLY_NOT_ACTIVATION' &&
+      delta.base_source==='3c90c96e66021cbaa5ace8a7d1d2753feec66b8a' &&
+      delta.baseline_source_map_sha256==='ccce0eae3b57192223e5ffcb8cb93e3dd6bddb66e9d9b11fc87a4450a94c39eb' &&
+      delta.effective_source_map_sha256==='58fe379032e16191d0a552212f2b6454ee1eb6953920034ec5de33499eeb354b' &&
+      delta.production_effect_authorized===false && delta.migration_authorized===false);
+ for(const [role,names] of Object.entries(appleProjectIntakeInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeAppleProjectIntake(name,delta){
+ need(!name.includes('..')&&!name.startsWith('/'));
+ const raw=await readFile(join(repo,name));
+ if(!appleProjectIntakeInputs.changes.includes(name)&&!appleProjectIntakeInputs.reference_changes.includes(name))return raw;
+ delta??=await appleProjectIntakeLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after && change.after!==change.before &&
+      typeof change.previous_bytes_b64==='string' && change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before);
+ return previous;
+}
 async function readBeforeIntegratedFivePush(name,delta){
  need(!name.includes('..')&&!name.startsWith('/'));
- const raw=await readFile(join(repo,name));delta??=await integratedFivePushLayer();
+ const raw=await readBeforeAppleProjectIntake(name);delta??=await integratedFivePushLayer();
  for(const role of integratedFivePushRoles.slice(0,3)){
   if(!Object.hasOwn(delta[role],name))continue;
   const change=delta[role][name];
@@ -1310,6 +1338,25 @@ export async function sourceSnapshot(){
  const sharedAlert=await sharedAlertProviderLayer();
  const integrated=await integratedFivePushLayer();
  need(publishedPlan.activation_allowed===false && publishedPlan.approval===null);
+ const intake=await appleProjectIntakeLayer();
+ need(plan.reference_hashes[appleProjectIntakePath]===appleProjectIntakePin &&
+      plan.source_provenance.apple_project_intake_delta_sha256===appleProjectIntakePin &&
+      plan.source_provenance.apple_project_intake_source_map_sha256===intake.effective_source_map_sha256 &&
+      mapHash(plan.source_hashes)===intake.effective_source_map_sha256);
+ for(const [mapping,role] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(intake[role])){
+   need(mapping[name]===change.after && sha(await readBeforeAppleProjectIntake(name,intake))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
+  for(const [name,pin] of Object.entries(intake[role])){
+   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[appleProjectIntakePath];
+ need(mapHash(plan.source_hashes)===intake.baseline_source_map_sha256);
+
  need(plan.reference_hashes[integratedFivePushPath]===integratedFivePushPin &&
       plan.source_provenance.integrated_five_push_delta_sha256===integratedFivePushPin &&
       plan.source_provenance.integrated_five_push_source_map_sha256===integrated.effective_source_map_sha256 &&
@@ -1324,7 +1371,7 @@ export async function sourceSnapshot(){
  }
  for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
   for(const [name,pin] of Object.entries(integrated[role])){
-   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+   need(mapping[name]===pin && sha(await readBeforeAppleProjectIntake(name,intake))===pin);delete mapping[name];
   }
  }
  delete plan.reference_hashes[integratedFivePushPath];

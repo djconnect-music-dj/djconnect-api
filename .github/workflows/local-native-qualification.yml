@@ -37,6 +37,18 @@ jobs:
       - name: Fixed root sourceguard derivation refuses drift
         if: matrix.suite == 'source-history'
         run: node --test qualification/rendezvous/root-integration-derivation.check.mjs
+      - name: Retain the exact integrated push predecessor for source history
+        if: matrix.suite == 'source-history'
+        shell: bash
+        run: |
+          predecessor=81ba4dbaba8dfc4fe590514464cddc8a9cf1d38f
+          tree=e848c8ed68ca9bcbafe6b5e8e2904dab30e59609
+          # The reviewed predecessor is not an ancestor of the squash-merged main.
+          if ! git --no-replace-objects cat-file -e "${predecessor}^{commit}"; then
+            git -c protocol.version=2 fetch --no-tags --no-recurse-submodules origin "${predecessor}"
+          fi
+          test "$(git --no-replace-objects rev-parse --verify "${predecessor}^{commit}")" = "${predecessor}"
+          test "$(git --no-replace-objects rev-parse --verify "${predecessor}^{tree}")" = "${tree}"
       - name: API 4.1 source transition rejects tampering
         if: matrix.suite == 'source-history'
         run: node --test qualification/rendezvous/api-41-source-delta.check.mjs

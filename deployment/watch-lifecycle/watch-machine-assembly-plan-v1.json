@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "kind": "shared_watch_machine_production_preparation",
+  "status": "BLOCKED_PENDING_PROTECTED_RESOURCE_READBACK",
+  "activation_allowed": false,
+  "release_scope": "ALL_FIVE_APPLE_PUSH_CHANNELS_ONE_RELEASE",
+  "access": {
+    "issuer": null,
+    "audience": null,
+    "bridge_service_identity": null,
+    "endpoint": null,
+    "http_path": "/v1/watch/moments/machine",
+    "authorize_per_ha": false
+  },
+  "protected_resources": {
+    "private_named_worker_rpc": "WatchMomentRpc",
+    "private_sqlite_owner": "WatchMomentOwner",
+    "private_sqlite_broker_replay": "WatchMachineBrokerReplayActor",
+    "broker_replay_namespace_binding": "WATCH_MACHINE_BROKER_REPLAY",
+    "owner_namespace_binding": "WATCH_MOMENTS_OWNER",
+    "database_binding": "DB",
+    "stable_actor_key": "existing watchRestoreActorName(installation,receiver)",
+    "migration": "0042_shared_watch_moment_owners.sql",
+    "project_release_profile": "watch_moments_testflight",
+    "runtime_role": "watch_moment_alert",
+    "apns_topic": "dev.djconnect.ios.watch"
+  },
+  "evidence_required": [
+    "canonical_protected_main_and_final_run",
+    "independent_access_policy_and_project_bridge_identity_readback",
+    "private_worker_service_and_stable_sqlite_namespace_readback",
+    "central_d1_identity_and_authorized_exact_migration_ledger",
+    "verified_protected_native_watch_release_producer_and_current_receipt_fence",
+    "committed_machine_installation_key_and_receiver_owner_issuer_binding",
+    "same_actor_ordered_on_off_retirement_and_encrypted_registration_change",
+    "distinct_snapshot_pre_key_post_key_and_lease_signing_authority",
+    "isolated_apns_realm_slots_and_verified_no_provider_egress_preflight",
+    "all_five_exact_release_manifest_approval_and_rollback"
+  ]
+}

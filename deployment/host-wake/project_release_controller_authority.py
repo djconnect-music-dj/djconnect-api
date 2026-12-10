@@ -33,6 +33,7 @@ def _validate(approved):
             and type(approved.release_policy) is StableControllerPolicy
             and type(approved.release_policy.workflow_id) is int and approved.release_policy.workflow_id > 0
             and approved.release_policy.profiles in CONTROLLER_SCOPES
+            and type(approved.release_policy.private_activity_playback_reviewed) is bool
             and fits(approved.controller_commit, r"[a-f0-9]{40}")
             and approved.controller_path == CONTROLLER_PATH
             and fits(approved.release_policy.workflow_content_sha256, r"[a-f0-9]{64}")
@@ -54,7 +55,7 @@ def _validate(approved):
             "unqualified_pinned_controller")
 
 
-def monitored_project_release(approved, run_id, attempt, *, read=project_release_github_read):
+def monitored_project_release(approved, run_id, attempt, *, read=project_release_github_read, writer_evidence=False):
     """Use only the existing narrowly scoped Actions/Environment reader.
 
     Trusted composition must supply a signed-off immutable controller policy.
@@ -106,6 +107,6 @@ def monitored_project_release(approved, run_id, attempt, *, read=project_release
         # These are values from trusted policy and validated coordinates, not
         # claims supplied by either artifact. No job ID in artifact metadata.
         return IndependentControllerProof(approved.controller_commit, p.workflow_content_sha256,
-                                          p.verifier_revision, job_id, True, p.profiles)
+                                          p.verifier_revision, job_id, True, p.profiles, p.private_activity_playback_reviewed)
 
-    return check_transport(read, run_id, attempt, p, prove)
+    return check_transport(read, run_id, attempt, p, prove, writer_evidence=writer_evidence)

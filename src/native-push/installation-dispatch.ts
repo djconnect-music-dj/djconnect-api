@@ -1,3 +1,4 @@
+import {createProjectMacWidgetRoleStatus,projectMacWidgetRoleStatusPath} from "./project-mac-widget-role-status";
 import { createInstallationSurfaceEnrol, installationEnrolPath } from "./installation-surface-enrol";
 import { createPairedTransportEnrollment, pairedTransportPrefix } from "./paired-transport";
 import type { AppEnv } from "../types";
@@ -28,6 +29,7 @@ export function dispatchNativeInstallationRequest(request: Request, env: unknown
    && (selected.ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED === "1") === macDevelopment
    && projectReleaseAuthority(selected)===authority, macDevelopment,authority)(request);
  }
+ if (path === projectMacWidgetRoleStatusPath) return createProjectMacWidgetRoleStatus(selected,current)(request);
  if (path === installationEnrolPath) return createInstallationSurfaceEnrol(selected, current)(request);
  if (path === reauthorizationPrefix+"challenge" || path === reauthorizationPrefix+"register")
   return createInstallationReauthorization(selected, current)(request);

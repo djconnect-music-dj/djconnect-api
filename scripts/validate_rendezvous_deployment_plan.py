@@ -3262,7 +3262,7 @@ def ordinary_mac_exception_retirement_delta():
 
 
 INTEGRATED_FIVE_PUSH_PATH = 'docs/rendezvous/integrated-five-push-source-delta-v1.json'
-INTEGRATED_FIVE_PUSH_PIN = '5df9c4dd6b5de6a82dd47cf31bedd4d8b44aba21328274b955f18dd7faf1980d'
+INTEGRATED_FIVE_PUSH_PIN = 'fb0546cc382eca5a05d5ae281792fbbd5d0febffe0493748337c122274dd0d3d'
 INTEGRATED_FIVE_PUSH_PARENT = '81ba4dbaba8dfc4fe590514464cddc8a9cf1d38f'
 INTEGRATED_FIVE_PUSH_ROLES = ('changes', 'reference_changes', 'historical_changes',
                              'source_additions', 'reference_additions')
@@ -3284,8 +3284,45 @@ def integrated_five_push_delta():
     return delta
 
 
-def read_before_integrated_five_push(name, delta=None):
+APPLE_PROJECT_INTAKE_PATH = 'docs/rendezvous/apple-project-intake-source-delta-v1.json'
+APPLE_PROJECT_INTAKE_PIN = '726966c3cd77b14fdca41f76e74fb618fbd811e0af8849cbea2eb7f6742e9273'
+APPLE_PROJECT_INTAKE_PARENT = '3c90c96e66021cbaa5ace8a7d1d2753feec66b8a'
+APPLE_PROJECT_INTAKE_MAP = '58fe379032e16191d0a552212f2b6454ee1eb6953920034ec5de33499eeb354b'
+APPLE_PROJECT_INTAKE_INPUTS = {'changes': ('src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-update.ts', 'src/native-push/installation-dispatch.ts'), 'reference_changes': ('deployment/host-wake/PROJECT_RELEASE_ACTIONS_BRIDGE.md', 'deployment/host-wake/project_release_actions_evidence.py', 'deployment/host-wake/test_project_release_actions_evidence.py', 'qualification/apple-project-release/MAC_WIDGET_ROLE.md', 'qualification/rendezvous/api-41-source-delta.check.mjs', 'scripts/test_rendezvous_deployment_plan.py', 'src/native-push/project-release-catalog.ts', 'test/native-installation-surface.spec.ts', 'test/ordinary-activitykit-update-runtime.spec.ts'), 'source_additions': ('src/native-push/project-mac-widget-role-status.ts',), 'reference_additions': ('deployment/host-wake/project_release_catalog_writer.py', 'deployment/host-wake/project_release_controller_authority.py', 'deployment/host-wake/test_project_release_catalog_writer.py')}
+
+
+def apple_project_intake_delta():
+    delta = pinned_working_proof(APPLE_PROJECT_INTAKE_PATH, APPLE_PROJECT_INTAKE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'migration_authorized',
+                           *APPLE_PROJECT_INTAKE_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PROJECT_INTAKE_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == APPLE_PROJECT_INTAKE_PARENT
+            and delta['baseline_source_map_sha256'] == 'ccce0eae3b57192223e5ffcb8cb93e3dd6bddb66e9d9b11fc87a4450a94c39eb'
+            and delta['effective_source_map_sha256'] == APPLE_PROJECT_INTAKE_MAP
+            and delta['production_effect_authorized'] is False and delta['migration_authorized'] is False
+            and all(type(delta[role]) is dict and tuple(sorted(delta[role])) == names
+                    for role, names in APPLE_PROJECT_INTAKE_INPUTS.items()))
+    return delta
+
+
+def read_before_apple_project_intake(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PROJECT_INTAKE_INPUTS['changes'] + APPLE_PROJECT_INTAKE_INPUTS['reference_changes']:
+        return raw
+    delta = apple_project_intake_delta() if delta is None else delta
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['after'] != change['before']
+            and type(change['previous_bytes_b64']) is str and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'] and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_integrated_five_push(name, delta=None):
+    raw = read_before_apple_project_intake(name)
     if delta is None:
         delta = integrated_five_push_delta()
     for role in INTEGRATED_FIVE_PUSH_ROLES[:3]:
@@ -4007,10 +4044,22 @@ def baseline():
         refs[name] = change['after']
     for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
         for name, pin in integrated[role].items():
-            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in sources and name not in refs and digest(read_before_apple_project_intake(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == integrated['effective_source_map_sha256'])
     refs[INTEGRATED_FIVE_PUSH_PATH] = INTEGRATED_FIVE_PUSH_PIN
+    forward = apple_project_intake_delta()
+    require(source_map_digest(sources) == forward['baseline_source_map_sha256'])
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in forward[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_apple_project_intake(name, forward)))
+            mapping[name] = change['after']
+    for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
+        for name, pin in forward[role].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == forward['effective_source_map_sha256'])
+    refs[APPLE_PROJECT_INTAKE_PATH] = APPLE_PROJECT_INTAKE_PIN
     return sources, refs
 
 
@@ -4031,7 +4080,9 @@ def validate(plan):
         require(type(plan[key]) is type(value) and plan[key] == value)
     integrated = integrated_five_push_delta()
     provenance = dict(SOURCE_PROVENANCE, integrated_five_push_delta_sha256=INTEGRATED_FIVE_PUSH_PIN,
-                      integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'])
+                      integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'],
+                      apple_project_intake_delta_sha256=APPLE_PROJECT_INTAKE_PIN,
+                      apple_project_intake_source_map_sha256=APPLE_PROJECT_INTAKE_MAP)
     require(plan['source_provenance'] == provenance)
     require(plan['activation_allowed'] is False)
     for key in ('public_entrypoint', 'central_manifest_id', 'artifact_id',

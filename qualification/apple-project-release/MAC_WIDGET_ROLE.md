@@ -33,3 +33,30 @@ boundaries are mocked; the assertion signature, Relay/D1 authorizations,
 generation rotation and provider-intent checks are real. No actual signed Mac
 package or device delivery is implied. Developer ID/public Mac releases are
 not admitted by this development distribution profile.
+
+## Read-only Core negotiation
+
+POST `/v1/push/native/installation/issuer/project-widget-role/status` on the
+existing Relay TLS origin. The exact installation credential and retained
+native Core key are both required. Core signs the canonical JSON array
+`["DJC-MAC-PROJECT-WIDGET-ROLE-STATUS-V1","POST",path,first_key_receipt,publication_operation_id,project_release_build,nonce]`.
+The nonce is 32 random base64url bytes, signed by Core and echoed by Relay. Core
+checks the reply against its current nonce, receipt digest and publication;
+this lookup never issues a grant or consumes an assertion counter.
+
+Before initial enrolment the publication is the still-live original.
+After enrolment use the publication from the last successful grant receipt;
+its old request TTL is no longer a role clock. The exact active credential,
+pair, owner, consent, retained Apple status and project release still have to
+match. A requested higher build is only a locator for an exact, eligible
+catalogue entry, not proof the caller now runs it; no downgrade is allowed.
+Actual reauthorization always uses its separate fresh successor publication
+and exact signed Apple assertion. The short `expires_at_ms` is the response
+freshness window (at most five seconds); `grant_expires_at_ms` is only the
+upper bound from genuine saved Apple evidence/status and catalogue expiry.
+A linked response returns exact stored predecessor `prior_grant_binding` and
+`prior_source_binding` digests; only a verified initial request has both null.
+Linked reauthorization preserves these scope identities across signed builds.
+They are not caller inputs and do not replace the required Apple assertion.
+No release authority configured or no admitted package means no positive
+reply. Legacy Widget, Smart Stack and Mac alert associations are not inferred.

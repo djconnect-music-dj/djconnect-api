@@ -118,6 +118,36 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseRejected, "unsupported_project_release_projection"):
             check_transport(self.read, 79, 2, self.pin, self.verify)
 
+
+    def test_activitykit_scope_requires_both_protected_review_and_exact_signed_mobile_host_role(self):
+        scoped = self.descriptor | {
+            "activitykit_playback_update_scope": "private_existing_activity_playback_v1",
+            "roles": ["ask_dj", "live_activity", "moments"],
+        }
+        self.descriptor = scoped
+        self.package()
+        exact = replace(self.pin, private_activity_playback_reviewed=True)
+        proof = replace(self.proof, private_activity_playback_reviewed=True)
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, self.pin, self.verify)
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, exact, self.verify)
+        self.assertEqual(len(check_transport(self.read, 79, 2, exact, lambda *_: proof)[2]), 1)
+        for changes in ({"activitykit_playback_update_scope": "neutral_existing_activity_v1"},
+                        {"roles": ["ask_dj", "moments"]}, {"roles": ["live_activity"]},
+                        {"roles": ["live_activity_start"]}, {"apns_environment": "production"},
+                        {"profile": "macos_internal", "platform": "macos"}):
+            self.descriptor = scoped | changes
+            self.package()
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, exact, lambda *_: proof)
+        self.descriptor = scoped
+        legacy_ipad = scoped | {"platform": "ipados", "roles": ["ask_dj", "moments"]}
+        del legacy_ipad["activitykit_playback_update_scope"]
+        self.package(extra_descriptors=(legacy_ipad,))
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, exact, lambda *_: proof)
+
     def test_run_changes_after_artifact_read_fails(self):
         def read(path):
             result = self.read(path)
