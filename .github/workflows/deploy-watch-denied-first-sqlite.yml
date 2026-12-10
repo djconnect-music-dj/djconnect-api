@@ -1,0 +1,70 @@
+name: Deploy private Watch denied first SQLite namespaces
+
+on:
+  workflow_dispatch:
+    inputs:
+      action: {required: true, type: choice, options: [deployment]}
+      candidate_sha: {required: true, type: string}
+      execution_mode: {required: true, type: choice, options: [execute]}
+      manifest_id: {required: true, type: string}
+      artifact_id: {required: true, type: string}
+      artifact_sha256: {required: true, type: string}
+      target: {required: true, type: choice, options: [cloudflare_watch_denied_first_sqlite]}
+      platform_version: {required: true, type: string}
+      release_profile: {required: true, type: choice, options: [INTERNAL_RELEASE]}
+      core_manifest_sha: {required: true, type: string}
+      core_manifest_sha256: {required: true, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: watch-denied-first-sqlite-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify-bound-intent:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_sha == inputs.candidate_sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Read protected exact owner intent (GitHub only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          MODE: ${{ inputs.execution_mode }}
+          SOURCE: ${{ inputs.candidate_sha }}
+          MANIFEST: ${{ inputs.manifest_id }}
+          ARTIFACT: ${{ inputs.artifact_id }}
+          ARTIFACT_SHA: ${{ inputs.artifact_sha256 }}
+          TARGET: ${{ inputs.target }}
+          PLATFORM: ${{ inputs.platform_version }}
+          PROFILE: ${{ inputs.release_profile }}
+          CORE_SHA: ${{ inputs.core_manifest_sha }}
+          CORE_DIGEST: ${{ inputs.core_manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          python3 deployment/watch-lifecycle/read_denied_bootstrap_intent.py \
+            "$ACTION" "$MODE" "$SOURCE" "$MANIFEST" "$ARTIFACT" "$ARTIFACT_SHA" \
+            "$TARGET" "$PLATFORM" "$PROFILE" "$CORE_SHA" "$CORE_DIGEST"
+  execute:
+    needs: verify-bound-intent
+    runs-on: ubuntu-latest
+    environment: watch-machine-production
+    timeout-minutes: 5
+    steps:
+      - name: Refuse until compatible executor and protected custody are approved and mounted
+        run: |
+          echo 'BOOTSTRAP_PROTECTED_FIRST_DEPLOY_CUSTODY_UNAVAILABLE'
+          exit 1

@@ -1,0 +1,99 @@
+name: Protected Watch empty Worker reservation review
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        required: true
+        type: choice
+        options: [dry-run, create]
+      core_manifest_sha: {required: true, type: string}
+      intent_sha256: {required: true, type: string}
+      dry_run_id: {required: false, type: string}
+      dry_run_attempt: {required: false, type: string}
+      dry_run_artifact_id: {required: false, type: string}
+      dry_run_artifact_sha256: {required: false, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: watch-machine-empty-worker-reservation
+  cancel-in-progress: false
+
+jobs:
+  dry-run:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' && inputs.phase == 'dry-run'
+    runs-on: ubuntu-latest
+    environment: watch-machine-production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Read exact bounded names only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_MANIFEST_SHA: ${{ inputs.core_manifest_sha }}
+          INTENT_SHA256: ${{ inputs.intent_sha256 }}
+          PRIOR_RUN: ${{ inputs.dry_run_id }}
+          PRIOR_ATTEMPT: ${{ inputs.dry_run_attempt }}
+          RECEIPT_ID: ${{ inputs.dry_run_artifact_id }}
+          RECEIPT_DIGEST: ${{ inputs.dry_run_artifact_sha256 }}
+          WATCH_EMPTY_WORKER_READ_PINS: ${{ secrets.WATCH_EMPTY_WORKER_READ_PINS }}
+          WATCH_EMPTY_WORKER_METADATA_READ_TOKEN: ${{ secrets.WATCH_EMPTY_WORKER_METADATA_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          umask 077
+          dir="$RUNNER_TEMP/wm-empty-worker-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 700 -- "$dir"
+          python3 deployment/watch-lifecycle/verify_empty_worker_reservation.py --phase dry-run \
+            --core-sha "$CORE_MANIFEST_SHA" --intent-digest "$INTENT_SHA256" \
+            --prior-run "$PRIOR_RUN" --prior-attempt "$PRIOR_ATTEMPT" \
+            --receipt-id "$RECEIPT_ID" --receipt-digest "$RECEIPT_DIGEST" \
+            --out "$dir/empty-worker-reservation-dry-run.json"
+      - name: Preserve redacted review evidence only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: watch-empty-worker-dry-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wm-empty-worker-${{ github.run_id }}-${{ github.run_attempt }}/empty-worker-reservation-dry-run.json
+          if-no-files-found: error
+          retention-days: 7
+
+  create:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' && inputs.phase == 'create'
+    runs-on: ubuntu-latest
+    environment: watch-machine-production
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Require immutable review; refuse unprovisioned writer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_MANIFEST_SHA: ${{ inputs.core_manifest_sha }}
+          INTENT_SHA256: ${{ inputs.intent_sha256 }}
+          PRIOR_RUN: ${{ inputs.dry_run_id }}
+          PRIOR_ATTEMPT: ${{ inputs.dry_run_attempt }}
+          RECEIPT_ID: ${{ inputs.dry_run_artifact_id }}
+          RECEIPT_DIGEST: ${{ inputs.dry_run_artifact_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          python3 deployment/watch-lifecycle/verify_empty_worker_reservation.py --phase create \
+            --core-sha "$CORE_MANIFEST_SHA" --intent-digest "$INTENT_SHA256" \
+            --prior-run "$PRIOR_RUN" --prior-attempt "$PRIOR_ATTEMPT" \
+            --receipt-id "$RECEIPT_ID" --receipt-digest "$RECEIPT_DIGEST"

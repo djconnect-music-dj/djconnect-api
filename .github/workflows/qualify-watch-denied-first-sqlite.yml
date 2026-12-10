@@ -1,0 +1,61 @@
+name: Qualify denied Watch first SQLite bootstrap
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha: {required: true, type: string}
+      core_qualification_sha: {required: true, type: string}
+      core_qualification_sha256: {required: true, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: qualify-watch-denied-first-sqlite
+  cancel-in-progress: false
+
+jobs:
+  qualify-no-egress:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_sha == inputs.candidate_sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+      - name: Restore exact locked local test toolchain
+        run: npm ci
+      - name: Verify protected input and run exact closed Workers locally
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CORE_SHA: ${{ inputs.core_qualification_sha }}
+          CORE_DIGEST: ${{ inputs.core_qualification_sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          umask 077
+          directory="$RUNNER_TEMP/qualify-watch-denied-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir -m 700 -- "$directory"
+          blob="$(git rev-parse HEAD:.github/workflows/qualify-watch-denied-first-sqlite.yml)"
+          python3 deployment/watch-lifecycle/publish_denied_bootstrap_qualification.py \
+            --core-sha "$CORE_SHA" --core-digest "$CORE_DIGEST" --relay-sha "$GITHUB_WORKFLOW_SHA" \
+            --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --workflow-blob "$blob" \
+            --toolchain-root "$PWD" --output "$directory/watch-denied-bootstrap-workerd-qualification.json"
+      - name: Publish redacted local no-egress evidence only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: watch-denied-bootstrap-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qualify-watch-denied-${{ github.run_id }}-${{ github.run_attempt }}/watch-denied-bootstrap-workerd-qualification.json
+          if-no-files-found: error
+          retention-days: 7
