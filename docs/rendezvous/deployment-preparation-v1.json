@@ -235,7 +235,7 @@
     "deployment/host-wake/ordinary_signed_distribution.py": "d192996af9cbf66b8894ccf7beb4d886a3ce1184be3f62925dd850f02c174fe1",
     "docs/rendezvous/ordinary-mac-mini-40589-profile-source-delta-v1.json": "a3c870a43349e09c671fc08b114677e8807f09dec7b87dc309bdbd90b56fd5d7",
     "docs/rendezvous/retire-device-specific-ordinary-macos-alerts-v1.json": "e9090741dd26043c62f17cf6ba53f5f561efd672c47dc771bb71dc8d8b736178",
-    ".github/workflows/local-native-qualification.yml": "cd37557c3fb2bcbd8000816db5304f19acf983d5ba98e3630def746874105f6c",
+    ".github/workflows/local-native-qualification.yml": "e19720ea4a416ef1e0370594eaedad17bc4bdb931e0d1f96b5191f53dd750624",
     ".github/workflows/watch-machine-assembly-artifact.yml": "65788f8ce35178a2007a639c9fc7842e8c10eb277fc7ba236fac41a5442c1fd9",
     "deployment/host-wake/PROJECT_RELEASE_ACTIONS_BRIDGE.md": "478c504f25598b20832a35e7312fbaeabccddcf7966b86005752418e993b5b46",
     "deployment/host-wake/project_release_actions_evidence.py": "8b037a50d77dd56f4c0885c17da7331d247a8a801e606069b7c00b90aed03569",
@@ -265,7 +265,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "c51989b1768d97aa89be7dae7616e5c05e1fd9a2c78275c900a15ebf01ea372b",
+    "scripts/test_rendezvous_deployment_plan.py": "1eeb7befde27b6b488f2fe80d17e761ff6d15c08f0fd248dae9d75fccbc5372c",
     "src/native-push/project-release-catalog.ts": "35ff2006ea9adfcbe66231b188aa463933bbba70483f00bc4ea7427014318b99",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "90139977c0c98916838fb60d35024d69e8fa58b330dbe3170fd9654e0c3937a9",
@@ -280,6 +280,7 @@
     "deployment/host-wake/project_release_catalog_writer.py": "92539b44113fbf75837f6baa2f3fb734e731afdcd1f8fcbb45e53d950ba8f959",
     "deployment/host-wake/project_release_controller_authority.py": "3f08f6a7d11c82b48e6694a98b26de0e9a619aaf0bddba0b0730362f070a2bed",
     "deployment/host-wake/test_project_release_catalog_writer.py": "819e92c4905870e8f0ac61f46225c1934d2f7b39fa852741876d207cfb4853f3",
+    "docs/rendezvous/apple-project-intake-history-retention-delta-v1.json": "3ca5e5a6b2cde5a5e003f63eeac33f4629c96a5198b4a139d9dc19fc8e381e1b",
     "docs/rendezvous/apple-project-intake-source-delta-v1.json": "726966c3cd77b14fdca41f76e74fb618fbd811e0af8849cbea2eb7f6742e9273"
   },
   "schema_version": 1,
@@ -661,6 +662,7 @@
     "ordinary_macos_device_exception_retirement_source_map_sha256": "51de6cdda2109d4b863482d17b5ff14da75e2a6a81e75910741615a4a6d7cfe4",
     "integrated_five_push_delta_sha256": "fb0546cc382eca5a05d5ae281792fbbd5d0febffe0493748337c122274dd0d3d",
     "integrated_five_push_source_map_sha256": "ccce0eae3b57192223e5ffcb8cb93e3dd6bddb66e9d9b11fc87a4450a94c39eb",
+    "apple_project_intake_history_retention_delta_sha256": "3ca5e5a6b2cde5a5e003f63eeac33f4629c96a5198b4a139d9dc19fc8e381e1b",
     "apple_project_intake_delta_sha256": "726966c3cd77b14fdca41f76e74fb618fbd811e0af8849cbea2eb7f6742e9273",
     "apple_project_intake_source_map_sha256": "58fe379032e16191d0a552212f2b6454ee1eb6953920034ec5de33499eeb354b"
   },

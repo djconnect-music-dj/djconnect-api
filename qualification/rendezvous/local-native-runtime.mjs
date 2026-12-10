@@ -976,9 +976,38 @@ async function appleProjectIntakeLayer(){
  for(const [role,names] of Object.entries(appleProjectIntakeInputs))need(sameKeys(delta[role],names));
  return delta;
 }
+const intakeHistoryRetentionPath='docs/rendezvous/apple-project-intake-history-retention-delta-v1.json';
+const intakeHistoryRetentionPin='3ca5e5a6b2cde5a5e003f63eeac33f4629c96a5198b4a139d9dc19fc8e381e1b';
+const intakeHistoryRetentionReferences=['.github/workflows/local-native-qualification.yml','scripts/test_rendezvous_deployment_plan.py'];
+async function intakeHistoryRetentionLayer(){
+ const raw=await readFile(join(repo,intakeHistoryRetentionPath));need(sha(raw)===intakeHistoryRetentionPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','base_tree','preceding_intake_delta_sha256',
+      'unchanged_source_map_sha256','production_effect_authorized','migration_authorized','retained_anchor','reference_changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_APPLE_PROJECT_INTAKE_HISTORY_RETENTION_ONLY_NOT_ACTIVATION' &&
+      delta.base_source==='293a0373cdd947e509f7fa89121c7d018a6f5cfb' && delta.base_tree==='00807aa971dcd405de4f540929182ac9645de1ce' &&
+      delta.preceding_intake_delta_sha256===appleProjectIntakePin && delta.unchanged_source_map_sha256==='58fe379032e16191d0a552212f2b6454ee1eb6953920034ec5de33499eeb354b' &&
+      delta.production_effect_authorized===false && delta.migration_authorized===false &&
+      sameKeys(delta.retained_anchor,['commit','tree']) &&
+      delta.retained_anchor.commit==='3c90c96e66021cbaa5ace8a7d1d2753feec66b8a' &&
+      delta.retained_anchor.tree==='1205dec2c966aba12865ad31d2ccab5edfcd946e' &&
+      sameKeys(delta.reference_changes,intakeHistoryRetentionReferences));
+ return delta;
+}
+async function readBeforeIntakeHistoryRetention(name,delta){
+ const raw=await readFile(join(repo,name));
+ if(!intakeHistoryRetentionReferences.includes(name))return raw;
+ delta??=await intakeHistoryRetentionLayer();
+ const change=delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(raw)===change.after && change.after!==change.before &&
+      typeof change.previous_bytes_b64==='string' && change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before);
+ return previous;
+}
 async function readBeforeAppleProjectIntake(name,delta){
  need(!name.includes('..')&&!name.startsWith('/'));
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforeIntakeHistoryRetention(name);
  if(!appleProjectIntakeInputs.changes.includes(name)&&!appleProjectIntakeInputs.reference_changes.includes(name))return raw;
  delta??=await appleProjectIntakeLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1338,6 +1367,17 @@ export async function sourceSnapshot(){
  const sharedAlert=await sharedAlertProviderLayer();
  const integrated=await integratedFivePushLayer();
  need(publishedPlan.activation_allowed===false && publishedPlan.approval===null);
+ const intakeHistory=await intakeHistoryRetentionLayer();
+ need(plan.reference_hashes[intakeHistoryRetentionPath]===intakeHistoryRetentionPin &&
+      plan.source_provenance.apple_project_intake_history_retention_delta_sha256===intakeHistoryRetentionPin &&
+      mapHash(plan.source_hashes)===intakeHistory.unchanged_source_map_sha256);
+ for(const name of intakeHistoryRetentionReferences){
+  const retained=intakeHistory.reference_changes[name];
+  need(plan.reference_hashes[name]===retained.after &&
+       sha(await readBeforeIntakeHistoryRetention(name,intakeHistory))===retained.before);
+  plan.reference_hashes[name]=retained.before;
+ }
+ delete plan.reference_hashes[intakeHistoryRetentionPath];
  const intake=await appleProjectIntakeLayer();
  need(plan.reference_hashes[appleProjectIntakePath]===appleProjectIntakePin &&
       plan.source_provenance.apple_project_intake_delta_sha256===appleProjectIntakePin &&

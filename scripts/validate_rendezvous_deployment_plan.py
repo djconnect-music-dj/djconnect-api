@@ -3307,8 +3307,47 @@ def apple_project_intake_delta():
     return delta
 
 
-def read_before_apple_project_intake(name, delta=None):
+INTAKE_HISTORY_RETENTION_PATH = 'docs/rendezvous/apple-project-intake-history-retention-delta-v1.json'
+INTAKE_HISTORY_RETENTION_PIN = '3ca5e5a6b2cde5a5e003f63eeac33f4629c96a5198b4a139d9dc19fc8e381e1b'
+INTAKE_HISTORY_RETENTION_REFERENCES = ('.github/workflows/local-native-qualification.yml',
+                                       'scripts/test_rendezvous_deployment_plan.py')
+
+
+def intake_history_retention_delta():
+    delta = pinned_working_proof(INTAKE_HISTORY_RETENTION_PATH, INTAKE_HISTORY_RETENTION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'base_tree', 'preceding_intake_delta_sha256',
+                           'unchanged_source_map_sha256', 'production_effect_authorized', 'migration_authorized',
+                           'retained_anchor', 'reference_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PROJECT_INTAKE_HISTORY_RETENTION_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == '293a0373cdd947e509f7fa89121c7d018a6f5cfb'
+            and delta['base_tree'] == '00807aa971dcd405de4f540929182ac9645de1ce'
+            and delta['preceding_intake_delta_sha256'] == APPLE_PROJECT_INTAKE_PIN
+            and delta['unchanged_source_map_sha256'] == APPLE_PROJECT_INTAKE_MAP
+            and delta['production_effect_authorized'] is False and delta['migration_authorized'] is False
+            and delta['retained_anchor'] == {'commit': APPLE_PROJECT_INTAKE_PARENT,
+                                               'tree': '1205dec2c966aba12865ad31d2ccab5edfcd946e'}
+            and type(delta['reference_changes']) is dict
+            and set(delta['reference_changes']) == set(INTAKE_HISTORY_RETENTION_REFERENCES))
+    return delta
+
+
+def read_before_intake_history_retention(name):
     raw = safe_path(name).read_bytes()
+    if name not in INTAKE_HISTORY_RETENTION_REFERENCES:
+        return raw
+    change = intake_history_retention_delta()['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after']
+            and type(change['previous_bytes_b64']) is str and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_apple_project_intake(name, delta=None):
+    raw = read_before_intake_history_retention(name)
     if name not in APPLE_PROJECT_INTAKE_INPUTS['changes'] + APPLE_PROJECT_INTAKE_INPUTS['reference_changes']:
         return raw
     delta = apple_project_intake_delta() if delta is None else delta
@@ -4060,6 +4099,12 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == forward['effective_source_map_sha256'])
     refs[APPLE_PROJECT_INTAKE_PATH] = APPLE_PROJECT_INTAKE_PIN
+    retention = intake_history_retention_delta()
+    for name in INTAKE_HISTORY_RETENTION_REFERENCES:
+        change = retention['reference_changes'][name]
+        require(refs[name] == change['before'] == digest(read_before_intake_history_retention(name)))
+        refs[name] = change['after']
+    refs[INTAKE_HISTORY_RETENTION_PATH] = INTAKE_HISTORY_RETENTION_PIN
     return sources, refs
 
 
@@ -4081,6 +4126,7 @@ def validate(plan):
     integrated = integrated_five_push_delta()
     provenance = dict(SOURCE_PROVENANCE, integrated_five_push_delta_sha256=INTEGRATED_FIVE_PUSH_PIN,
                       integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'],
+                      apple_project_intake_history_retention_delta_sha256=INTAKE_HISTORY_RETENTION_PIN,
                       apple_project_intake_delta_sha256=APPLE_PROJECT_INTAKE_PIN,
                       apple_project_intake_source_map_sha256=APPLE_PROJECT_INTAKE_MAP)
     require(plan['source_provenance'] == provenance)

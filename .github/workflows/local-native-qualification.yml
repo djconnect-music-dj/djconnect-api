@@ -37,7 +37,7 @@ jobs:
       - name: Fixed root sourceguard derivation refuses drift
         if: matrix.suite == 'source-history'
         run: node --test qualification/rendezvous/root-integration-derivation.check.mjs
-      - name: Retain the exact integrated push predecessor for source history
+      - name: Retain the exact integrated push predecessors for source history
         if: matrix.suite == 'source-history'
         shell: bash
         run: |
@@ -49,6 +49,14 @@ jobs:
           fi
           test "$(git --no-replace-objects rev-parse --verify "${predecessor}^{commit}")" = "${predecessor}"
           test "$(git --no-replace-objects rev-parse --verify "${predecessor}^{tree}")" = "${tree}"
+          # The Apple project intake transition also pins a pre-squash commit.
+          intake_predecessor=3c90c96e66021cbaa5ace8a7d1d2753feec66b8a
+          intake_tree=1205dec2c966aba12865ad31d2ccab5edfcd946e
+          if ! git --no-replace-objects cat-file -e "${intake_predecessor}^{commit}"; then
+            git -c protocol.version=2 fetch --no-tags --no-recurse-submodules origin "${intake_predecessor}"
+          fi
+          test "$(git --no-replace-objects rev-parse --verify "${intake_predecessor}^{commit}")" = "${intake_predecessor}"
+          test "$(git --no-replace-objects rev-parse --verify "${intake_predecessor}^{tree}")" = "${intake_tree}"
       - name: API 4.1 source transition rejects tampering
         if: matrix.suite == 'source-history'
         run: node --test qualification/rendezvous/api-41-source-delta.check.mjs
