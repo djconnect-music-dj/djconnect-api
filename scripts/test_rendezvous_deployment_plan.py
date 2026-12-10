@@ -428,7 +428,14 @@ class PreparationTests(unittest.TestCase):
                 pinned.update({name: change['after'] for name, change in forward[role].items()})
             for role in ('source_additions', 'reference_additions'):
                 pinned.update(forward[role])
-            for path in dict.fromkeys((*additions, v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH,
+            history = v.intake_history_retention_delta()
+            for name, change in history['reference_changes'].items():
+                self.assertEqual(pinned[name], change['before'])
+                self.assertEqual(v.digest(v.read_before_intake_history_retention(name)), pinned[name])
+                pinned[name] = change['after']
+            pinned[v.INTAKE_HISTORY_RETENTION_PATH] = v.INTAKE_HISTORY_RETENTION_PIN
+            for path in dict.fromkeys((*additions, v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
+                                       v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH,
                                        *(name for role in v.INTEGRATED_FIVE_PUSH_ROLES for name in integrated[role]),
                                        *(name for role in v.APPLE_PROJECT_INTAKE_INPUTS for name in forward[role]))):
                 raw = (canonical / path).read_bytes()
@@ -447,7 +454,8 @@ class PreparationTests(unittest.TestCase):
         provenance = dict(v.SOURCE_PROVENANCE, integrated_five_push_delta_sha256=v.INTEGRATED_FIVE_PUSH_PIN,
                           integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'],
                           apple_project_intake_delta_sha256=v.APPLE_PROJECT_INTAKE_PIN,
-                          apple_project_intake_source_map_sha256=v.APPLE_PROJECT_INTAKE_MAP)
+                          apple_project_intake_source_map_sha256=v.APPLE_PROJECT_INTAKE_MAP,
+                          apple_project_intake_history_retention_delta_sha256=v.INTAKE_HISTORY_RETENTION_PIN)
         self.assertEqual(self.plan['source_provenance'], provenance)
         self.assertEqual(v.validate(self.plan)['source_provenance'], provenance)
         for field, value in [('kind', 'CURRENT_MAIN'), ('baseline_sha', 'f' * 40),

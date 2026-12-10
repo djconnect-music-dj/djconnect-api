@@ -1,0 +1,96 @@
+name: Watch machine production protected inventory
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        required: true
+        type: choice
+        options: [inventory, private-stage, activate]
+      core_manifest_sha: {required: true, type: string}
+      manifest_sha256: {required: true, type: string}
+      artifact_id: {required: true, type: string}
+      inventory_artifact_id: {required: false, type: string}
+      inventory_artifact_sha256: {required: false, type: string}
+      inventory_run_id: {required: false, type: string}
+      inventory_run_attempt: {required: false, type: string}
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: watch-machine-production-protected
+  cancel-in-progress: false
+
+jobs:
+  verify-protected-inputs:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: watch-machine-production
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Consume exact immutable protected release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          CORE_MANIFEST_SHA: ${{ inputs.core_manifest_sha }}
+          MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          INVENTORY_ARTIFACT_ID: ${{ inputs.inventory_artifact_id }}
+          INVENTORY_ARTIFACT_SHA256: ${{ inputs.inventory_artifact_sha256 }}
+          INVENTORY_RUN_ID: ${{ inputs.inventory_run_id }}
+          INVENTORY_RUN_ATTEMPT: ${{ inputs.inventory_run_attempt }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_WORKFLOW_SHA"
+          umask 077
+          output=()
+          if [ "$PHASE" = inventory ]; then
+            directory="$RUNNER_TEMP/watch-machine-inventory-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            mkdir -m 700 -- "$directory"
+            output=(--output "$directory/watch-machine-inventory.json")
+          fi
+          python3 deployment/watch-lifecycle/consume_watch_machine_production.py \
+            --phase "$PHASE" --core-sha "$CORE_MANIFEST_SHA" --manifest-digest "$MANIFEST_SHA256" \
+            --artifact-id "$ARTIFACT_ID" --receipt-id "$INVENTORY_ARTIFACT_ID" \
+            --receipt-digest "$INVENTORY_ARTIFACT_SHA256" --inventory-run "$INVENTORY_RUN_ID" \
+            --inventory-attempt "$INVENTORY_RUN_ATTEMPT" "${output[@]}"
+      - name: Keep redacted GitHub evidence inventory only
+        if: inputs.phase == 'inventory'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: watch-machine-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/watch-machine-inventory-${{ github.run_id }}-${{ github.run_attempt }}/watch-machine-inventory.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Read exact Cloudflare resource metadata only
+        if: inputs.phase == 'inventory'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHASE: ${{ inputs.phase }}
+          WATCH_MACHINE_CLOUDFLARE_METADATA_PLAN: ${{ secrets.WATCH_MACHINE_CLOUDFLARE_METADATA_PLAN }}
+          WATCH_MACHINE_CLOUDFLARE_METADATA_READ_TOKEN: ${{ secrets.WATCH_MACHINE_CLOUDFLARE_METADATA_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          directory="$RUNNER_TEMP/watch-machine-inventory-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 deployment/watch-lifecycle/read_watch_cloudflare_metadata.py \
+            --receipt "$directory/watch-machine-inventory.json" \
+            --output "$directory/watch-machine-cloudflare-metadata.json"
+      - name: Keep only redacted metadata evidence
+        if: inputs.phase == 'inventory'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: watch-machine-cloudflare-metadata-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/watch-machine-inventory-${{ github.run_id }}-${{ github.run_attempt }}/watch-machine-cloudflare-metadata.json
+          if-no-files-found: error
+          retention-days: 7
