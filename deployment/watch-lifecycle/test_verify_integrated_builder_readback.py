@@ -105,12 +105,20 @@ class FreshReadbackTest(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(Denied):
                 self.verify(BASE,**change)
 
-    def test_ci_cannot_emit_consumer_candidate_name_or_member(self):
+    def test_ci_candidate_upload_is_conditioned_on_external_proof_gate(self):
         workflow=(Path(__file__).resolve().parents[2]/BUILDER).read_text()
-        self.assertIn("integrated-relay-compile-only-",workflow)
-        self.assertIn("/local-compile-measurement.json",workflow)
-        self.assertNotIn("integrated-relay-production-",workflow)
-        self.assertNotIn("integrated-relay-release.tar.gz",workflow)
+        compile_only, publish = workflow.split("      - id: closed", 1)
+        self.assertIn("integrated-relay-compile-only-",compile_only)
+        self.assertIn("/local-compile-measurement.json",compile_only)
+        self.assertNotIn("integrated-relay-production-",compile_only)
+        self.assertNotIn("integrated-relay-release.tar.gz",compile_only)
+        self.assertIn("publish_integrated_closed.py",publish)
+        self.assertIn('test ! -e "$closed" && test ! -L "$closed"',publish)
+        self.assertIn("CLOSED_JOINT_QUALIFICATION_NOT_BOUND)",publish)
+        self.assertIn("CLOSED_JOINT_QUALIFICATION_BOUND)",publish)
+        self.assertEqual(publish.count('echo "eligible=true"'),1)
+        self.assertIn("if: steps.closed.outputs.eligible == 'true'",publish)
+        self.assertEqual(publish.count("integrated-relay-production-"),1)
         self.assertNotIn("secrets.",workflow)
         self.assertNotIn("id-token:",workflow)
 

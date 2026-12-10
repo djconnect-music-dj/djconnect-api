@@ -9,6 +9,7 @@ import appMomentOwnerMigration from "../migrations/0021_app_moment_owner.sql?raw
 import ordinaryPushRevocations from "../migrations/0024_ordinary_push_revocations.sql?raw";
 import ordinaryPushReceiptCapability from "../migrations/0025_ordinary_push_receipt_capability.sql?raw";
 import { purgePushDeliveryDiagnostics } from "../src/repositories/auditEvents";
+import { readStoredWatchAskCandidate } from "../src/native-push/watch-ask-stored-candidate";
 
 import { isAlertRecipientCurrent } from "../src/services/pushDelivery";
 import type { Registration } from "../src/types";
@@ -1196,6 +1197,102 @@ describe("DJConnect API worker", () => {
 		expect(provider.mock.calls[0]?.[0]).toBe("https://api.sandbox.push.apple.com/3/device/legacy-client-rotated-apns-token");
 	});
 
+	it("keeps Watch Ask candidate evidence unmounted and the ordinary HTTP contract unchanged", async () => {
+		const haA = "watch-ask-fixture-ha-a", haB = "watch-ask-fixture-ha-b";
+		const ownerA = "1".repeat(64), ownerB = "2".repeat(64);
+		const [a, b, sameHaOtherOwner, unbound] = await Promise.all([
+			issueInstallAuth(haA, ownerA), issueInstallAuth(haB, ownerB),
+			issueInstallAuth(haA, ownerB), issueInstallAuth(haA, null),
+		]);
+		const device = "djconnect-watchos-AB1234CD5678", fixtureStamp = "a".repeat(64);
+		const register = async (auth: string, ha: string, owner: string, extras: Partial<ReturnType<typeof registerPayload>> = {}) => {
+			const stored = await dispatch("/v1/push/register", {...registerPayload({ha_install_id: ha, ha_user_hash: owner,
+				client_type: "watchos", device_id: device, app_bundle_id: "dev.djconnect.ios.watch",
+				apns_token: fixtureStamp, ...extras}), registration_receipt_version: 1}, auth);
+			expect(stored.status).toBe(200);
+			return (await stored.json<{id:string}>()).id;
+		};
+		const [idA, idB] = await Promise.all([register(a,haA,ownerA),register(b,haB,ownerB)]);
+		const watch=(ha_install_id:string,registration_id:string,expected_ha_user_hash:string)=>({
+			ha_install_id,registration_id,device_id:device,client_type:"watchos",ask_dj_v1:{expected_ha_user_hash},
+		});
+		const status=(auth:string, body:object)=>dispatch("/v1/push/registration/status",body,auth);
+		const qA=watch(haA,idA,ownerA),qB=watch(haB,idB,ownerB);
+		const active={state:"active",affected_categories:[],stored_candidate:true};
+		const unknown={state:"unknown",affected_categories:[],stored_candidate:false};
+		const storedCandidate=async (auth:string, body:ReturnType<typeof watch>)=>{
+			const hash = await sha256HexForTest(auth.slice("Bearer ".length));
+			const credential = await env.DB.prepare("SELECT id FROM install_tokens WHERE token_hash=?")
+				.bind(hash).first<{id:string}>();
+			expect(credential).not.toBeNull();
+			return readStoredWatchAskCandidate(env.DB, body, credential!.id, body.ask_dj_v1.expected_ha_user_hash);
+		};
+		// Owner labels can only select a private stored-row witness. Even
+		// an exact match cannot widen the public status route or claim readiness.
+		expect((await status(a,qA)).status).toBe(400);
+		expect((await status(b,qB)).status).toBe(400);
+		expect(await storedCandidate(a,qA)).toEqual(active);
+		expect(await storedCandidate(b,qB)).toEqual(active);
+		expect(await storedCandidate(a,qB)).toEqual(unknown);
+		expect(await storedCandidate(a,watch(haA,idA,ownerB))).toEqual(unknown);
+		expect(await storedCandidate(a,watch(haA,idB,ownerB))).toEqual(unknown);
+		expect(await storedCandidate(sameHaOtherOwner,qA)).toEqual(unknown);
+		expect(await storedCandidate(unbound,qA)).toEqual(unknown);
+		for (const consent of ['{"unsupported":"ask_dj"}', '"ask_dj"', '[{"role":"ask_dj"}]', 'bad json']) {
+			await env.DB.prepare("UPDATE registrations SET categories_json=? WHERE id=?").bind(consent,idA).run();
+			expect(await storedCandidate(a,qA)).toEqual({...active,stored_candidate:false});
+		}
+		await register(a,haA,ownerA);
+		await env.DB.prepare(`INSERT INTO registrations (id,ha_install_id,ha_user_hash,device_id,client_type,apns_token_hash,
+			apns_environment,topic,categories_json,created_at,updated_at)
+			SELECT 'watch-conflicting-sibling',ha_install_id,ha_user_hash,device_id,client_type,'different-hash',
+			apns_environment,topic,'[]',created_at,updated_at FROM registrations WHERE id=?`).bind(idA).run();
+		expect(await storedCandidate(a,qA)).toEqual({...active,stored_candidate:false});
+		await env.DB.prepare("DELETE FROM registrations WHERE id=?").bind("watch-conflicting-sibling").run();
+		expect(await storedCandidate(a,qA)).toEqual(active);
+		expect((await status(a,{...qA,ask_dj_v1:{expected_ha_user_hash:ownerA,role:"ask_dj"}})).status).toBe(400);
+		expect((await status(a,{...qA,ask_dj_v1:{expected_ha_user_hash:ownerA.toUpperCase()+"F"}})).status).toBe(400);
+		expect((await status(a,{...qA,ask_dj_v1:null})).status).toBe(400);
+		expect((await status(a,{...qA,additional:"not_allowed"})).status).toBe(400);
+
+		const deviceIOS="djconnect-ios-AB1234CD5678";
+		const [iosA,iosB]=await Promise.all([
+			register(a,haA,ownerA,{client_type:"ios",device_id:deviceIOS,app_bundle_id:"dev.djconnect.ios"}),
+			register(b,haB,ownerB,{client_type:"ios",device_id:deviceIOS,app_bundle_id:"dev.djconnect.ios"}),
+		]);
+		const ios=(ha_install_id:string,registration_id:string)=>({ha_install_id,registration_id,
+			device_id:deviceIOS,client_type:"ios"});
+		expect(await (await status(a,ios(haA,iosA))).json()).toEqual({ok:true,state:"active",affected_categories:[]});
+		expect(await (await status(b,ios(haB,iosB))).json()).toEqual({ok:true,state:"active",affected_categories:[]});
+		expect(await (await status(a,ios(haA,iosB))).json()).toEqual({ok:true,state:"unknown",affected_categories:[]});
+		expect((await status(a,{...ios(haA,iosA),ask_dj_v1:qA.ask_dj_v1})).status).toBe(400);
+
+		await register(a,haA,ownerA,{categories:[]});
+		expect(await storedCandidate(a,qA)).toEqual({...active,stored_candidate:false});
+		await register(a,haA,ownerA);
+		expect(await storedCandidate(a,qA)).toEqual(active);
+		await env.DB.prepare("UPDATE registrations SET app_bundle_id=NULL WHERE id=?").bind(idA).run();
+		expect(await storedCandidate(a,qA)).toEqual({...active,stored_candidate:false});
+		await register(a,haA,ownerA);
+		await env.DB.prepare("UPDATE registrations SET apns_token_ciphertext=NULL WHERE id=?").bind(idA).run();
+		expect(await storedCandidate(a,qA)).toEqual({...active,stored_candidate:false});
+		await register(a,haA,ownerA);
+		expect(await storedCandidate(a,qA)).toEqual(active);
+		const untampered = await status(a,{ha_install_id:haA,registration_id:idA,device_id:device,client_type:"watchos"});
+		expect(await untampered.json()).toEqual({ok:true,state:"active",affected_categories:[]});
+		const provider=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response(null,{status:410}));
+		const delivery=await dispatch("/v1/push/event",{ha_install_id:haA,ha_user_hash:ownerA,
+			client_types:["watchos"],target_device_id:device,history_revision:9,event_type:"ask_dj_device_response"},a);
+		expect(await delivery.json()).toMatchObject({matched:1,delivered:0,failed:1});
+		expect(provider).toHaveBeenCalledOnce();
+		expect(await storedCandidate(a,qA)).toEqual({state:"revoked",affected_categories:["ask_dj"],stored_candidate:false});
+		expect(await storedCandidate(a,watch(haA,idA,ownerB))).toEqual(unknown);
+		expect(await storedCandidate(sameHaOtherOwner,qA)).toEqual(unknown);
+		expect(await storedCandidate(unbound,qA)).toEqual(unknown);
+		expect(await storedCandidate(b,qB)).toEqual(active);
+		expect(await (await status(b,ios(haB,iosB))).json()).toEqual({ok:true,state:"active",affected_categories:[]});
+	});
+
 	it("reports only scoped terminal revocation and requires fresh explicit categories", async () => {
 		const auth = await issueInstallAuth("example-ha-install");
 		const payload = { ...registerPayload({ categories: ["ask_dj", "dj_moments_v1", "ask_dj_private_reply_v1"] }), registration_receipt_version: 1 };
@@ -1763,9 +1860,14 @@ async function hmacHeaders(body: unknown, timestamp: number, secret = EXAMPLE_RE
 	};
 }
 
-async function issueInstallAuth(haInstallId: string): Promise<string> {
+async function issueInstallAuth(haInstallId: string, owner?: string | null): Promise<string> {
 	const proof = await issueBootstrapProof({ ha_install_id: haInstallId });
-	const response = await dispatch("/v1/install/token", installTokenPayload({ ha_install_id: haInstallId, bootstrap_proof: proof }));
+	const payload = installTokenPayload({ ha_install_id: haInstallId, bootstrap_proof: proof });
+	// Historical installs may have no persisted owner. Fixtures deliberately
+	// distinguish an owner-bound row from this stock installation-wide token.
+	const request = owner === null ? Object.fromEntries(Object.entries(payload).filter(([name]) => name !== "ha_user_hash")) :
+		owner === undefined ? payload : {...payload,ha_user_hash:owner};
+	const response = await dispatch("/v1/install/token", request);
 	expect(response.status).toBe(200);
 	const body = await response.json() as { install_token: string };
 	return `Bearer ${body.install_token}`;
