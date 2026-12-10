@@ -12,6 +12,8 @@ const fields = ["schema_version","kind","profile","platform","bundle_id","team_i
 const decimal = /^[1-9][0-9]{0,19}$/;
 const hex = /^[a-f0-9]{64}$/;
 const git = /^[a-f0-9]{40}$/;
+export const PROJECT_ACTIVITY_PLAYBACK_SCOPE = "private_existing_activity_playback_v1";
+const playbackScopeField = "activitykit_playback_update_scope";
 const team = "ZEML4LPXH4";
 const policies = {
  macos_internal: {platforms:["macos"],bundle:"dev.djconnect.mac",apns:"sandbox",attest:"production",
@@ -59,6 +61,7 @@ interface Descriptor {
  readonly apns_environment: string;
  readonly app_attest_environment: string;
  readonly roles: readonly string[];
+ readonly activitykit_playback_update_scope: typeof PROJECT_ACTIVITY_PLAYBACK_SCOPE | null;
  readonly expires_at_ms: number;
 }
 function decode(raw: string, now: number): Descriptor {
@@ -70,7 +73,9 @@ function decode(raw: string, now: number): Descriptor {
  need(typeof profile==="string"&&Object.hasOwn(policies,profile),unavailable,403);
  const p=policies[profile as ProjectReleaseProfile];
  const nativeWatch=profile==="watch_moments_testflight";
- closed(d,p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : nativeWatch
+ const hasPlayback=Object.hasOwn(d,playbackScopeField);
+ need(!hasPlayback || (profile==="ios_internal"||profile==="ios_testflight"),unavailable,403);
+ closed(d,hasPlayback ? [...fields,playbackScopeField] : p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : nativeWatch
   ? [...fields,"signed_capability","signed_app_attest_environment_marker"] : fields);
  need(!nativeWatch || d.signed_capability==="watch_moment_app_attest_v1" &&
   d.signed_app_attest_environment_marker==="production",unavailable,403);
@@ -87,12 +92,13 @@ function decode(raw: string, now: number): Descriptor {
   && typeof d.signed_executable_sha256==="string" && hex.test(d.signed_executable_sha256),unavailable,403);
  const roles=d.roles;
  const expires=d.expires_at_ms;
+ need(!hasPlayback || (d[playbackScopeField]===PROJECT_ACTIVITY_PLAYBACK_SCOPE && canonical(roles)==='["ask_dj","live_activity","moments"]'),unavailable,403);
  need(Array.isArray(roles)&&roles.length>0&&roles.length<=p.roles.length &&
   roles.every((v,i)=>typeof v==="string"&&p.roles.some(role=>role===v)&&(i===0||roles[i-1]<v))
   && typeof expires==="number"&&Number.isSafeInteger(expires)&&now<expires,unavailable,403);
  return Object.freeze({profile:profile as ProjectReleaseProfile,platform:d.platform,bundle_id:p.bundle,build:d.build,
   source_sha:d.source_sha,signed_artifact_sha256:d.signed_artifact_sha256,signed_executable_sha256:d.signed_executable_sha256,extension_executable_sha256:typeof extension==="string"?extension:null,
-  apns_environment:p.apns,app_attest_environment:p.attest,roles:Object.freeze([...roles]),expires_at_ms:expires});
+  apns_environment:p.apns,app_attest_environment:p.attest,roles:Object.freeze([...roles]),activitykit_playback_update_scope:hasPlayback?PROJECT_ACTIVITY_PLAYBACK_SCOPE:null,expires_at_ms:expires});
 }
 export function projectReleaseProvenanceBytes(rawDescriptor: string): Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([domain,rawDescriptor])));
@@ -152,7 +158,7 @@ export interface VerifiedProjectReleaseLookup {
 }
 /** Server-side only: callers must independently verify Apple proof and all live
  * pair, scope/consent, and replay checks. This lookup grants none of them. */
-export async function readProjectReleaseMembership(db: D1Database, lookup: VerifiedProjectReleaseLookup,
+async function readVerifiedProjectRelease(db: D1Database, lookup: VerifiedProjectReleaseLookup,
  signal: AbortSignal, authority: string, now=Date.now) {
  const l=Object.freeze({...lookup});
  need(hex.test(authority)&&Object.hasOwn(policies,l.profile)&&decimal.test(l.signedBuild)&&!signal.aborted,unavailable,403);
@@ -172,7 +178,25 @@ export async function readProjectReleaseMembership(db: D1Database, lookup: Verif
  need(!signal.aborted&&d.profile===l.profile&&d.platform===l.platform&&d.bundle_id===l.bundleId&&d.build===l.signedBuild
   &&d.apns_environment===l.apnsEnvironment&&d.app_attest_environment===l.appAttestEnvironment
   &&d.roles.includes(l.role),unavailable,403);
- return Object.freeze({descriptorDigest:row.descriptor_digest,expiresAtMs:d.expires_at_ms});
+ return Object.freeze({descriptorDigest:row.descriptor_digest,descriptor:d});
+}
+
+export async function readProjectReleaseMembership(db:D1Database, lookup:VerifiedProjectReleaseLookup, signal:AbortSignal,
+ authority:string, now=Date.now) {
+ const row=await readVerifiedProjectRelease(db,lookup,signal,authority,now);
+ return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms});
+}
+
+export async function readProjectPrivateActivityPlayback(db:D1Database, scope:Pick<VerifiedProjectReleaseLookup,"platform"|"signedBuild"|"apnsEnvironment">,
+ authority:string, expected:Readonly<{source:string;artifact:string;executable:string;deadline:number}>, signal:AbortSignal, now=Date.now) {
+ const sandbox=scope.apnsEnvironment==="sandbox";
+ const row=await readVerifiedProjectRelease(db,{...scope,profile:sandbox?"ios_internal":"ios_testflight",
+  role:"live_activity",bundleId:"dev.djconnect.ios",appAttestEnvironment:sandbox?"development":"production"},signal,authority,now);
+ const d=row.descriptor;
+ need(d.activitykit_playback_update_scope===PROJECT_ACTIVITY_PLAYBACK_SCOPE&&d.source_sha===expected.source&&
+  d.signed_artifact_sha256===expected.artifact&&d.signed_executable_sha256===expected.executable&&
+  now()<expected.deadline&&expected.deadline<=d.expires_at_ms,unavailable,403);
+ return row.descriptorDigest;
 }
 
 /** Digest is the retained protected owner receipt, not a build selector supplied

@@ -21,6 +21,9 @@ WATCH_WIDGET_BUNDLE = "dev.djconnect.ios.watch.complications"
 WATCH_MOMENTS_CAPABILITY = "watch_moment_app_attest_v1"
 EXTENSION_FIELDS = {"extension_bundle_id", "extension_executable_sha256"}
 ALERTS = ["ask_dj", "moments"]
+PRIVATE_PLAYBACK = "private_existing_activity_playback_v1"
+PLAYBACK_SCOPE = "activitykit_playback_update_scope"
+PLAYBACK_ALERTS = ["ask_dj", "live_activity", "moments"]
 INTERNAL_PROFILES = ("ios_internal", "macos_internal")
 TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
 TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
@@ -47,12 +50,21 @@ PROFILE_RULES = {
 
 
 @dataclass(frozen=True)
+class VerifiedProjectReleaseArtifacts:
+    report_id: int
+    role_id: int
+    role_zip_sha256: str
+    descriptors: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class StableControllerPolicy:
     workflow_id: int
     workflow_content_sha256: str
     verifier_revision: str
     environment: str
     profiles: tuple[str, ...] = INTERNAL_PROFILES
+    private_activity_playback_reviewed: bool = False
 
 
 @dataclass(frozen=True)
@@ -65,6 +77,7 @@ class IndependentControllerProof:
     sole_writer_job_id: int
     no_untrusted_execution_at_output: bool
     profiles: tuple[str, ...] = INTERNAL_PROFILES
+    private_activity_playback_reviewed: bool = False
 
 
 def _unique(values, predicate, reason):
@@ -112,7 +125,7 @@ def validate_watch_moments_projection(raw, source_sha, *, now_ms=lambda: time_ns
     return sha256(raw.encode("ascii"))
 
 
-def check_transport(read, run_id, attempt, policy, verify_controller=None, *, now_ms=lambda: time_ns() // 1_000_000):
+def check_transport(read, run_id, attempt, policy, verify_controller=None, *, writer_evidence=False, now_ms=lambda: time_ns() // 1_000_000):
     """Return redacted evidence only after independent exact code/exclusive writer proof.
 
     Missing authority is rejected before fetching any artifact. No runtime admits
@@ -123,7 +136,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
             and fits(policy.workflow_content_sha256, r"[a-f0-9]{64}")
             and fits(policy.verifier_revision, r"[a-f0-9]{40}")
             and fits(policy.environment, r"[a-z0-9-]{1,60}")
-            and policy.profiles in CONTROLLER_SCOPES, "missing_stable_controller_authority")
+            and policy.profiles in CONTROLLER_SCOPES and type(policy.private_activity_playback_reviewed) is bool,
+            "missing_stable_controller_authority")
     root = f"repos/{REPOSITORY}"
     run_base = f"{root}/actions/runs/{run_id}"
     run = decode(read(run_base))
@@ -155,7 +169,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
     require(type(proof) is IndependentControllerProof and proof.controller_head_sha == run["head_sha"]
             and proof.workflow_content_sha256 == policy.workflow_content_sha256
             and proof.verifier_revision == policy.verifier_revision and proof.sole_writer_job_id == job["id"]
-            and proof.no_untrusted_execution_at_output is True and proof.profiles == policy.profiles, "unverified_exclusive_output_authority")
+            and proof.no_untrusted_execution_at_output is True and proof.profiles == policy.profiles
+            and proof.private_activity_playback_reviewed is policy.private_activity_playback_reviewed, "unverified_exclusive_output_authority")
 
     index = decode(read(f"{run_base}/artifacts?per_page=100"))
     artifacts = index.get("artifacts")
@@ -188,7 +203,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
         require(report["descriptor_digests"] == [digest], "unbound_project_release_descriptors")
         _require_unchanged_run(read, run_base, run)
         validate_watch_moments_projection(raw[0], report["source_sha"], now_ms=now_ms)
-        return report_id, roles_id, tuple(raw)
+        return (VerifiedProjectReleaseArtifacts(report_id, roles_id, role_meta["digest"][7:], tuple(raw))
+                if writer_evidence else (report_id, roles_id, tuple(raw)))
     hosts, widgets, watch = {}, {}, {}
     for item in raw:
         descriptor = decode(item.encode("utf-8"))
@@ -197,8 +213,15 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
         extension_bundle = {"ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
                             "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
         target = watch if profile == "watch_widget_testflight" else widgets if extension_bundle else hosts
-        descriptor = _validate_descriptor(item, report["source_sha"], now_ms, PROFILE_RULES[profile],
-                                          EXTENSION_FIELDS if extension_bundle else frozenset())
+        rule = PROFILE_RULES[profile]
+        fields = EXTENSION_FIELDS if extension_bundle else frozenset()
+        if PLAYBACK_SCOPE in descriptor:
+            require(policy.private_activity_playback_reviewed and profile in ("ios_internal", "ios_testflight")
+                    and descriptor[PLAYBACK_SCOPE] == PRIVATE_PLAYBACK,
+                    "unsupported_project_activity_playback_scope")
+            fields = {*fields, PLAYBACK_SCOPE}
+            rule = (*rule[:-1], PLAYBACK_ALERTS)
+        descriptor = _validate_descriptor(item, report["source_sha"], now_ms, rule, fields)
         require(platform not in target, "duplicate_project_release_platform")
         if extension_bundle:
             require(descriptor["extension_bundle_id"] == extension_bundle
@@ -211,7 +234,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
     require(bool(hosts) and ("macos" not in hosts or len(hosts) == 1), "mixed_project_release_family")
     mobile_digest = ("build", "source_sha", "signed_artifact_sha256", "signed_executable_sha256")
     if len(hosts) == 2:
-        require(all(hosts["ios"][key] == hosts["ipados"][key] for key in mobile_digest),
+        require(all(hosts["ios"].get(key) == hosts["ipados"].get(key) for key in mobile_digest + (PLAYBACK_SCOPE,)),
                 "mixed_project_release_family")
     if policy.profiles == MAC_WIDGET_PROFILES:
         require(set(hosts) == set(widgets) == {"macos"} and not watch, "unbound_mac_widget_host_and_extension")
@@ -234,7 +257,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, no
             "unbound_project_release_descriptors")
     _require_unchanged_run(read, run_base, run)
     require(all(now_ms() < item["expires_at_ms"] for item in (*hosts.values(), *widgets.values(), *watch.values())), "stale_project_release_descriptor")
-    return report_id, roles_id, tuple(raw)
+    return (VerifiedProjectReleaseArtifacts(report_id, roles_id, role_meta["digest"][7:], tuple(raw))
+                if writer_evidence else (report_id, roles_id, tuple(raw)))
 
 
 def _require_unchanged_run(read, run_base, run):

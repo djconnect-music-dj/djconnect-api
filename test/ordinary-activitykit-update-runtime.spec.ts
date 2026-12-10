@@ -1,5 +1,7 @@
 import {env} from "cloudflare:test";
 import {afterEach,beforeAll,expect,it,vi} from "vitest";
+import {createProtectedProjectReleaseIntake} from "../src/native-push/project-release-catalog";
+import project from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import {dispatchOrdinaryActivityKitRequest} from "../src/live-activity/ordinary-runtime";
 import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
 import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
@@ -15,7 +17,7 @@ import targets from "../migrations/0028_ordinary_activity_targets.sql?raw";
 import updates from "../migrations/0038_ordinary_activity_updates.sql?raw";
 
 beforeAll(async()=>{
- for (const migration of [installation,distributions,pairing,targets,updates])
+ for (const migration of [installation,distributions,pairing,targets,updates,project])
   for (const sql of migration.replace(/^--.*$/gm,"").split(";").map(line=>line.trim()).filter(Boolean))
    await env.DB.prepare(sql).run();
 });
@@ -43,7 +45,7 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
  const distribution=realm==="sandbox"?"development":"testflight";
  const entitlement=realm==="sandbox"?"development":"production";
  const receiptJSON=canonical({schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
-  signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
+  signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),signed_executable_sha256:"d".repeat(64),
   distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2],
   ...(isPrivate ? {activitykit_playback_update_scope:ACTIVITY_PLAYBACK_SCOPE} : {activitykit_update_scope:ACTIVITY_UPDATE_SCOPE})});
  const releaseDigest=await sha256Hex(receiptJSON);
@@ -82,6 +84,23 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   [`ORDINARY_ACTIVITYKIT_${name}_APNS_PRIVATE_KEY`]:`-----BEGIN PRIVATE KEY-----\n${serialized}\n-----END PRIVATE KEY-----`,
  });
  const api={...config,...providerSlots(scope,"ABCDEFGHIJ"),...providerSlots(wrongScope,"JIHGFEDCBA")};
+ const pin=(realm==="sandbox"?"a":"b").repeat(64);
+ const selectedApi={...api,PROJECT_RELEASE_CATALOG_AUTHORITY:pin};
+ const seed=async(extra:Record<string,unknown>={})=>{
+  const profile=realm==="sandbox"?"ios_internal":"ios_testflight", d={
+   schema_version:1,kind:"apple_project_push_release_v1",profile,platform:"ipados",bundle_id:"dev.djconnect.ios",team_id:"ZEML4LPXH4",
+   build,source_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),signed_executable_sha256:"d".repeat(64),
+   artifact_format:realm==="sandbox"?"djconnect-signed-app-tree-v1":"sha256-ipa-v1",distribution,apns_environment:realm,
+   app_attest_environment:entitlement,app_attest_signing_shape:entitlement,roles:["ask_dj","live_activity","moments"],
+   activitykit_playback_update_scope:ACTIVITY_PLAYBACK_SCOPE,expires_at_ms:expires,...extra,
+  };
+  const raw=canonical(d),digest=await sha256Hex(raw);
+  const publisher={repositoryId:1264041589,workflowPath:".github/workflows/fixture",environment:"fixture",profile} as const;
+  const write=createProtectedProjectReleaseIntake(env.DB,publisher,async()=>({...publisher,kind:"verified_apple_project_release_provenance_v1",
+   descriptorDigest:digest,sourceSha:d.source_sha,signedArtifactSha256:d.signed_artifact_sha256,signedExecutableSha256:d.signed_executable_sha256,
+   extensionExecutableSha256:null,workflowArtifactDigest:"c".repeat(64),runId:"764",runAttempt:"1",artifactId:"921"}),pin);
+  return write(raw,Uint8Array.of(71),new AbortController().signal);
+ };
  const send=(suffix:string,body:unknown,settings=api,token=credential.token)=>{
   return dispatchOrdinaryActivityKitRequest(new Request("https://api.djconnect.dev"+path+suffix,
    {method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:canonical(body)}),settings)!;
@@ -113,8 +132,20 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
  expect(await countAttempts()).toBe(0);
  expect(providerCalls).not.toHaveBeenCalled();
 
+ if(isPrivate){
+  expect((await send("/challenge",first,selectedApi)).status).toBe(503);
+  expect((await send("/challenge",first,{...selectedApi,PROJECT_RELEASE_CATALOG_AUTHORITY:"invalid"})).status).toBe(503);
+  await seed({source_sha:"f".repeat(40)});
+  expect((await send("/challenge",first,selectedApi)).status).toBe(503);
+  await env.DB.prepare("DELETE FROM apple_project_push_releases WHERE authority=?").bind(pin).run();
+  const qualified=await seed();
+  // A correct role stored for another authority cannot satisfy this runtime.
+  expect((await send("/challenge",first,{...selectedApi,PROJECT_RELEASE_CATALOG_AUTHORITY:"c".repeat(64)})).status).toBe(503);
+  expect(qualified.descriptorDigest).toMatch(/^[a-f0-9]{64}$/);
+  expect(await countAttempts()).toBe(0);
+ }
  async function proof(command:ReturnType<typeof makeCommand>) {
-  const challenge=await send("/challenge",command);
+  const challenge=await send("/challenge",command,selectedApi);
   expect(challenge.status).toBe(200);
   const witness=await challenge.json<{challenge_id:string}>();
   return {version:1,request:command,challenge_id:witness.challenge_id,
@@ -123,9 +154,9 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
  const firstProof=await proof(first);
  expect((await send("",firstProof,{...config,...providerSlots(wrongScope,"JIHGFEDCBA")})).status).toBe(503);
  expect(providerCalls).not.toHaveBeenCalled();
- expect((await send("",firstProof)).status).toBe(200);
+ expect((await send("",firstProof,selectedApi)).status).toBe(200);
  const second=makeCommand(2,now-4500);
- expect((await send("",await proof(second))).status).toBe(200);
+ expect((await send("",await proof(second),selectedApi)).status).toBe(200);
  expect(providerCalls).toHaveBeenCalledTimes(2);
  for (const [url,init] of providerCalls.mock.calls) {
   expect(String(url)).toBe(realm==="sandbox"?"https://api.sandbox.push.apple.com/3/device/"+"11".repeat(32):
@@ -137,6 +168,13 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   else expect(Object.keys(packet.aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);
  }
  const third=await proof(makeCommand(3,now-2000));
+ if(isPrivate){
+  // Revocation after a real challenge blocks dispatch and never opens APNs.
+  await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities VALUES (?)").bind(pin).run();
+  expect((await send("",third,selectedApi)).status).toBe(503);
+  expect(providerCalls).toHaveBeenCalledTimes(2);
+  await env.DB.prepare("DELETE FROM apple_project_push_release_revoked_authorities WHERE authority=?").bind(pin).run();
+ }
  await replaceJSON(canonical({...JSON.parse(receiptJSON),signed_artifact_sha256:"f".repeat(64)}));
  expect((await send("",third)).status).toBe(503);
  await replaceJSON(receiptJSON);

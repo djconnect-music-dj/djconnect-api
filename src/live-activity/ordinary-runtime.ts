@@ -11,6 +11,7 @@ import {createOrdinaryActivityTargetHttp} from "./ordinary-target";
 import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,createOrdinaryActivityUpdateHttp} from "./ordinary-update";
 
 interface OrdinaryActivityEnvironment extends AppEnv {
+ readonly PROJECT_RELEASE_CATALOG_AUTHORITY?:string;
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
  readonly ORDINARY_ACTIVITYKIT_ENABLED?:string;
  readonly ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY?:string;
@@ -28,6 +29,7 @@ const bundle="dev.djconnect.ios";
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"};
 const runtimeBindings=[
  "DB","NATIVE_PAIRED_TRANSPORT_ENABLED","ORDINARY_ACTIVITYKIT_ENABLED","ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY",
+ "PROJECT_RELEASE_CATALOG_AUTHORITY",
  "ORDINARY_ACTIVITYKIT_SANDBOX_APNS_KEY_ID","ORDINARY_ACTIVITYKIT_SANDBOX_APNS_PRIVATE_KEY",
  "ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_KEY_ID","ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_PRIVATE_KEY",
 ] as const;
@@ -125,7 +127,7 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
    }
    if (path===ACTIVITY_UPDATE_PATH || path===ACTIVITY_UPDATE_PATH+"/challenge" ||
        path===ACTIVITY_PLAYBACK_UPDATE_PATH || path===ACTIVITY_PLAYBACK_UPDATE_PATH+"/challenge") {
-    return await createOrdinaryActivityUpdateHttp(db,providers,encryptionKey,current)(request) ?? unavailable();
+    return await createOrdinaryActivityUpdateHttp(db,providers,encryptionKey,current,fetch,Date.now,snapshot.PROJECT_RELEASE_CATALOG_AUTHORITY)(request) ?? unavailable();
    }
    if (path===ACTIVITY_END_PATH || path.startsWith(ACTIVITY_END_PATH+"/")) {
     return await createOrdinaryActivityEndHttp(db,providers,encryptionKey,current)(request) ?? unavailable();

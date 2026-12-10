@@ -98,3 +98,45 @@ controller and runner—not asserted by Actions metadata or inferred from step
 names. Explicit local tests exercise a synthetic independently reviewed policy,
 not actual deployment, trust qualification or Apple hardware. No additional
 GitHub App permission is needed for an immutable controller commit.
+
+## Private atomic writer adapter (not mounted)
+
+`ingest_exact_project_release` takes an independently approved immutable
+controller policy and a centrally assigned revocable catalog authority. Only
+trusted composition can supply the existing scoped redacted Actions reader and
+fixed D1 query custody. The adapter verifies the exact current run/attempt
+through the monitored controller, keeps the measured role ZIP digest, and
+inserts the whole admitted descriptor set into migration 0040 in one SQLite/D1
+statement. It uses the same canonical descriptor/family/provenance digests as
+the native runtime. A wrong or stale preflight does not reach D1; a conflicting
+or retired existing role, expired descriptor, revoked authority or failing
+insert prevents the whole batch. Identical replay cannot rewrite provenance.
+There is no public call, provider port, default policy, or environment flag in
+this adapter. Existing scheduled catalog ingestion remains unchanged.
+
+The release owner still needs an independently reviewed, immutable same-job
+Apple controller and qualified protected run with exact two redacted artifacts.
+Only then may the trusted job pair its currently scoped Actions reader and
+existing exact D1 query custody with the centrally approved policy and
+authority. Use a provider-egress-denied canary on disposable D1 before opening
+live custody. iOS internal/TestFlight host roles here remain the established
+Ask DJ/Moments projection; no Live Activity admission is derived from alert,
+WidgetKit or Smart Stack proof. Device App Attest/consent and delivery are
+separate. No per-device, build or HA identity is a configuration input.
+
+Private ActivityKit playback is an independent, default-unreviewed controller
+capability: `private_activity_playback_reviewed` does not follow from a host
+alert or WidgetKit policy. A qualified iPhone/iPad host projection may include
+the signed `activitykit_playback_update_scope` field with the sole fixed value
+`private_existing_activity_playback_v1` and the exact sorted role triple.
+After the centrally approved runtime authority is selected, the existing
+ordinary private-playback sender requires current generic membership for
+the *same* retained signed source, final artifact and executable
+as the existing enrolled update target. This is additive authority, not a way
+to bootstrap a target from a catalogue entry. Exact scope and an existing
+consented activity, key, session, realm and token remain mandatory; APNs
+start, neutral updates, and terminal end gain no capability. A mismatched,
+retired, ambiguous or revoked generic receipt cannot fall back while that
+authority is selected. Never populate the pin until previously supported
+private-playback release pairs have been verified with the protected adapter
+and the isolated no-egress canary completes.

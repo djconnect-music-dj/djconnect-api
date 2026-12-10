@@ -1,6 +1,7 @@
 import {rejectRedirect} from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
+import {readProjectPrivateActivityPlayback} from "../native-push/project-release-catalog";
 import {readFirstKeyBody} from "../native-push/first-key-service";
 import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE,selectOrdinarySignedDistribution,type ActivityUpdateScope} from "../host-wake-receiving/ordinary-distribution";
 import {unseal} from "../surface-push/crypto";
@@ -75,7 +76,7 @@ function neutralBody(attributes:string,observed:number,expires:number,at:number)
 /** Exclusive route per signed target. Both modes reuse one atomic claim;
  * the metadata route cannot upgrade an existing neutral or end-only target. */
 export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonly<Partial<Record<Realm,ActivityProvider>>>,
- encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {
+ encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now,projectAuthority?:string) {
  return async (request:Request):Promise<Response|undefined> => {
   const path=new URL(request.url).pathname;
   const privatePlayback=path===ACTIVITY_PLAYBACK_UPDATE_PATH || path===ACTIVITY_PLAYBACK_UPDATE_PATH+"/challenge";
@@ -133,12 +134,28 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    const requestJSON=canonical(value), digest=await w.run(()=>sha256Hex(requestJSON));
    // The existing one-shot ledger needs exact identity, not private title/artist.
    const requestPin=privatePlayback ? digest : requestJSON;
+   // A selected shared project authority is mandatory for *this* private
+   // branch; no alias, downgrade or replacement of the retained target.
+   const projectFence=(digest:string|undefined)=>digest===undefined?"":` AND EXISTS(
+    SELECT 1 FROM apple_project_push_releases q WHERE q.authority=? AND q.descriptor_digest=? AND q.retired=0 AND q.expires_at>=?
+    AND NOT EXISTS(SELECT 1 FROM apple_project_push_release_revoked_authorities x WHERE x.authority=q.authority)
+    AND NOT EXISTS(SELECT 1 FROM apple_project_push_releases y WHERE y.authority=q.authority AND y.profile=q.profile
+     AND y.platform=q.platform AND y.bundle=q.bundle AND y.build=q.build AND y.retired=0 AND y.expires_at>${sqlNow} AND y.family<>q.family))`;
    const qualifiedProvider=async(expiry:number)=>{
     const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:exact.build,
      expiresAt:expiry},now));
     need(release.signedEnvironmentReceiptSha256===exact.distribution_receipt_sha256 &&
      release.canonicalReceiptJSON===exact.distribution_receipt_json &&
      (privatePlayback ? release.activitykitPlaybackUpdateScope : release.activitykitUpdateScope)===selectedScope);
+    let projectDigest:string|undefined;
+    if(privatePlayback && projectAuthority!==undefined){
+     need(/^[a-f0-9]{64}$/.test(projectAuthority));
+     const signed=JSON.parse(release.canonicalReceiptJSON);
+     projectDigest=await w.run(()=>readProjectPrivateActivityPlayback(db,{
+      platform:original.platform,signedBuild:exact.build,apnsEnvironment:release.environment,
+     },projectAuthority,{source:signed.candidate_sha,artifact:release.signedArtifactSha256,
+      executable:signed.signed_executable_sha256,deadline:expiry},w.signal,now));
+    }
     const selected=providers[release.environment];
     need(selected?.environment===release.environment && selected.topic===ACTIVITY_APNS_TOPIC && selected.APNS_TEAM_ID===release.team);
     const config=Object.freeze({...selected});
@@ -149,13 +166,13 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
      return at;
     };
     guard();
-    return {release,config,guard};
+    return {release,config,guard,projectDigest};
    };
    if (isChallenge) {
     // Don't hand out a signing challenge for a target this runtime cannot
     // currently send. Key validation is local; it never contacts APNs or
     // replaces another channel's cached realm signer.
-    const {config,guard}=await qualifiedProvider(deadline);
+    const {config,guard,projectDigest}=await qualifiedProvider(deadline);
     const probe=createSurfaceProvider(config,guard);
     try {await w.run(()=>probe.authorizeProvider());}
     finally {probe.close();}
@@ -170,12 +187,12 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
       (credential_id,transport_operation_id,activity_id,operation_id,consent_generation,revision,source_timestamp,
        activity_expires_at_ms,request_json,challenge_json,deadline_ms,state)
       SELECT ?,?,?,?,?,?,?,?,?,?,?,'pending'
-      WHERE EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND d.receipt_json=?)
+      WHERE EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND d.receipt_json=?${projectFence(projectDigest)})
       AND ${noTerminal} AND ${newer} AND ?>${sqlNow}
       AND (SELECT count(*) FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state='pending')<4
       ON CONFLICT DO NOTHING`)
       .bind(...attempt,value.consent_generation,revision,sourceTimestamp,exact.expires_at_ms,requestPin,canonical(challenge),
-       deadline,...identity,exact.original_json,exact.distribution_receipt_sha256,exact.distribution_receipt_json,...target,...updateIdentity,revision,sourceTimestamp,deadline,...updateIdentity),
+       deadline,...identity,exact.original_json,exact.distribution_receipt_sha256,exact.distribution_receipt_json,...(projectDigest?[projectAuthority!,projectDigest,deadline]:[]),...target,...updateIdentity,revision,sourceTimestamp,deadline,...updateIdentity),
     ]));
     need(created.meta.changes===1 && live() && w.check()<deadline);
     return Response.json(challenge,{headers});
@@ -187,7 +204,7 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    const challenge=JSON.parse(pending.challenge_json);
    need(challenge.challenge_id===input.challenge_id && challenge.request_sha256===digest && challenge.deadline_ms===pending.deadline_ms);
    await prove(exact.role_core_public_key_spki_b64,input.role_core_signature_b64url,(privatePlayback ? activityPlaybackSigningBytes : activityUpdateSigningBytes)(challenge,value),w);
-   const {release,config,guard}=await qualifiedProvider(pending.deadline_ms);
+   const {release,config,guard,projectDigest}=await qualifiedProvider(pending.deadline_ms);
    const token=await w.run(()=>unseal(exact.token_ciphertext,exact.token_nonce,encryptionKey(),
     activityTargetTokenAAD(credential.id,exact.original_json)));
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
@@ -199,9 +216,10 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    finally {provider.close();}
    const claimID=crypto.randomUUID();
    const targetFence=`EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
-    AND a.token_nonce=? AND r.role_core_public_key_spki_b64=? AND d.receipt_json=?)`;
+    AND a.token_nonce=? AND r.role_core_public_key_spki_b64=? AND d.receipt_json=?${projectFence(projectDigest)})`;
    const targetFenceArguments=[...identity,exact.original_json,exact.distribution_receipt_sha256,
-    exact.token_ciphertext,exact.token_nonce,exact.role_core_public_key_spki_b64,exact.distribution_receipt_json];
+    exact.token_ciphertext,exact.token_nonce,exact.role_core_public_key_spki_b64,exact.distribution_receipt_json,
+    ...(projectDigest?[projectAuthority!,projectDigest,pending.deadline_ms]:[])];
    guard();
    const mark=await w.run(()=>db.prepare(`UPDATE ordinary_activity_update_attempts SET state='dispatch_started',claim_id=?
     WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow}
