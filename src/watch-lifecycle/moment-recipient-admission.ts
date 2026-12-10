@@ -4,13 +4,12 @@ import {bytes,closed,hex,id} from "../surface-push/issuer-wire";
 import {canonical,need,parseStrictJson} from "../surface-push/wire";
 import {consumeFirstKeyApple,createWidgetFirstKeyAppleVerifier} from "../native-push/first-key-apple";
 import {watchDispatchScopeBinding,type WatchDispatchScope} from "./dispatch-identity";
-import {boundedWork,momentAlertTopics} from "../watch-moment/service";
+import {boundedWork} from "../watch-moment/service";
+import {watchMomentProtectedApplePolicy,watchMomentRole,type ProtectedWatchMomentRelease} from "./moment-release-policy";
+export {watchMomentProtectedApplePolicy,watchMomentRole,type ProtectedWatchMomentRelease} from "./moment-release-policy";
 
 export const watchMomentFirstKeyAudience="djconnect-watch-moment-alert-first-key";
 export const watchMomentFirstKeyPath="/internal/push/watch/moments/first-key";
-export const watchMomentRole="watch_moment_alert";
-const topic=momentAlertTopics.watchos;
-const team="ZEML4LPXH4";
 const short=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>0;
 const fields=["version","audience","operation_id","installation","receiver","incarnation","epoch","key_fingerprint",
  "ha_user_hash","device_id","registration_id","apns_token_sha256","apns_environment","protected_release_receipt_sha256",
@@ -30,15 +29,6 @@ export interface WatchMomentNativeChallenge extends WatchDispatchScope {
  consent_generation:string;
  watch_build:string;
  app_attest_environment:"development"|"production";
-}
-export interface ProtectedWatchMomentRelease {
- platform:"watchos";
- bundle_id:string;
- team_id:string;
- signed_build:string;
- distribution:"development"|"testflight";
- apns_environment:"sandbox"|"production";
- protected_release_receipt_sha256:string;
 }
 interface WatchMomentGrant {
  version:1;
@@ -71,21 +61,6 @@ function base64(value:unknown,length:number,maximum=length):Uint8Array<ArrayBuff
  const decoded=atob(value);
  need(decoded.length>=length&&decoded.length<=maximum&&btoa(decoded)===value);
  return Uint8Array.from(decoded,c=>c.charCodeAt(0));
-}
-
-/** Policy supplied by a protected release reader on the private owner. The
- * claimed device/app identity never selects a policy. Development and
- * TestFlight use different AAGUIDs, receipts and Apple validation categories. */
-export function watchMomentProtectedApplePolicy(release:Readonly<ProtectedWatchMomentRelease>) {
- closed(release,["platform","bundle_id","team_id","signed_build","distribution","apns_environment","protected_release_receipt_sha256"]);
- hex(release.protected_release_receipt_sha256);
- need(release.platform==="watchos"&&release.bundle_id===topic&&release.team_id===team&&
-  typeof release.signed_build==="string"&&/^[1-9][0-9]{0,19}$/.test(release.signed_build)&&
-  (release.apns_environment==="sandbox"&&release.distribution==="development"||
-   release.apns_environment==="production"&&release.distribution==="testflight"));
- return Object.freeze({profile:"host_wake_apple_properties_attestation_v2",app_identifier:`${team}.${topic}`,
-  app_attest_environment:release.apns_environment==="sandbox"?"development":"production",bundle_version:release.signed_build,
-  launch_validation_category_b64:release.apns_environment==="sandbox"?"AwAAAA==":"AgAAAA=="});
 }
 
 export interface WatchMomentNativeTrust {

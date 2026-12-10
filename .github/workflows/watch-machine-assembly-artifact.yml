@@ -1,0 +1,51 @@
+name: Native Watch machine production preparation artifact
+
+on:
+  workflow_run:
+    workflows: [Post-Merge Release Evidence]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'workflow_run' &&
+      github.event.workflow_run.path == '.github/workflows/post-merge-release-evidence.yml' &&
+      github.event.workflow_run.head_repository.id == 1275206655
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Validate closed assembly with no provider egress
+        run: node --test qualification/watch-moment/shared-owner-projection.check.mjs qualification/watch-moment/shared-machine-ingress.check.mjs qualification/watch-moment/shared-reviewed-assembly.check.mjs
+      - name: Package exact reviewed source without activation
+        env:
+          API_SHA: ${{ github.event.workflow_run.head_sha }}
+          FINAL_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$API_SHA"
+          node deployment/watch-lifecycle/package-watch-machine.mjs "$RUNNER_TEMP/watch-machine-assembly" "$API_SHA" "$FINAL_RUN"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -C "$RUNNER_TEMP/watch-machine-assembly" -cf - . | gzip -n > "$RUNNER_TEMP/watch-machine-assembly.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: watch-machine-preparation-${{ github.event.workflow_run.head_sha }}
+          path: ${{ runner.temp }}/watch-machine-assembly.tar.gz
+          if-no-files-found: error
