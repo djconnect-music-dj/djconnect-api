@@ -15,6 +15,8 @@
   "protected_resources": {
     "private_named_worker_rpc": "WatchMomentRpc",
     "private_sqlite_owner": "WatchMomentOwner",
+    "private_sqlite_broker_replay": "WatchMachineBrokerReplayActor",
+    "broker_replay_namespace_binding": "WATCH_MACHINE_BROKER_REPLAY",
     "owner_namespace_binding": "WATCH_MOMENTS_OWNER",
     "database_binding": "DB",
     "stable_actor_key": "existing watchRestoreActorName(installation,receiver)",

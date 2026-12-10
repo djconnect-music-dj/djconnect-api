@@ -45,7 +45,7 @@ try{
   assert.equal(manifest.access.authorize_per_ha,false);
   for(const field of ['issuer','audience','bridge_service_identity','endpoint'])assert.equal(manifest.access[field],null);
   assert.ok(manifest.evidence_required.includes('same_actor_ordered_on_off_retirement_and_encrypted_registration_change'));
-  for(const part of ['edge','authority']){
+  for(const part of ['edge','authority','broker']){
    const cfg=await object(`watch-machine-${part}.closed.jsonc`);
    assert.equal(cfg.workers_dev,false);
    assert.equal(cfg.preview_urls,false);

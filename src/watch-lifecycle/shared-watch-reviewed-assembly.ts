@@ -1,5 +1,5 @@
 /** Builds named private runtime classes and an operator adapter, never a public route. */
-import {createProjectWatchMomentServing,createSharedWatchMomentServing,withProjectWatchReleaseAuthority} from "./shared-watch-moment-runtime";
+import {createD1WatchMomentAuthority,createProjectWatchMomentServing,createSharedWatchMomentServing,withProjectWatchReleaseAuthority} from "./shared-watch-moment-runtime";
 import {createProjectWatchReleaseAuthority,type ProjectWatchReleaseIssuer} from "./project-watch-release";
 import {createSharedWatchOwnerProjection,type WatchOwnerProjectionAuthority} from "./shared-watch-owner-projection";
 
@@ -49,6 +49,16 @@ export function createReviewedWatchProductionAssembly(reviewed?:Readonly<Reviewe
      withOwnerTransition:operator.withOwnerTransition.bind(operator),
      readRelease:qualified.readRelease,
     });
+   }catch{return null;}
+  },
+  brokerVerification(env:ServingEnv) {
+   if(!reviewed)return null;
+   try {
+    if(!reviewed.selectOperatorPlane(env))return null;
+    const runtime=reviewed.selectRuntime(env);
+    if(!runtime)return null;
+    const authority=createD1WatchMomentAuthority(env,withProjectWatchReleaseAuthority(runtime,catalog(env)));
+    return authority?.verifyBrokerEnvelope.bind(authority)??null;
    }catch{return null;}
   },
   releaseIntake(env:ServingEnv) {

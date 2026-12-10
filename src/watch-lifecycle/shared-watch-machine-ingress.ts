@@ -7,7 +7,9 @@ export const watchMachineEnrollmentActions=["pre_key_scope","native_challenge","
 export const watchMachinePublicationActions=["publication_challenge","publication_dispatch"] as const;
 type EnrollmentAction=typeof watchMachineEnrollmentActions[number];
 type PublicationAction=typeof watchMachinePublicationActions[number];
-type Action=EnrollmentAction|PublicationAction|"owner_snapshot";
+export type WatchMachineAction=EnrollmentAction|PublicationAction|"owner_snapshot";
+type Action=WatchMachineAction;
+export type WatchMachineEnvelope=Readonly<{version:1;action:Action;proof:string;wire:string}>;
 export interface WatchMachineRpc {
  watchEnrollment(proof:string,action:EnrollmentAction,body:string):Promise<Response>;
  watchPublication(proof:string,action:PublicationAction,body:string):Promise<Response>;
@@ -77,6 +79,29 @@ async function readBounded(input:Request|Response,limit:number,signal:AbortSigna
  return buffer.slice(0,total);
 }
 const isJSON=(h:Headers)=>/^application\/json(?:;\s*charset=utf-8)?$/i.test(h.get("content-type")??"");
+/** Shared strict Core/edge wire decoder. Returns original body bytes for the project broker. */
+export async function readWatchMachineEnvelope(request:Request,signal:AbortSignal) {
+ const raw=await readBounded(request,envelopeLimit,signal);
+ const input=object(decoder.decode(raw));
+ const {action,proof,wire}=input;
+ if(Object.keys(input).sort().join()!=="action,proof,version,wire"||input.version!==1||
+  typeof action!=="string"||!Object.hasOwn(limits,action)||typeof proof!=="string"||proof.length>4096||
+  !/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(proof)||typeof wire!=="string"||
+  encoder.encode(wire).byteLength>limits[action as Action]||!canonicalActionWire(action as Action,wire))throw Error("bad_envelope");
+ return {raw,envelope:Object.freeze({version:1,action:action as Action,proof,wire}) as WatchMachineEnvelope};
+}
+
+export async function readWatchMachineResult(result:Response,signal:AbortSignal) {
+ if(result.redirected||result.headers.has("location")||result.headers.has("content-encoding"))return unknown();
+ if(result.status===403)return denied();
+ if(result.status!==200&&result.status!==202)return unknown();
+ if(!isJSON(result.headers))return unknown();
+ const raw=await readBounded(result,responseLimit,signal);
+ object(decoder.decode(raw));
+ return new Response(raw,{status:result.status,headers:{...headers,"content-type":"application/json"}});
+}
+export function watchMachineInputContentType(headers:Headers){return isJSON(headers);}
+
 async function verified(token:string,policy:ReviewedMachineAccess,resolve:ReturnType<typeof createWatchAccessKeyResolver>,signal:AbortSignal) {
  if(token.length>8192)return null;
  const parts=token.split(".");
@@ -123,12 +148,8 @@ export function createSharedWatchMachineIngress(access?:Readonly<ReviewedMachine
    const token=request.headers.get("cf-access-jwt-assertion");
    const isCurrent=token&&await verified(token,policy,resolve,signal);
    if(!isCurrent)return denied();
-   const input=object(decoder.decode(await readBounded(request,envelopeLimit,signal)));
-   const {action,proof,wire}=input;
-   if(Object.keys(input).sort().join()!=="action,proof,version,wire"||input.version!==1||
-    typeof action!=="string"||!Object.hasOwn(limits,action)||typeof proof!=="string"||proof.length>4096||
-    !/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(proof)||typeof wire!=="string"||
-    encoder.encode(wire).byteLength>limits[action as Action]||!canonicalActionWire(action as Action,wire)||!isCurrent())return denied();
+   const {envelope:{action,proof,wire}}=await readWatchMachineEnvelope(request,signal);
+   if(!isCurrent())return denied();
    // Only the named RPC receives the exact signed payload. No caller/Access headers,
    // owner/realm selections, cookies, or separate identity are forwarded.
    submitted=true;
@@ -136,14 +157,9 @@ export function createSharedWatchMachineIngress(access?:Readonly<ReviewedMachine
     (watchMachineEnrollmentActions as readonly string[]).includes(action)?rpc.watchEnrollment(proof,action as EnrollmentAction,wire):
     rpc.watchPublication(proof,action as PublicationAction,wire);
    const result=await bounded(pending,signal);
-   if(!isCurrent()||result.redirected||result.headers.has("location")||result.headers.has("content-encoding"))return unknown();
-   if(result.status===403)return denied();
-   if(result.status!==200&&result.status!==202)return unknown();
-   if(!isJSON(result.headers))return unknown();
-   const raw=await readBounded(result,responseLimit,signal);
-   object(decoder.decode(raw));
    if(!isCurrent())return unknown();
-   return new Response(raw,{status:result.status,headers:{...headers,"content-type":"application/json"}});
+   const response=await readWatchMachineResult(result,signal);
+   return isCurrent()?response:unknown();
   }catch{return submitted?unknown():denied();}
  };
 }

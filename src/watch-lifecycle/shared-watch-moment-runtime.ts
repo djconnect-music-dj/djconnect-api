@@ -5,9 +5,10 @@ import { base64Url, sha256Hex } from "../crypto";
 import { bytes } from "../surface-push/issuer-wire";
 import { canonical, parseStrictJson } from "../surface-push/wire";
 import { momentAlertTopics } from "../watch-moment/service";
+import {decodeEvent} from "../watch-moment/wire";
 import type { AppEnv } from "../types";
 import { watchDispatchScopeBinding, watchRestoreActorName, type WatchDispatchScope } from "./dispatch-identity";
-import { createWatchMomentProtectedReceiptReader, readDurableWatchMomentRecipient } from "./moment-native-receipt-owner";
+import { createWatchMomentProtectedReceiptReader, decodeWatchMomentNativeReceiptQuery, readDurableWatchMomentRecipient } from "./moment-native-receipt-owner";
 import { readWatchPreferenceAcceptance } from "./preference-acceptance";
 import { openSharedWatchAdmissionJournal } from "./shared-watch-admission-journal";
 import { WatchRestoreAuthority } from "./restore-authority";
@@ -19,6 +20,7 @@ import {
 } from "./protected-shared-watch-enrollment";
 import {createProjectWatchReleaseAuthority,type ProjectWatchReleaseIssuer} from "./project-watch-release";
 import { createSharedWatchPublication } from "./protected-shared-watch-publication";
+import type {WatchMachineEnvelope} from "./shared-watch-machine-ingress";
 import {
  protectedWatchMomentActorRequestSha256, protectedWatchMomentDispatchAudience, type ProtectedWatchMomentActorAdmission,
 } from "./protected-moment-dispatcher";
@@ -230,6 +232,39 @@ export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchR
   return {verified,r,scope,pin,release:snapshot.release.release,value};
  }
  return Object.assign(authority,{
+  /** Private local broker admission. This is not a recipient grant: edge RPC and
+   * owning actor independently repeat the exact Watch proof and currentness. */
+  async verifyBrokerEnvelope(envelope:WatchMachineEnvelope,signal:AbortSignal) {
+   try {
+    const {action,proof,wire}=envelope;
+    const value=parseStrictJson(wire);
+    const snapshot=action==="owner_snapshot"?await resolveSnapshot(proof,wire,signal):null;
+    const verified=action==="owner_snapshot"?snapshot?.verified:await verify(proof,{
+     audience:protectedWatchMomentDispatchAudience,role:watchMomentRole,action,
+     requestSha256:await protectedWatchMomentActorRequestSha256(action,value),
+    },signal);
+    if(!verified)return null;
+    if(verified.action!=="owner_snapshot"){
+     const installProof={...verified,action:verified.action};
+     const selected=await authority.selectCurrent(installProof,installProof,signal);
+     if(!selected)return null;
+     const {admission}=selected;
+     if(verified.action==="publication_challenge"||verified.action==="publication_dispatch") {
+      const event=decodeEvent(verified.action==="publication_dispatch"?(value as {event:unknown}).event:value);
+      if(event.ha_install_id!==admission.scope.installation||event.ha_user_hash!==admission.haUserHash||
+       event.device_id!==admission.deviceId)return null;
+     }else if(verified.action==="native_status"){
+      if(decodeWatchMomentNativeReceiptQuery(value).consent_generation!==admission.selection.consent_generation)return null;
+     }
+    }
+    verified.assertCurrent();
+    const scopeSha256=await sha256Hex(canonical(["DJC-WATCH-BROKER-SCOPE-V1",verified.installation,
+     verified.credentialId,verified.machineGeneration]));
+    const replaySha256=await sha256Hex(canonical(["DJC-WATCH-BROKER-REPLAY-V1",scopeSha256,verified.action,verified.requestSha256]));
+    verified.assertCurrent();
+    return Object.freeze({scopeSha256,replaySha256,expiresAtMs:verified.submitBeforeMs,assertCurrent:verified.assertCurrent});
+   }catch{return null;}
+  },
   async snapshotActorName(proof:unknown,body:unknown,signal:AbortSignal) {
    const selected=await resolveSnapshot(proof,body,signal);
    return selected&&{name:await watchRestoreActorName(selected.scope),assertCurrent:selected.verified.assertCurrent};

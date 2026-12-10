@@ -35,7 +35,8 @@ const dependencies=JSON.parse(await read('package-lock.json')).packages;
 if(version!==dependencies['node_modules/esbuild'].version)throw Error('bundler version drift');
 const outputs={};
 const inputs={};
-for(const [part,entry] of [['edge','shared-watch-machine-ingress'],['authority','shared-watch-reviewed-assembly']]){
+for(const [part,entry] of [['edge','shared-watch-machine-ingress'],['authority','shared-watch-reviewed-assembly'],
+ ['broker','shared-watch-broker-reviewed']]){
  const file='watch-machine-'+part+'.mjs',configName='watch-machine-'+part+'.closed.jsonc';
  const raw=await read(prefix+configName),config=JSON.parse(raw);
  const expect={name:'djc-watch-machine-'+part+'-candidate',main:'./'+file,compatibility_date:'2026-06-20',
@@ -43,7 +44,7 @@ for(const [part,entry] of [['edge','shared-watch-machine-ingress'],['authority',
  if(JSON.stringify(config)!==JSON.stringify(expect))throw Error('configuration is not deny-only');
  // The locked CBOR adapter uses two CommonJS builtins. Compile those through
  // explicit supported nodejs_compat imports, not a generic dynamic require.
- const javascript=part==='authority'?[
+ const javascript=part!=='edge'?[
   'import streamBuiltin from "node:stream";',
   'import bufferBuiltin from "node:buffer";',
   'const require = (name) => { if(name==="stream") return streamBuiltin; if(name==="buffer") return bufferBuiltin; throw Error("unreviewed_node_builtin"); };',

@@ -33,7 +33,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Validate closed assembly with no provider egress
-        run: node --test qualification/watch-moment/shared-owner-projection.check.mjs qualification/watch-moment/shared-machine-ingress.check.mjs qualification/watch-moment/shared-reviewed-assembly.check.mjs
+        run: node --test qualification/watch-moment/shared-owner-projection.check.mjs qualification/watch-moment/shared-machine-ingress.check.mjs qualification/watch-moment/shared-reviewed-assembly.check.mjs qualification/watch-moment/shared-machine-broker.check.mjs
       - name: Package exact reviewed source without activation
         env:
           API_SHA: ${{ github.event.workflow_run.head_sha }}

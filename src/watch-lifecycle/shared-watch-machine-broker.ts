@@ -1,0 +1,100 @@
+/** Core-facing project broker. Deployment must bind genuinely qualified central verification. */
+import {readWatchMachineEnvelope,readWatchMachineResult,watchMachineInputContentType,watchMachinePath,
+ type WatchMachineEnvelope} from "./shared-watch-machine-ingress";
+
+export interface VerifiedWatchBrokerCall {
+ readonly scopeSha256:string;
+ readonly replaySha256:string;
+ readonly expiresAtMs:number;
+ assertCurrent():void;
+}
+export interface WatchBrokerReplay {
+ claim(scopeSha256:string,replaySha256:string,expiresAtMs:number,signal:AbortSignal):Promise<boolean>;
+}
+interface ProjectBroker {
+ readonly endpoint:string;
+ readonly edgeEndpoint:string;
+ verify(envelope:WatchMachineEnvelope,signal:AbortSignal):Promise<VerifiedWatchBrokerCall|null>;
+ replay:WatchBrokerReplay;
+ /** Custody belongs to the project broker, never HA input or repo config. */
+ accessIdentity(signal:AbortSignal):Promise<Readonly<{clientId:string;clientSecret:string}>|null>;
+ fetchEdge:typeof fetch;
+ assertCurrent():void;
+}
+const headers={"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"};
+const closed=()=>new Response(null,{status:404,headers});
+const denied=()=>Response.json({error:"watch_broker_unavailable"},{status:403,headers});
+const unknown=()=>Response.json({error:"watch_broker_outcome_unknown"},{status:503,headers});
+const digest=/^[a-f0-9]{64}$/;
+function exact(value:string) {
+ try{
+  const url=new URL(value);
+  return url.protocol==="https:"&&/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z][a-z0-9-]*$/.test(url.hostname)&&!url.username&&!url.password&&!url.port&&
+   url.pathname===watchMachinePath&&url.href===url.origin+watchMachinePath&&url.href===value;
+ }catch{return false;}
+}
+function current(check:()=>void) {
+ const result:unknown=check();
+ if(result instanceof Promise)void result.catch(()=>{});
+ if(result!==undefined)throw Error("watch_broker_not_current");
+}
+function bounded<T>(pending:Promise<T>,signal:AbortSignal):Promise<T> {
+ if(signal.aborted){void pending.catch(()=>{});return Promise.reject(signal.reason);}
+ return new Promise((ok,fail)=>{
+  const abort=()=>fail(signal.reason);
+  signal.addEventListener("abort",abort,{once:true});
+  void pending.then(ok,fail).finally(()=>signal.removeEventListener("abort",abort));
+ });
+}
+export function createSharedWatchMachineBroker(ports?:Readonly<ProjectBroker>) {
+ if(!ports||!exact(ports.endpoint)||!exact(ports.edgeEndpoint)||ports.endpoint===ports.edgeEndpoint||
+  !ports.replay||typeof ports.replay.claim!=="function"||typeof ports.verify!=="function"||
+  typeof ports.accessIdentity!=="function"||typeof ports.fetchEdge!=="function"||typeof ports.assertCurrent!=="function")return async()=>closed();
+ const {endpoint,edgeEndpoint}=ports;
+ return async(request:Request)=>{
+  if(request.method!=="POST"||request.url!==endpoint)return closed();
+  if(!watchMachineInputContentType(request.headers)||["authorization","proxy-authorization","cookie","origin","content-encoding",
+   "sec-fetch-site","sec-fetch-mode","cf-access-jwt-assertion","cf-access-client-id","cf-access-client-secret"]
+   .some(name=>request.headers.has(name)))return denied();
+  let contacted=false;
+  try{
+   const signal=AbortSignal.any([request.signal,AbortSignal.timeout(10_000)]);
+   current(()=>ports.assertCurrent());
+   const {raw,envelope}=await readWatchMachineEnvelope(request,signal);
+   const admitted=await bounded(ports.verify(envelope,signal),signal);
+   if(!admitted||!digest.test(admitted.scopeSha256)||!digest.test(admitted.replaySha256)||
+    !Number.isSafeInteger(admitted.expiresAtMs)||admitted.expiresAtMs<=Date.now()||admitted.expiresAtMs>Date.now()+30_000)return denied();
+   const guard=()=>{
+    signal.throwIfAborted();
+    if(Date.now()>=admitted.expiresAtMs)throw Error("watch_broker_not_current");
+    current(()=>ports.assertCurrent());current(()=>admitted.assertCurrent());
+   };
+   guard();
+   if(!await bounded(ports.replay.claim(admitted.scopeSha256,admitted.replaySha256,admitted.expiresAtMs,signal),signal))return denied();
+   guard();
+   const access=await bounded(ports.accessIdentity(signal),signal);
+   if(!access||!/^[a-f0-9]{32}\.access$/.test(access.clientId)||typeof access.clientSecret!=="string"||
+    !/^[A-Za-z0-9_=-]{32,512}$/.test(access.clientSecret))return denied();
+   guard();
+   contacted=true;
+   const result=await bounded(ports.fetchEdge(edgeEndpoint,{method:"POST",body:raw,cache:"no-store",redirect:"manual",signal,
+    headers:{"content-type":"application/json","accept":"application/json","accept-encoding":"identity",
+     "cf-access-client-id":access.clientId,"cf-access-client-secret":access.clientSecret}}),signal);
+   guard();
+   if(result.url&&result.url!==edgeEndpoint)return unknown();
+   const reply=await readWatchMachineResult(result,signal);
+   guard();
+   return reply;
+  }catch{return contacted?unknown():denied();}
+ };
+}
+
+export function createSharedWatchProjectBrokerWorker<Env>(select:(env:Env)=>Readonly<ProjectBroker>|null=()=>null) {
+ return {async fetch(request:Request,env:Env) {
+  try {
+   const ports=select(env);
+   return ports?await createSharedWatchMachineBroker(ports)(request):closed();
+  }catch{return closed();}
+ }};
+}
+export default createSharedWatchProjectBrokerWorker();

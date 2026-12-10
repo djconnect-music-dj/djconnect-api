@@ -13,7 +13,9 @@ this source-preparation archive.
    Cloudflare account's Zero Trust readback to confirm an existing protected
    bridge or provision one once for the project in the approved execution
    lane. The connector must already authenticate the paired installation
-   independently and forward the original Core P-256 proof. Attach one Service
+   independently and forward the original Core P-256 proof. The reviewed
+   broker source below is an implementation candidate if no existing bridge
+   can be proven to meet that contract. Attach one Service
    Auth policy to the exact HTTPS host and path. Read back team JWT issuer,
    application audience and service-token Client ID; record only the resource
    identities/digests, not tokens or private material. No new per-HA config,
@@ -62,3 +64,28 @@ this source-preparation archive.
 No repository evidence identifies the actual central project Access application,
 protected bridge or the live same-owner authority. The artifact records these
 as missing instead of populating identifiers from test fixtures or guesses.
+Provisioning and a no-provider server preflight only require protected
+resource/issuer readbacks and the approved staged actors; they do not
+require installation of a new Apple build. Genuine signed-device delivery
+remains a separate acceptance check, not proof of the server bindings.
+
+## Core-facing project broker (separate from the Access edge)
+The code composition point is `createReviewedWatchBrokerWorker`. Trusted
+deployment supplies the protected production authority and one fixed broker /
+different edge origin, plus the private `WATCH_MACHINE_BROKER_REPLAY` SQLite
+actor. No access audience, server identity, host or delivery is inferred. The
+default product Worker remains closed. Publish only under the existing
+all-five approval and private-resource readback.
+
+Core sends the exact bounded machine request with no shared credential. The
+broker verifies the original P-256 proof against the live installation
+credential, Watch lifecycle issuer and owner-pair fence, verifies the
+independently selected native Watch release, and atomically spends the
+operation in the stable scope-specific broker SQLite actor. The same signed
+request cannot be replayed via a different valid ECDSA signature. It loads the
+project Access identity only after acceptance, from protected server custody,
+and sends the exact request bytes once to the separately pinned Access edge.
+No redirect, client-supplied auth, browser fallback or retry. Verification in
+the edge RPC and actual Watch owner is retained; the broker replay journal is
+not the APNs delivery ledger. Use an egress-disabled qualification run with
+two independent installations before any public route, rotation or device test.
