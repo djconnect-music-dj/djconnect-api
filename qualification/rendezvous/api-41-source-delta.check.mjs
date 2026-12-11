@@ -114,6 +114,18 @@ test('integrated five-push source is exactly reversible and grants no authority'
         assert.deepEqual(Buffer.from(change.previous_bytes_b64,'base64'),git(['show',intakeBase+':'+path],{encoding:null}),path);
       }
     }
+    const watchPath='docs/rendezvous/watch-actor-ack-source-delta-v1.json';
+    const watch=JSON.parse(readFileSync(join(checkout,watchPath),'utf8'));
+    const watchBase='b3a8ae28b20100a97f53b3bf1abc2c9cb8d83177';
+    assert.equal(watch.base_source,watchBase);
+    assert.equal(watch.baseline_source_map_sha256,intake.effective_source_map_sha256);
+    assert.equal(watch.production_effect_authorized,false);
+    assert.equal(watch.migration_authorized,false);
+    for(const role of ['changes','reference_changes']){
+      for(const [path,change] of Object.entries(watch[role])){
+        assert.deepEqual(Buffer.from(change.previous_bytes_b64,'base64'),git(['show',watchBase+':'+path],{encoding:null}),path);
+      }
+    }
     const prepare=()=>run('python3',['scripts/validate_rendezvous_deployment_plan.py']);
     const prior=prepare();assert.equal(prior.status,0,prior.stderr);
     assert.equal(JSON.parse(prior.stdout).activation_allowed,false);
@@ -126,7 +138,8 @@ test('integrated five-push source is exactly reversible and grants no authority'
     const check=()=>run(process.execPath,['--input-type=module','-e',
       'import {sourceSnapshot} from "./qualification/rendezvous/local-native-runtime.mjs"; await sourceSnapshot();'],{env});
     assert.equal(check().status,0);
-    const paths=[deltaPath,planPath,intakePath,...['changes','reference_changes','historical_changes','source_additions','reference_additions']
+    const paths=[deltaPath,planPath,intakePath,watchPath,
+      ...['changes','reference_changes','source_additions','reference_additions'].map(role=>Object.keys(watch[role])[0]),...['changes','reference_changes','historical_changes','source_additions','reference_additions']
       .map(role=>Object.keys(delta[role])[0]).filter(Boolean),
       ...['changes','reference_changes','source_additions','reference_additions'].map(role=>Object.keys(intake[role])[0])];
     for(const path of paths){

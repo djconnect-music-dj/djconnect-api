@@ -434,8 +434,18 @@ class PreparationTests(unittest.TestCase):
                 self.assertEqual(v.digest(v.read_before_intake_history_retention(name)), pinned[name])
                 pinned[name] = change['after']
             pinned[v.INTAKE_HISTORY_RETENTION_PATH] = v.INTAKE_HISTORY_RETENTION_PIN
+            watch = v.watch_actor_ack_delta()
+            for role in ('changes', 'reference_changes'):
+                for name, change in watch[role].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_watch_actor_ack(name, watch)), change['before'])
+                    pinned[name] = change['after']
+            for role in ('source_additions', 'reference_additions'):
+                pinned.update(watch[role])
+            pinned[v.WATCH_ACTOR_ACK_PATH] = v.WATCH_ACTOR_ACK_PIN
             for path in dict.fromkeys((*additions, v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
-                                       v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH,
+                                       v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
+                                       *(name for role in v.WATCH_ACTOR_ACK_ROLES for name in watch[role]),
                                        *(name for role in v.INTEGRATED_FIVE_PUSH_ROLES for name in integrated[role]),
                                        *(name for role in v.APPLE_PROJECT_INTAKE_INPUTS for name in forward[role]))):
                 raw = (canonical / path).read_bytes()
@@ -455,7 +465,9 @@ class PreparationTests(unittest.TestCase):
                           integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'],
                           apple_project_intake_delta_sha256=v.APPLE_PROJECT_INTAKE_PIN,
                           apple_project_intake_source_map_sha256=v.APPLE_PROJECT_INTAKE_MAP,
-                          apple_project_intake_history_retention_delta_sha256=v.INTAKE_HISTORY_RETENTION_PIN)
+                          apple_project_intake_history_retention_delta_sha256=v.INTAKE_HISTORY_RETENTION_PIN,
+                          watch_actor_ack_delta_sha256=v.WATCH_ACTOR_ACK_PIN,
+                          watch_actor_ack_source_map_sha256=v.WATCH_ACTOR_ACK_MAP)
         self.assertEqual(self.plan['source_provenance'], provenance)
         self.assertEqual(v.validate(self.plan)['source_provenance'], provenance)
         for field, value in [('kind', 'CURRENT_MAIN'), ('baseline_sha', 'f' * 40),
@@ -475,6 +487,15 @@ class PreparationTests(unittest.TestCase):
         with patch.object(v, 'pinned_working_proof', side_effect=lambda name, pin:
                           changed if name == path else original(name, pin)):
             self.rejects(self.plan)
+
+    def test_watch_actor_ack_layer_cannot_authorize_or_expand(self):
+        for field in ('production_effect_authorized', 'migration_authorized'):
+            forged = copy.deepcopy(v.watch_actor_ack_delta())
+            forged[field] = True
+            self.rejects_changed_proof(v.WATCH_ACTOR_ACK_PATH, forged)
+        forged = copy.deepcopy(v.watch_actor_ack_delta())
+        forged['source_additions']['src/index.ts'] = 'f' * 64
+        self.rejects_changed_proof(v.WATCH_ACTOR_ACK_PATH, forged)
 
     def test_qualification_workflow_delta_cannot_expand_or_forge_history(self):
         original = v.pinned_working_proof(v.WORKFLOW_DELTA_PATH, v.WORKFLOW_DELTA_SHA256)
@@ -545,6 +566,7 @@ class PreparationTests(unittest.TestCase):
             | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
             | v.integrated_five_push_delta()['source_additions'].keys()
             | v.apple_project_intake_delta()['source_additions'].keys()
+            | v.watch_actor_ack_delta()['source_additions'].keys()
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -560,6 +582,18 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        watch = v.watch_actor_ack_delta()
+        self.assertIs(watch['production_effect_authorized'], False)
+        self.assertIs(watch['migration_authorized'], False)
+        self.assertEqual(v.source_map_digest(current), watch['effective_source_map_sha256'])
+        for name, pin in watch['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
+        for name, change in watch['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_watch_actor_ack(name, watch)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), watch['baseline_source_map_sha256'])
         forward = v.apple_project_intake_delta()
         self.assertIs(forward['production_effect_authorized'], False)
         self.assertIs(forward['migration_authorized'], False)
@@ -579,7 +613,7 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(v.source_map_digest(current), integrated['effective_source_map_sha256'])
         for name, pin in integrated['source_additions'].items():
             self.assertEqual(current.pop(name), pin)
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
+            self.assertEqual(v.digest(v.read_before_apple_project_intake(name)), pin)
         for name, change in integrated['changes'].items():
             self.assertEqual(current[name], change['after'])
             self.assertEqual(v.digest(v.read_before_apple_project_intake(name)), change['after'])
@@ -1084,6 +1118,7 @@ class PreparationTests(unittest.TestCase):
             | v.PAIRED_TRANSPORT_RENEWAL_ADDITIONS | v.SHARED_ALERT_PROVIDER_INPUTS['source_additions']
             | v.integrated_five_push_delta()['source_additions'].keys()
             | v.apple_project_intake_delta()['source_additions'].keys()
+            | v.watch_actor_ack_delta()['source_additions'].keys()
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
