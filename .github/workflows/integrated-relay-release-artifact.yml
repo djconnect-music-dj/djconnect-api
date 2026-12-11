@@ -53,6 +53,11 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=normal)"
           output="$RUNNER_TEMP/fresh-integrated-relay-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           node deployment/watch-lifecycle/compile-integrated-closed.mjs "$PWD" "$GITHUB_WORKFLOW_SHA" "$output"
+      - name: Verify the exact compiled Workers stay closed before packaging
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/fresh-integrated-relay-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          node qualification/cross-runtime/check-compiled-closed.mjs "$PWD" "$output" "$GITHUB_WORKFLOW_SHA"
       - name: Keep separate compile-only measurement, never use it as proof
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

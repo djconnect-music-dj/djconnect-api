@@ -108,6 +108,10 @@ class FreshReadbackTest(unittest.TestCase):
     def test_ci_candidate_upload_is_conditioned_on_external_proof_gate(self):
         workflow=(Path(__file__).resolve().parents[2]/BUILDER).read_text()
         compile_only, publish = workflow.split("      - id: closed", 1)
+        smoke = 'node qualification/cross-runtime/check-compiled-closed.mjs "$PWD" "$output" "$GITHUB_WORKFLOW_SHA"'
+        self.assertEqual(compile_only.count(smoke),1)
+        self.assertLess(compile_only.index("compile-integrated-closed.mjs"),compile_only.index(smoke))
+        self.assertLess(compile_only.index(smoke),compile_only.index("integrated-relay-compile-only-"))
         self.assertIn("integrated-relay-compile-only-",compile_only)
         self.assertIn("/local-compile-measurement.json",compile_only)
         self.assertNotIn("integrated-relay-production-",compile_only)
