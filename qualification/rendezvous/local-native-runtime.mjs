@@ -994,8 +994,36 @@ async function intakeHistoryRetentionLayer(){
       sameKeys(delta.reference_changes,intakeHistoryRetentionReferences));
  return delta;
 }
-async function readBeforeIntakeHistoryRetention(name,delta){
+const watchActorAckPath='docs/rendezvous/watch-actor-ack-source-delta-v1.json';
+const watchActorAckPin='08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e',watchActorAckMap='391ad98d1a20f4be1ba3cdd853de923fb9c60ec68f7a7556ef191bd589185569';
+const watchActorAckInputs={changes:["src/repositories/registrations.ts", "src/watch-lifecycle/shared-watch-broker-reviewed.ts", "src/watch-lifecycle/shared-watch-machine-broker.ts", "src/watch-lifecycle/shared-watch-machine-ingress.ts", "src/watch-lifecycle/shared-watch-moment-runtime.ts", "src/watch-lifecycle/shared-watch-reviewed-assembly.ts"],reference_changes:["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "qualification/rendezvous/api-41-source-delta.check.mjs", "scripts/test_rendezvous_deployment_plan.py", "src/watch-lifecycle/shared-watch-admission-journal.ts"],
+ source_additions:["src/watch-lifecycle/shared-watch-core-ack-verifier.ts", "src/watch-lifecycle/shared-watch-ordinary-ack-claim.ts", "src/watch-lifecycle/shared-watch-ordinary-ack-write.ts"],reference_additions:["migrations/0045_watch_ordinary_ack_staging.sql", "qualification/watch-moment/restore/shared-watch-enrolled-owner-fence.case.ts", "qualification/watch-moment/restore/shared-watch-ordinary-ack-claim.case.ts"]};
+async function watchActorAckLayer(){
+ const raw=await readFile(join(repo,watchActorAckPath));need(sha(raw)===watchActorAckPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','base_tree','preceding_history_sha256',
+  'baseline_source_map_sha256','effective_source_map_sha256','production_effect_authorized','migration_authorized',
+  ...Object.keys(watchActorAckInputs)])&&delta.schema_version===1&&delta.scope==='EXACT_WATCH_ACTOR_ACK_SOURCE_ONLY_NOT_ACTIVATION'&&
+  delta.base_source==='b3a8ae28b20100a97f53b3bf1abc2c9cb8d83177'&&delta.base_tree==='97ea30acbf70abeb3476fdbcb5a413bb0e38ec5b'&&
+  delta.preceding_history_sha256===intakeHistoryRetentionPin&&
+  delta.baseline_source_map_sha256==='58fe379032e16191d0a552212f2b6454ee1eb6953920034ec5de33499eeb354b'&&
+  delta.effective_source_map_sha256===watchActorAckMap&&delta.production_effect_authorized===false&&delta.migration_authorized===false&&
+  Object.entries(watchActorAckInputs).every(([role,names])=>sameKeys(delta[role],names)));
+ return delta;
+}
+async function readBeforeWatchActorAck(name,delta){
  const raw=await readFile(join(repo,name));
+ if(!watchActorAckInputs.changes.includes(name)&&!watchActorAckInputs.reference_changes.includes(name))return raw;
+ delta??=await watchActorAckLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after&&
+  typeof change.previous_bytes_b64==='string'&&change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeIntakeHistoryRetention(name,delta){
+ const raw=await readBeforeWatchActorAck(name);
  if(!intakeHistoryRetentionReferences.includes(name))return raw;
  delta??=await intakeHistoryRetentionLayer();
  const change=delta.reference_changes[name];
@@ -1367,6 +1395,23 @@ export async function sourceSnapshot(){
  const sharedAlert=await sharedAlertProviderLayer();
  const integrated=await integratedFivePushLayer();
  need(publishedPlan.activation_allowed===false && publishedPlan.approval===null);
+ const watchActorAck=await watchActorAckLayer();
+ need(plan.reference_hashes[watchActorAckPath]===watchActorAckPin&&
+  plan.source_provenance.watch_actor_ack_delta_sha256===watchActorAckPin&&
+  plan.source_provenance.watch_actor_ack_source_map_sha256===watchActorAckMap&&mapHash(plan.source_hashes)===watchActorAckMap);
+ for(const [mapping,role] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(watchActorAck[role])){
+   need(mapping[name]===change.after&&sha(await readBeforeWatchActorAck(name,watchActorAck))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
+  for(const [name,pin] of Object.entries(watchActorAck[role])){
+   need(mapping[name]===pin&&sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[watchActorAckPath];
+ need(mapHash(plan.source_hashes)===watchActorAck.baseline_source_map_sha256);
  const intakeHistory=await intakeHistoryRetentionLayer();
  need(plan.reference_hashes[intakeHistoryRetentionPath]===intakeHistoryRetentionPin &&
       plan.source_provenance.apple_project_intake_history_retention_delta_sha256===intakeHistoryRetentionPin &&

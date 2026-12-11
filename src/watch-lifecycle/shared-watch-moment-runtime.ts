@@ -4,7 +4,7 @@ import type { Fetcher } from "../apns";
 import { base64Url, sha256Hex } from "../crypto";
 import { bytes } from "../surface-push/issuer-wire";
 import { canonical, parseStrictJson } from "../surface-push/wire";
-import { momentAlertTopics } from "../watch-moment/service";
+import { boundedWork, momentAlertTopics } from "../watch-moment/service";
 import {decodeEvent} from "../watch-moment/wire";
 import type { AppEnv } from "../types";
 import { watchDispatchScopeBinding, watchRestoreActorName, type WatchDispatchScope } from "./dispatch-identity";
@@ -15,12 +15,13 @@ import { WatchRestoreAuthority } from "./restore-authority";
 import { readCurrentWatchMomentFacts } from "./moment-current-facts";
 import { watchMomentProtectedApplePolicy, watchMomentRole, type ProtectedWatchMomentRelease } from "./moment-recipient-admission";
 import {
- forwardSharedWatchEnrollment, runSharedWatchEnrollment, type SharedWatchEnrollmentAuthority,
+ runSharedWatchEnrollment, type SharedWatchEnrollmentAuthority,
  type VerifiedWatchInstallProof,
 } from "./protected-shared-watch-enrollment";
 import {createProjectWatchReleaseAuthority,type ProjectWatchReleaseIssuer} from "./project-watch-release";
 import { createSharedWatchPublication } from "./protected-shared-watch-publication";
-import type {WatchMachineEnvelope} from "./shared-watch-machine-ingress";
+import {validWatchMachineActionWire,watchMachineEnrollmentActions as enrollmentActions,
+ watchMachinePublicationActions as publicationActions,type WatchMachineEnvelope} from "./shared-watch-machine-ingress";
 import {
  protectedWatchMomentActorRequestSha256, protectedWatchMomentDispatchAudience, type ProtectedWatchMomentActorAdmission,
 } from "./protected-moment-dispatcher";
@@ -115,7 +116,103 @@ export const sharedWatchOwnerRequestDigest=(body:unknown)=>sha256Hex(canonical([
  "DJC-WATCH-MOMENTS-OWNER-SNAPSHOT-REQUEST-V1",protectedWatchMomentDispatchAudience,watchMomentRole,"owner_snapshot",body,
 ]));
 
-export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchRuntime) {
+/** Authenticate request-to-owner coordinates for routing, not admission. */
+async function verifyExactProofOwner(db:D1Database,p:Proof,signature:Uint8Array<ArrayBuffer>,now:number):Promise<Owner|null> {
+ const rows=await db.prepare(`SELECT o.*,i.public_spki_hex FROM shared_watch_moment_owners_v1 o
+   JOIN install_tokens c ON c.id=o.credential_id AND c.ha_install_id=o.installation AND c.disabled=0
+   AND (c.ha_user_hash IS NULL OR c.ha_user_hash=o.ha_user_hash)
+   JOIN watch_lifecycle_issuer i ON i.installation=o.installation AND i.epoch=o.epoch
+   AND i.key_fingerprint=o.key_fingerprint AND i.active=1 AND i.scope='watch-lifecycle'
+   WHERE o.installation=? AND o.credential_id=? AND o.machine_generation=? AND o.retired=0
+  AND o.expires_ms>? AND NOT EXISTS(SELECT 1 FROM shared_watch_moment_owners_v1 x
+    WHERE x.installation=o.installation AND x.credential_id=o.credential_id AND x.retired=0
+   AND x.machine_generation<>o.machine_generation) LIMIT 2`)
+  .bind(p.installation,p.credential_id,p.machine_generation,now).all<Owner>();
+ const row=rows.results[0];
+ if(rows.results.length!==1||!row||!/^[a-f0-9]{182}$/.test(row.public_spki_hex)||
+    !watchID.test(row.device_id)||!digest.test(row.release_receipt_sha256))return null;
+ const spki=Uint8Array.from(row.public_spki_hex.match(/../g)!,part=>parseInt(part,16));
+ const fingerprint=await bytesSha256(spki);
+ if(fingerprint!==row.key_fingerprint)return null;
+ const key=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+ if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,sharedWatchMachineSigningBytes(p)))return null;
+ return row;
+}
+
+async function verifiedRoute(env:ServingEnv, action:WatchMachineEnvelope["action"],
+ opaque:string, wire:string, signal:AbortSignal) {
+ const begin=Date.now();
+ const body=action==="owner_snapshot"?ownerSnapshotRequest(wire):parseStrictJson(wire);
+ if(action==="owner_snapshot"&&!body)return null;
+ const intent={audience:protectedWatchMomentDispatchAudience,role:watchMomentRole,action,
+  requestSha256:action==="owner_snapshot"?await sharedWatchOwnerRequestDigest(body):
+   await protectedWatchMomentActorRequestSha256(action,body)} as const;
+ const decoded=decodeProof(opaque,intent,begin);
+ if(!decoded||signal.aborted)return null;
+ const {p,signature}=decoded;
+ const owner=await boundedWork(verifyExactProofOwner(env.DB,p,signature,begin),signal);
+ if(!owner)return null;
+ if(action==="owner_snapshot" && (body as {device_id:string}).device_id!==owner.device_id)return null;
+ if(action==="publication_challenge"||action==="publication_dispatch"){
+  const event=decodeEvent(action==="publication_dispatch"?(body as {event:unknown}).event:body);
+  if(event.ha_install_id!==owner.installation||event.ha_user_hash!==owner.ha_user_hash||event.device_id!==owner.device_id)return null;
+ }
+ const name=await watchRestoreActorName({installation:owner.installation,receiver:owner.receiver,
+  incarnation:owner.incarnation,epoch:owner.epoch,key_fingerprint:owner.key_fingerprint});
+ const until=Math.min(p.submit_before_ms,owner.expires_ms),now=Date.now();
+ if(!name||!Number.isSafeInteger(until)||signal.aborted||now<begin||now>=until)return null;
+ return {name,until,proof:p};
+}
+
+/** Private broker routing/replay coordinates only. These contain no owner
+ * currentness callback, release grant, or authority to enter the provider. */
+export function createWatchBrokerRoutePreflight(env:ServingEnv) {
+ return async(envelope:WatchMachineEnvelope,signal:AbortSignal)=>{
+  try {
+   const {action,proof,wire}=envelope;
+   if(typeof proof!=="string"||proof.length>4096||!validWatchMachineActionWire(action,wire))return null;
+   const route=await verifiedRoute(env,action,proof,wire,signal);
+   if(!route)return null;
+   const p=route.proof;
+   const scopeSha256=await sha256Hex(canonical(["DJC-WATCH-BROKER-SCOPE-V1",p.installation,p.credential_id,p.machine_generation]));
+   const replaySha256=await sha256Hex(canonical(["DJC-WATCH-BROKER-REPLAY-V1",scopeSha256,action,p.request_sha256]));
+   if(signal.aborted||Date.now()>=route.until)return null;
+   return Object.freeze({kind:"watch-machine-routing-only" as const,scopeSha256,replaySha256,expiresAtMs:route.until});
+  }catch{return null;}
+ };
+}
+
+/** Private transport. D1 is only an authenticated routing directory: the
+ * named actor repeats the complete proof/release/lease checks in-process and
+ * alone owns any effect or terminal body. No RPC returns an admission token. */
+export function createRoutingOnlyWatchMomentRpc(env:ServingEnv) {
+ return async(kind:"enrollment"|"publication"|"snapshot", opaque:unknown, action:unknown, wire:unknown):Promise<Response>=>{
+  let mutatingAttempted=false;
+  try {
+   const ns=env.WATCH_MOMENTS_OWNER;
+   if(!ns||typeof opaque!=="string"||opaque.length>4096||typeof wire!=="string"||
+    !validWatchMachineActionWire(action,wire)||
+    (kind==="snapshot"?action!=="owner_snapshot":kind==="enrollment"?
+      !enrollmentActions.includes(action as typeof enrollmentActions[number]):
+      kind==="publication"?!publicationActions.includes(action as typeof publicationActions[number]):true))return denied();
+   const signal=AbortSignal.timeout(8_000);
+   const target=await verifiedRoute(env,action as WatchMachineEnvelope["action"],opaque,wire,signal);
+   if(!target||signal.aborted||Date.now()>=target.until)return denied();
+   const actor=ns.get(ns.idFromName(target.name));
+   mutatingAttempted=action==="native_challenge"||action==="native_register"||
+    action==="publication_challenge"||action==="publication_dispatch";
+   const response=await boundedWork(kind==="snapshot"?actor.watchOwnerSnapshot(opaque,wire):
+    kind==="publication"?actor.watchPublication(opaque,action,wire):actor.watchEnrollment(opaque,action,wire),signal);
+   // No route-level assumption about revocation. A late ambiguous mutation is
+   // not safe to retry; only the actor can reconcile its actual outcome.
+   if(signal.aborted||Date.now()>=target.until)return mutatingAttempted?unknown():denied();
+   return response;
+  }catch{return mutatingAttempted?unknown():denied();}
+ };
+}
+
+export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchRuntime,
+ actorState?: DurableObjectState) {
  if(!env.WATCH_MOMENTS_OWNER)return null;
  const namespace=env.WATCH_MOMENTS_OWNER as unknown as SharedWatchEnrollmentAuthority["namespace"];
  // Proof object and release pin are request-local. Never store callbacks or
@@ -131,24 +228,8 @@ export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchR
     const now=Date.now(),decoded=decodeProof(opaque,intent,now);
     if(!decoded||signal.aborted)return null;
     const {p,signature}=decoded;
-    const rows=await env.DB.prepare(`SELECT o.*,i.public_spki_hex FROM shared_watch_moment_owners_v1 o
-      JOIN install_tokens c ON c.id=o.credential_id AND c.ha_install_id=o.installation AND c.disabled=0
-      AND (c.ha_user_hash IS NULL OR c.ha_user_hash=o.ha_user_hash)
-      JOIN watch_lifecycle_issuer i ON i.installation=o.installation AND i.epoch=o.epoch
-      AND i.key_fingerprint=o.key_fingerprint AND i.active=1 AND i.scope='watch-lifecycle'
-      WHERE o.installation=? AND o.credential_id=? AND o.machine_generation=? AND o.retired=0
-        AND o.expires_ms>? AND NOT EXISTS(SELECT 1 FROM shared_watch_moment_owners_v1 x
-          WHERE x.installation=o.installation AND x.credential_id=o.credential_id AND x.retired=0
-            AND x.machine_generation<>o.machine_generation) LIMIT 2`)
-     .bind(p.installation,p.credential_id,p.machine_generation,now).all<Owner>();
-    const row=rows.results[0];
-    if(rows.results.length!==1||!row||!/^[a-f0-9]{182}$/.test(row.public_spki_hex)||
-       !watchID.test(row.device_id)||!digest.test(row.release_receipt_sha256))return null;
-    const spki=Uint8Array.from(row.public_spki_hex.match(/../g)!,part=>parseInt(part,16));
-    const fingerprint=await bytesSha256(spki);
-    if(fingerprint!==row.key_fingerprint)return null;
-    const key=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
-    if(!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,sharedWatchMachineSigningBytes(p)))return null;
+    const row=await verifyExactProofOwner(env.DB,p,signature,now);
+    if(!row)return null;
     const qualified=await ports.readRelease(row.release_receipt_sha256,signal);
     if(!qualified||qualified.role!==watchMomentRole)return null;
     const release=Object.freeze({...qualified.release});
@@ -163,6 +244,16 @@ export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchR
     if(!watchDispatchScopeBinding(pin.scope))return null;
     const fence=ports.captureOwnerFence(pin,pair);
     if(!fence)return null;
+    current(fence);
+    // Only the receiving actor has a synchronous view of its SQLite lease.
+    // Do not export this callback via RPC or convert a D1 lookup into evidence.
+    // OFF owner-snapshot reads use their independent exact read path below.
+    let enrolledFence:(()=>void)|null=null;
+    if(actorState&&intent.action!=="owner_snapshot"){
+     const journal=await openSharedWatchAdmissionJournal(actorState,namespace,scope);
+     enrolledFence=journal?.captureEnrolledOwner({...pin,corePair:pair})??null;
+     if(!enrolledFence)return null;
+    }
     const submitBeforeMs=Math.min(row.expires_ms,p.submit_before_ms,qualified.expiresAtMs);
     if(!Number.isSafeInteger(submitBeforeMs))return null;
     const assertCurrent=()=>{
@@ -170,6 +261,7 @@ export function createD1WatchMomentAuthority(env:ServingEnv,ports:ReviewedWatchR
      const t=Date.now();
      if(t<now||t>=submitBeforeMs)throw Error("watch_authority_not_current");
      current(ports.assertEnabled);current(qualified.assertCurrent);current(fence);
+     if(enrolledFence)current(enrolledFence);
     };
     assertCurrent();
     // Existing outer composition copies the verified claims before passing
@@ -362,43 +454,19 @@ export function withProjectWatchReleaseAuthority(
 }
 export function createSharedWatchMomentServing(select:Select=()=>null) {
  class WatchMomentRpc extends WorkerEntrypoint<ServingEnv> {
-  async watchEnrollment(proof:unknown,action:unknown,body:unknown) {
+  private dispatch(kind:"enrollment"|"publication"|"snapshot",proof:unknown,action:unknown,body:unknown) {
    try {
-    const reviewed=select(this.env);
-    return await forwardSharedWatchEnrollment(reviewed&&createD1WatchMomentAuthority(this.env,reviewed),proof,action,body);
-   } catch{return denied();}
+    return select(this.env)?createRoutingOnlyWatchMomentRpc(this.env)(kind,proof,action,body):denied();
+   }catch{return denied();}
   }
-  async watchOwnerSnapshot(proof:unknown,body:unknown) {
-   try {
-    const reviewed=select(this.env),ns=this.env.WATCH_MOMENTS_OWNER;
-    const authority=reviewed&&createD1WatchMomentAuthority(this.env,reviewed);
-    const selected=authority&&await authority.snapshotActorName(proof,body,AbortSignal.timeout(8_000));
-    if(!ns||!selected?.name)return denied();
-    const result=await ns.get(ns.idFromName(selected.name)).watchOwnerSnapshot(proof,body);
-    selected.assertCurrent();
-    return result;
-   } catch{return denied();}
+  watchEnrollment(proof:unknown,action:unknown,body:unknown) {
+   return this.dispatch("enrollment",proof,action,body);
   }
-  async watchPublication(proof:unknown,action:unknown,body:unknown) {
-   let started=false;
-   try {
-    const reviewed=select(this.env), ns=this.env.WATCH_MOMENTS_OWNER;
-    if(!reviewed||!ns||(action!=="publication_challenge"&&action!=="publication_dispatch")||
-      typeof proof!=="string"||typeof body!=="string"||body.length>4096||new TextEncoder().encode(body).byteLength>4096)return denied();
-    const signal=AbortSignal.timeout(8000), authority=createD1WatchMomentAuthority(this.env,reviewed);
-    if(!authority)return denied();
-    const intent={audience:protectedWatchMomentDispatchAudience,role:watchMomentRole,action,
-     requestSha256:await protectedWatchMomentActorRequestSha256(action,parseStrictJson(body))} as const;
-    const verified=await authority.verifyOutbound(proof,intent,signal);
-    const owner=verified&&await authority.selectCurrent(verified,intent,signal);
-    const name=owner&&await watchRestoreActorName(owner.pinned.scope);
-    if(!name||!verified)return denied();
-    verified.assertCurrent();
-    started=action==="publication_dispatch";
-    const result=await ns.get(ns.idFromName(name)).watchPublication(proof,action,body);
-    verified.assertCurrent();
-    return result;
-   } catch{return started?unknown():denied();}
+  watchOwnerSnapshot(proof:unknown,body:unknown) {
+   return this.dispatch("snapshot",proof,"owner_snapshot",body);
+  }
+  watchPublication(proof:unknown,action:unknown,body:unknown) {
+   return this.dispatch("publication",proof,action,body);
   }
  }
  class WatchMomentDO extends DurableObject<ServingEnv> {
@@ -406,7 +474,7 @@ export function createSharedWatchMomentServing(select:Select=()=>null) {
   async watchEnrollment(proof:unknown,action:unknown,body:unknown) {
    try {
     const reviewed=select(this.env);
-    return await runSharedWatchEnrollment(reviewed&&createD1WatchMomentAuthority(this.env,reviewed),this.env,this.ctx,proof,action,body);
+    return await runSharedWatchEnrollment(reviewed&&createD1WatchMomentAuthority(this.env,reviewed,this.ctx),this.env,this.ctx,proof,action,body);
    } catch{return denied();}
   }
   async watchOwnerSnapshot(proof:unknown,body:unknown) {
@@ -418,7 +486,7 @@ export function createSharedWatchMomentServing(select:Select=()=>null) {
   }
   async watchPublication(proof:unknown,action:unknown,body:unknown) {
    try {
-    const reviewed=select(this.env),authority=reviewed&&createD1WatchMomentAuthority(this.env,reviewed);
+    const reviewed=select(this.env),authority=reviewed&&createD1WatchMomentAuthority(this.env,reviewed,this.ctx);
     return await createSharedWatchPublication(reviewed&&authority?{...reviewed,authority}:undefined)(this.ctx,proof,action,body);
    } catch{return denied();}
   }

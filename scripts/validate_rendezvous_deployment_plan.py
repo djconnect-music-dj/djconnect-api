@@ -3332,8 +3332,53 @@ def intake_history_retention_delta():
     return delta
 
 
-def read_before_intake_history_retention(name):
+WATCH_ACTOR_ACK_PATH = 'docs/rendezvous/watch-actor-ack-source-delta-v1.json'
+WATCH_ACTOR_ACK_PIN = '08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e'
+WATCH_ACTOR_ACK_MAP = '391ad98d1a20f4be1ba3cdd853de923fb9c60ec68f7a7556ef191bd589185569'
+WATCH_ACTOR_ACK_ROLES = {
+    'changes': ('src/repositories/registrations.ts', 'src/watch-lifecycle/shared-watch-broker-reviewed.ts', 'src/watch-lifecycle/shared-watch-machine-broker.ts', 'src/watch-lifecycle/shared-watch-machine-ingress.ts', 'src/watch-lifecycle/shared-watch-moment-runtime.ts', 'src/watch-lifecycle/shared-watch-reviewed-assembly.ts'),
+    'reference_changes': ('coordinator/host-app-wake-receiving/runtime/source-inputs.json', 'qualification/rendezvous/api-41-source-delta.check.mjs', 'scripts/test_rendezvous_deployment_plan.py', 'src/watch-lifecycle/shared-watch-admission-journal.ts'),
+    'source_additions': ('src/watch-lifecycle/shared-watch-core-ack-verifier.ts', 'src/watch-lifecycle/shared-watch-ordinary-ack-claim.ts', 'src/watch-lifecycle/shared-watch-ordinary-ack-write.ts'),
+    'reference_additions': ('migrations/0045_watch_ordinary_ack_staging.sql', 'qualification/watch-moment/restore/shared-watch-enrolled-owner-fence.case.ts', 'qualification/watch-moment/restore/shared-watch-ordinary-ack-claim.case.ts'),
+}
+
+
+def watch_actor_ack_delta():
+    delta = pinned_working_proof(WATCH_ACTOR_ACK_PATH, WATCH_ACTOR_ACK_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'base_tree',
+                           'preceding_history_sha256', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized',
+                           'migration_authorized', *WATCH_ACTOR_ACK_ROLES}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_WATCH_ACTOR_ACK_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == 'b3a8ae28b20100a97f53b3bf1abc2c9cb8d83177'
+            and delta['base_tree'] == '97ea30acbf70abeb3476fdbcb5a413bb0e38ec5b'
+            and delta['preceding_history_sha256'] == INTAKE_HISTORY_RETENTION_PIN
+            and delta['baseline_source_map_sha256'] == APPLE_PROJECT_INTAKE_MAP
+            and delta['effective_source_map_sha256'] == WATCH_ACTOR_ACK_MAP
+            and delta['production_effect_authorized'] is False and delta['migration_authorized'] is False
+            and all(type(delta[role]) is dict and tuple(sorted(delta[role])) == names
+                    for role, names in WATCH_ACTOR_ACK_ROLES.items()))
+    return delta
+
+
+def read_before_watch_actor_ack(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in WATCH_ACTOR_ACK_ROLES['changes'] + WATCH_ACTOR_ACK_ROLES['reference_changes']:
+        return raw
+    delta = watch_actor_ack_delta() if delta is None else delta
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after']
+            and type(change['previous_bytes_b64']) is str and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_intake_history_retention(name):
+    raw = read_before_watch_actor_ack(name)
     if name not in INTAKE_HISTORY_RETENTION_REFERENCES:
         return raw
     change = intake_history_retention_delta()['reference_changes'][name]
@@ -4105,6 +4150,18 @@ def baseline():
         require(refs[name] == change['before'] == digest(read_before_intake_history_retention(name)))
         refs[name] = change['after']
     refs[INTAKE_HISTORY_RETENTION_PATH] = INTAKE_HISTORY_RETENTION_PIN
+    watch = watch_actor_ack_delta()
+    require(source_map_digest(sources) == watch['baseline_source_map_sha256'])
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in watch[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_watch_actor_ack(name, watch)))
+            mapping[name] = change['after']
+    for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
+        for name, pin in watch[role].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == watch['effective_source_map_sha256'])
+    refs[WATCH_ACTOR_ACK_PATH] = WATCH_ACTOR_ACK_PIN
     return sources, refs
 
 
@@ -4128,7 +4185,9 @@ def validate(plan):
                       integrated_five_push_source_map_sha256=integrated['effective_source_map_sha256'],
                       apple_project_intake_history_retention_delta_sha256=INTAKE_HISTORY_RETENTION_PIN,
                       apple_project_intake_delta_sha256=APPLE_PROJECT_INTAKE_PIN,
-                      apple_project_intake_source_map_sha256=APPLE_PROJECT_INTAKE_MAP)
+                      apple_project_intake_source_map_sha256=APPLE_PROJECT_INTAKE_MAP,
+                      watch_actor_ack_delta_sha256=WATCH_ACTOR_ACK_PIN,
+                      watch_actor_ack_source_map_sha256=WATCH_ACTOR_ACK_MAP)
     require(plan['source_provenance'] == provenance)
     require(plan['activation_allowed'] is False)
     for key in ('public_entrypoint', 'central_manifest_id', 'artifact_id',

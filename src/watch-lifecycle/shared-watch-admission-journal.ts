@@ -20,6 +20,7 @@ export interface WatchEnrollmentLeaseIdentity {
   corePair: {pair_binding:string; pair_generation:string; profile_binding:string};
   selection: {consent_generation:string; registration_id:string; apns_token_sha256:string};
 }
+export type WatchEnrollmentOwnerIdentity = Omit<WatchEnrollmentLeaseIdentity, "selection">;
 interface LeaseCommand {
   version: 1;
   action: "install" | "renew" | "withdraw";
@@ -121,7 +122,7 @@ export async function openSharedWatchAdmissionJournal(state: DurableObjectState,
     return true;
   };
 
-  return Object.freeze({
+  const journal = Object.freeze({
     /** Fence the already reserved signed OFF before its independent D1 CAS. */
     async blockPreferenceOff(body: Uint8Array, signature: Uint8Array, key: Uint8Array, audience: string,
       next: WatchPreferenceState, current: () => void, nowSeconds = () => Math.floor(Date.now()/1000)): Promise<boolean> {
@@ -243,6 +244,25 @@ export async function openSharedWatchAdmissionJournal(state: DurableObjectState,
         return false;
       }
     },
+    /** Positive enrolled-owner precheck. Selects no recipient or registration
+     * from the request: the full coordinates are read from this stable actor’s
+     * signed lease and re-checked by the exact guard. The returned closure is
+     * actor-local and must never cross RPC. OFF snapshot reads are separate. */
+    captureEnrolledOwner(owner: Readonly<WatchEnrollmentOwnerIdentity>, now = Date.now): (()=>void) | null {
+      try {
+        if (!keys(owner, identityKeys.filter(k=>k!=="selection")) ||
+            watchDispatchScopeBinding(owner.scope)!==scopeBinding) return null;
+        const row = read();
+        if (!row) return null;
+        const stored = parseStrictJson(row.identity) as WatchEnrollmentLeaseIdentity;
+        if (!validIdentity(stored)) return null;
+        const {selection: _, ...storedOwner} = stored;
+        if (canonical(owner)!==canonical(storedOwner)) return null;
+        return journal.guard(stored,now);
+      } catch {
+        return null;
+      }
+    },
     /** Capture only the stored exact current revision. On every subsequent
      * operation invoke this local guard before/after awaits; renew/off closes it. */
     guard(id: WatchEnrollmentLeaseIdentity, now = Date.now, readOnly = false): (()=>void) | null {
@@ -264,4 +284,5 @@ export async function openSharedWatchAdmissionJournal(state: DurableObjectState,
       };
     },
   });
+  return journal;
 }

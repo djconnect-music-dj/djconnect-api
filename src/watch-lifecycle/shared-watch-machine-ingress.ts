@@ -80,14 +80,19 @@ async function readBounded(input:Request|Response,limit:number,signal:AbortSigna
 }
 const isJSON=(h:Headers)=>/^application\/json(?:;\s*charset=utf-8)?$/i.test(h.get("content-type")??"");
 /** Shared strict Core/edge wire decoder. Returns original body bytes for the project broker. */
+export function validWatchMachineActionWire(action:unknown,wire:unknown): boolean {
+ if(typeof action!=="string"||!Object.hasOwn(limits,action)||typeof wire!=="string")return false;
+ const limit=limits[action as Action];
+ if(wire.length>limit||encoder.encode(wire).byteLength>limit)return false;
+ try{return canonicalActionWire(action as Action,wire);}catch{return false;}
+}
 export async function readWatchMachineEnvelope(request:Request,signal:AbortSignal) {
  const raw=await readBounded(request,envelopeLimit,signal);
  const input=object(decoder.decode(raw));
  const {action,proof,wire}=input;
  if(Object.keys(input).sort().join()!=="action,proof,version,wire"||input.version!==1||
-  typeof action!=="string"||!Object.hasOwn(limits,action)||typeof proof!=="string"||proof.length>4096||
-  !/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(proof)||typeof wire!=="string"||
-  encoder.encode(wire).byteLength>limits[action as Action]||!canonicalActionWire(action as Action,wire))throw Error("bad_envelope");
+  typeof proof!=="string"||proof.length>4096||
+  !/^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(proof)||!validWatchMachineActionWire(action,wire))throw Error("bad_envelope");
  return {raw,envelope:Object.freeze({version:1,action:action as Action,proof,wire}) as WatchMachineEnvelope};
 }
 
