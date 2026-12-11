@@ -10,6 +10,11 @@ CASES = {
     "watch": {"durable Watch proof and exact same-owner dispatch: shared-runtime-core": "native_watch_moments"},
     "ask": {"joint-offline: Core private Ask DJ locator reaches the selected Relay fixture": "ask_dj_ios"},
     "widget": {"joint-offline: Core WidgetKit reload reaches the selected Relay widget fixture": "widgetkit_surface"},
+    "ordinary-alert-wire": {
+        "joint-offline: Relay verifies actual Core macOS Ask DJ wire": "ordinary_mac_ask_wire",
+        "joint-offline: Relay verifies actual Core ios Moments wire": "ordinary_ios_moments_wire",
+        "joint-offline: Relay verifies actual Core macos Moments wire": "ordinary_mac_moments_wire",
+    },
     "native-widget": {
         f"uses actual native first-key, protected project role and final Widget APNs fence ({platform})":
         "smart_stack_watchos" if platform == "watchos" else f"widgetkit_{platform}"

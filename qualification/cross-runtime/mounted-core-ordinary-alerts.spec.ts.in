@@ -1,0 +1,44 @@
+import {expect, it} from "vitest";
+import capture from "./mounted-core-ordinary-alerts.json";
+import {base64Decode, sha256Hex} from "../src/crypto";
+import {decodeAskDJProof, ordinaryAskDJSigningBytes} from "../src/ordinary-alerts/ask-dj-wire";
+import {canonical, decodeEvent} from "../src/watch-moment/wire";
+import {momentProducerTranscript} from "../src/watch-moment/producer-proof";
+
+const algorithm = {name: "ECDSA", hash: "SHA-256"};
+function publicKey(spki: string) {
+    return crypto.subtle.importKey("spki", base64Decode(spki).buffer as ArrayBuffer,
+        {name: "ECDSA", namedCurve: "P-256"}, false, ["verify"]);
+}
+function signature(value: string) {
+    return base64Decode(value.replaceAll("_", "/").replaceAll("-", "+").padEnd(Math.ceil(value.length / 4) * 4, "=")).buffer as ArrayBuffer;
+}
+
+it("joint-offline: Relay verifies actual Core macOS Ask DJ wire", async () => {
+    const {packet, spki} = capture.mac_ask;
+    const proof = await decodeAskDJProof(packet, "macos");
+    const verify = await publicKey(spki);
+    expect(proof.original.apns_environment).toBe("sandbox");
+    expect(await crypto.subtle.verify(algorithm, verify, proof.signature,
+        ordinaryAskDJSigningBytes(proof.challenge, proof.original))).toBe(true);
+    await expect(decodeAskDJProof(packet, "ios")).rejects.toThrow();
+});
+
+for (const [platform, entry] of [
+    ["ios", capture.ios_moments], ["macos", capture.mac_moments],
+] as const) {
+    it(`joint-offline: Relay verifies actual Core ${platform} Moments wire`, async () => {
+        const {packet, spki} = entry;
+        const event = decodeEvent(packet.event);
+        expect(event.device_id.startsWith(`djconnect-${platform}-`)).toBe(true);
+        const verify = await publicKey(spki);
+        const eventHash = await sha256Hex(canonical(event));
+        const audience = "djconnect-moment-outbound-paired-transport";
+        const selected = platform === "macos" ? audience + "-macos" : audience;
+        const alternate = platform === "macos" ? audience : audience + "-macos";
+        const verifyFor = (name: string) => crypto.subtle.verify(algorithm, verify, signature(packet.signature),
+            momentProducerTranscript(name, eventHash, packet.challenge, "send", packet.deadline_ms));
+        expect(await verifyFor(selected)).toBe(true);
+        expect(await verifyFor(alternate)).toBe(false);
+    });
+}

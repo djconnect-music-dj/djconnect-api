@@ -25,7 +25,7 @@ class ReportTests(unittest.TestCase):
         }), encoding="utf-8")
 
     def test_exact_five_groups_and_platforms(self):
-        self.assertEqual(len(report.read_reports(self.root)), 8)
+        self.assertEqual(len(report.read_reports(self.root)), 11)
 
     def test_skipped_or_absent_cases_cannot_pass(self):
         self.write("ask", [{"title": next(iter(report.CASES["ask"])), "status": "pending"}])

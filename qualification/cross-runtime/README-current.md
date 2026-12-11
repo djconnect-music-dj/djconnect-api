@@ -56,6 +56,11 @@ device delivery or live statuses.
 - **Watch Smart Stack:** the watchOS case above exercises the distinct native
   widget role and complication, not the native Watch Moment alert path.
 
+- **Ordinary portable signed wire:** the actual Core macOS Ask DJ and iOS/macOS
+  Moments packets are decoded and their synthetic signatures independently
+  checked with Relay's transcript code. This complements the provider fixtures;
+  it is not an end-to-end admission or delivery check for those profiles.
+
 This is local representative coverage for the five channel families, not a
 protected joint-release attestation, a complete per-platform matrix, or proof
 of physical Apple delivery.

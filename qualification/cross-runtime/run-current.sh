@@ -100,6 +100,10 @@ for old, new in replacements:
 target.write_text('import mountedCoreNativeWidget from "./mounted-core-native-widget.json";\n'+source, encoding="utf-8")
 PYTHON
 (cd "$scratch/relay" && ./node_modules/.bin/vitest run --reporter=verbose --reporter=json --outputFile.json="$scratch/native-widget.test-result.json" test/native-installation-surface.spec.ts -t "uses actual native first-key, protected project role and final Widget APNs fence")
+export DJC_ORDINARY_ALERT_CAPTURE="$scratch/relay/test/mounted-core-ordinary-alerts.json"
+"$DJC_CORE_PYTHON" "$here/capture-mounted-core-ordinary-alerts.py"
+cp "$here/mounted-core-ordinary-alerts.spec.ts.in" "$scratch/relay/test/mounted-core-ordinary-alerts.spec.ts"
+(cd "$scratch/relay" && ./node_modules/.bin/vitest run --reporter=verbose --reporter=json --outputFile.json="$scratch/ordinary-alert-wire.test-result.json" test/mounted-core-ordinary-alerts.spec.ts)
 if [ -n "${DJC_EVIDENCE_DIR:-}" ]; then
  test -d "$DJC_EVIDENCE_DIR"
  "$DJC_CORE_PYTHON" "$here/capture_provider_bodies.py" "$scratch" "$DJC_EVIDENCE_DIR"
