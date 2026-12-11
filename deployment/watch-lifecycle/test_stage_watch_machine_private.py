@@ -29,6 +29,7 @@ class StageFixture(TestCase):
         self.old=subject.PrivateState(self.authority.resource_scope_sha256,inp.rollback_digest,"de"*32,None,None,False,False,False)
         self.state=self.old
         self.reserved=set()
+        self.burned=set()
         self.trace=[]
         self.behavior=None
 
@@ -47,6 +48,19 @@ class StageFixture(TestCase):
             self.authority=None
         return True
 
+    def begin_effect_once(self, operation_id, authority):
+        self.trace.append("burn")
+        if operation_id not in self.reserved or operation_id in self.burned:
+            return False
+        self.burned.add(operation_id)
+        if self.behavior == "lost_burn_reply":
+            raise TimeoutError("fixture lost durable burn reply")
+        if self.behavior == "revoke_during_burn":
+            self.authority = None
+        if self.behavior == "move_during_burn":
+            self.state = replace(self.state,version_pointer_sha256="ba"*32)
+        return True
+
     def read_private(self, authority):
         self.trace.append("read")
         return self.state
@@ -54,6 +68,7 @@ class StageFixture(TestCase):
     def publish_private_versions(self, *, operation_id, authority, expected, package, verify_current):
         verify_current()
         self.assertIn(operation_id,self.reserved)
+        self.assertIn(operation_id,self.burned)
         self.assertEqual(self.state,expected)
         self.assertEqual(package,self.request.package)
         self.trace.append("private_effect")
@@ -78,7 +93,7 @@ class StageFixture(TestCase):
         self.assertEqual(self.state.active_pointer_sha256,self.old.active_pointer_sha256)
         self.assertFalse(got.activation_allowed)
         trace=[x for x in self.trace if x != "auth"]
-        self.assertEqual(trace,["read","reserve","read","private_effect","read","confirmed"])
+        self.assertEqual(trace,["read","reserve","read","burn","read","private_effect","read","confirmed"])
         self.trace.clear()
         replay=self.stage()
         self.assertEqual(replay.state,"already_private")
@@ -110,15 +125,27 @@ class StageFixture(TestCase):
 
     def test_lost_lease_or_changed_active_pointer_before_private_write_stops(self):
         original=self.authority
-        for behavior in ("move_active","revoke"):
+        for behavior in ("move_active","revoke","revoke_during_burn","move_during_burn"):
             self.behavior=behavior
             self.state=self.old
             self.trace.clear()
             self.reserved.clear()
+            self.burned.clear()
             self.authority=original
             with self.assertRaises(Denied):
                 self.stage()
             self.assertNotIn("private_effect",self.trace)
+
+    def test_lost_durable_effect_burn_reply_cannot_reach_transport_or_retry(self):
+        self.behavior = "lost_burn_reply"
+        with self.assertRaisesRegex(Denied,"PRIVATE_STAGE_PRIOR_ATTEMPT_STATUS_ONLY"):
+            self.stage()
+        self.behavior = None
+        with self.assertRaisesRegex(Denied,"PRIVATE_STAGE_PRIOR_ATTEMPT_STATUS_ONLY"):
+            self.stage()
+        self.assertEqual(self.trace.count("burn"), 1)
+        self.assertNotIn("private_effect", self.trace)
+        self.assertEqual(len(self.burned), 1)
 
     def test_uncertain_write_stays_status_only_without_retry(self):
         self.behavior="ambiguous"

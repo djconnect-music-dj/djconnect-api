@@ -3,6 +3,7 @@
 The protected runner must supply independent, durable, immutable storage.
 No local disk, process-only, or automatically recreated storage is a fallback.
 """
+from dataclasses import dataclass
 from secrets import token_hex
 from threading import Lock
 from typing import Protocol
@@ -11,10 +12,25 @@ from consume_watch_machine_production import DIGEST, canonical, digest, is_match
 from stage_watch_machine_private import Authority, PrivateState, exact_state
 
 
+@dataclass(frozen=True)
+class PriorSpend:
+    slot: str
+    record: bytes
+
+
 class DurableSpendStorage(Protocol):
     def epoch_is_current(self, epoch: str) -> bool: ...
     def read(self, slot: str) -> bytes | None: ...
-    def insert_if_absent(self, slot: str, record: bytes) -> bool: ...
+    def append_if_current(self, *, epoch: str, slot: str, record: bytes,
+                          requires: PriorSpend | None) -> bool:
+        """One linearizable transaction in the independently authenticated store.
+
+        Require the externally current epoch, the exact immutable predecessor
+        bytes when supplied, and an unoccupied slot before a durable commit.
+        Return True only for this commit. No overwrite, rollback, restore to a
+        shorter history, client-side emulation or retry after uncertainty.
+        """
+        ...
 
 
 def operation_id(authority: Authority) -> str:
@@ -47,11 +63,14 @@ class PrivateStageJournal:
             "attempt": self._attempt, "resource_scope": authority.resource_scope_sha256,
             "artifact_sha256": authority.inputs.artifact_sha256, "private_version_set_sha256": version_set})
 
-    def _burn(self, operation, authority, phase, version_set=None):
+    def _prior(self, operation, authority, phase):
+        return PriorSpend(self._slot(operation, phase), self._record(operation, authority, phase))
+
+    def _burn(self, operation, authority, phase, version_set=None, *, requires=None):
         self._checked(operation, authority)
         slot = self._slot(operation, phase)
         expected = self._record(operation, authority, phase, version_set)
-        if self.storage.insert_if_absent(slot, expected) is not True:
+        if self.storage.append_if_current(epoch=self.epoch, slot=slot, record=expected, requires=requires) is not True:
             return False
         self._checked(operation, authority)
         need(self.storage.read(slot) == expected, "PRIVATE_STAGE_JOURNAL_SPEND_UNCERTAIN")
@@ -68,18 +87,17 @@ class PrivateStageJournal:
         """Call before the first provider effect, never as a recovery path."""
         with self._lock:
             self._checked(operation, authority)
-            need(operation in self._won and self.storage.read(self._slot(operation, "reservation"))
-                 == self._record(operation, authority, "reservation"), "PRIVATE_STAGE_JOURNAL_NOT_THIS_ATTEMPT")
-            return self._burn(operation, authority, "effect")
+            need(operation in self._won, "PRIVATE_STAGE_JOURNAL_NOT_THIS_ATTEMPT")
+            return self._burn(operation, authority, "effect",
+                              requires=self._prior(operation, authority, "reservation"))
 
     def confirm_once(self, operation, state: PrivateState, authority):
         """Record independent readback; does not release or permit activation."""
         with self._lock:
             self._checked(operation, authority)
             state = exact_state(state, authority)
-            need(operation in self._won and self.storage.read(self._slot(operation, "effect"))
-                 == self._record(operation, authority, "effect")
-                 and state.candidate_sha256 == authority.inputs.artifact_sha256,
+            need(operation in self._won and state.candidate_sha256 == authority.inputs.artifact_sha256,
                  "PRIVATE_STAGE_JOURNAL_CONFIRM_UNBOUND")
-            need(self._burn(operation, authority, "confirmation", state.private_version_set_sha256),
+            need(self._burn(operation, authority, "confirmation", state.private_version_set_sha256,
+                            requires=self._prior(operation, authority, "effect")),
                  "PRIVATE_STAGE_JOURNAL_ALREADY_CONFIRMED")
