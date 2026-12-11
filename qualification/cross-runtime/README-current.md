@@ -64,3 +64,15 @@ device delivery or live statuses.
 This is local representative coverage for the five channel families, not a
 protected joint-release attestation, a complete per-platform matrix, or proof
 of physical Apple delivery.
+
+### Positive Watch ingress under Workerd (diagnostic only)
+
+Run the existing ingress corpus with `DJC_WATCH_EDGE_WORKERD=1 node --test
+qualification/watch-moment/shared-machine-ingress.check.mjs`, inside a
+loopback-only process/network sandbox. This mounts the real ingress factory
+in Workerd and uses a real test Access signature and the existing synthetic
+SQLite/P-256 owner fixture for the named operations. It covers seven operations
+for two separate installations, rejects revocation and foreign or unregistered
+installations, and does not send to the provider. This test assembles a fixture
+bridge; it does not provision a Cloudflare identity, exercise a physical Watch,
+or replace the independent exact combined release proof.
