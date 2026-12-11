@@ -73,7 +73,12 @@ try {
     ]) {
       const result=await worker.fetch("https://closed-check.invalid"+path,
         {method,body:method==="POST"?"{}":undefined});
-      assert.ok([400,401,403,404,405,503].includes(result.status),`${name} ${path}: ${result.status}`);
+      if(name==="relay-api") {
+        assert.ok([400,401,403,404,405,503].includes(result.status),`${name} ${path}: ${result.status}`);
+      } else {
+        assert.equal(result.status,404,`${name} ${path} must not expose an unbound route`);
+        assert.equal(result.headers.get("cache-control"),"no-store");
+      }
       checked[name].push(result.status);
       await result.body?.cancel();
     }
