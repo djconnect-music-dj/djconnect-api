@@ -1,5 +1,5 @@
 /** Builds named private runtime classes and an operator adapter, never a public route. */
-import {createD1WatchMomentAuthority,createProjectWatchMomentServing,createSharedWatchMomentServing,withProjectWatchReleaseAuthority} from "./shared-watch-moment-runtime";
+import {createWatchBrokerRoutePreflight,createD1WatchMomentAuthority,createProjectWatchMomentServing,createSharedWatchMomentServing,withProjectWatchReleaseAuthority} from "./shared-watch-moment-runtime";
 import {createProjectWatchReleaseAuthority,type ProjectWatchReleaseIssuer} from "./project-watch-release";
 import {createSharedWatchOwnerProjection,type WatchOwnerProjectionAuthority} from "./shared-watch-owner-projection";
 
@@ -59,6 +59,15 @@ export function createReviewedWatchProductionAssembly(reviewed?:Readonly<Reviewe
     if(!runtime)return null;
     const authority=createD1WatchMomentAuthority(env,withProjectWatchReleaseAuthority(runtime,catalog(env)));
     return authority?.verifyBrokerEnvelope.bind(authority)??null;
+   }catch{return null;}
+  },
+  /** For the reviewed broker only: an authenticated D1 routing hint with
+   * no claim of recipient admission or cross-isolate currentness. */
+  brokerRoutePreflight(env:ServingEnv) {
+   if(!reviewed)return null;
+   try {
+    if(!reviewed.selectOperatorPlane(env)||!reviewed.selectRuntime(env))return null;
+    return createWatchBrokerRoutePreflight(env);
    }catch{return null;}
   },
   releaseIntake(env:ServingEnv) {

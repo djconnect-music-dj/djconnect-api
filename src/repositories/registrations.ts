@@ -1,4 +1,5 @@
 import { cryptoRandomId, encryptSecret, sha256Hex } from "../crypto";
+import {planOrdinaryWatchAckWrite,type OrdinaryWatchAckCapture} from "../watch-lifecycle/shared-watch-ordinary-ack-write";
 import type { ApnsEnvironment, ClientType, OrdinaryPushRegistrationStatusRequest, PushEventRequest, RegisterRequest, Registration, UnregisterRequest } from "../types";
 
 function topicForClientType(env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string }, clientType: ClientType): string {
@@ -14,7 +15,10 @@ function topicForClientType(env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: str
 
 const currentCredential = "EXISTS(SELECT 1 FROM install_tokens WHERE id=? AND ha_install_id=? AND disabled=0)";
 
-export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string; APNS_ENVIRONMENT: ApnsEnvironment; APNS_TOKEN_ENCRYPTION_KEY: string }, input: RegisterRequest, credentialId: string): Promise<{ id: string; tokenHash: string } | null> {
+export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: string; APNS_TOPIC_MACOS: string; APNS_TOPIC_WATCHOS: string; APNS_ENVIRONMENT: ApnsEnvironment; APNS_TOKEN_ENCRYPTION_KEY: string }, input: RegisterRequest, credentialId: string,
+	/** Protected internal selection only; the public registration never sets this. */
+	captureWatchAck?: Readonly<OrdinaryWatchAckCapture>): Promise<{ id: string; tokenHash: string; privateWatchAckOperation?:string } | null> {
+	const selectedWatchAck = captureWatchAck && Object.freeze({...captureWatchAck});
 	const tokenHash = await sha256Hex(input.apns_token);
 	const encryptedToken = await encryptSecret(input.apns_token, env.APNS_TOKEN_ENCRYPTION_KEY);
 	const id = cryptoRandomId();
@@ -92,9 +96,19 @@ export async function upsertRegistration(db: D1Database, env: { APNS_TOPIC_IOS: 
 		WHERE ha_install_id=? AND device_id=? AND client_type=? AND replaced_by IS NULL
 		  AND ? IS NOT NULL AND EXISTS(SELECT 1 FROM registrations WHERE id=? AND apns_token_nonce=?)`)
 		.bind(id, ...scope, replaces, id, encryptedToken.nonce);
-	const [written] = await db.batch<{ id: string }>([upsert, retirePrevious, consumeRevocation]);
+	const capture = selectedWatchAck && await planOrdinaryWatchAckWrite(db,selectedWatchAck,input,credentialId,
+		topic,tokenHash,encryptedToken.nonce);
+	// A protected caller must never trigger even an ordinary write if the
+	// requested evidence scope isn't a fresh, exact no-role Watch write.
+	if (selectedWatchAck && !capture) return null;
+	const [written,,,witness] = await db.batch<{ id: string;operation?:string }>([
+		upsert, retirePrevious, consumeRevocation, ...(capture ? [capture] : []),
+	]);
 	const persisted = written?.results[0];
-	if (persisted) return { id: persisted.id, tokenHash };
+	if (persisted) {
+		const privateWatchAckOperation=witness?.results[0]?.operation;
+		return privateWatchAckOperation?{id:persisted.id,tokenHash,privateWatchAckOperation}:{id:persisted.id,tokenHash};
+	}
 	if (!replaces) return null;
 
 	// A lost success can be recovered without changing the new consent or token.
