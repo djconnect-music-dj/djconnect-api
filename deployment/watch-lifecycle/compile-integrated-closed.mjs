@@ -9,7 +9,7 @@ const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const entries = {
   "relay-api.mjs": "src/index.ts",
   "watch-machine-broker.mjs": "src/watch-lifecycle/shared-watch-broker-reviewed.ts",
-  "watch-machine-edge.mjs": "src/watch-lifecycle/shared-watch-machine-ingress.ts",
+  "watch-machine-edge.mjs": "src/watch-lifecycle/shared-watch-edge-protected-mount.ts",
   "watch-machine-authority.mjs": "src/watch-lifecycle/shared-watch-reviewed-assembly.ts",
 };
 
