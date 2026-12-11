@@ -126,6 +126,18 @@ test('integrated five-push source is exactly reversible and grants no authority'
         assert.deepEqual(Buffer.from(change.previous_bytes_b64,'base64'),git(['show',watchBase+':'+path],{encoding:null}),path);
       }
     }
+    const readerPath='docs/rendezvous/watch-receipt-reader-source-delta-v1.json';
+    const reader=JSON.parse(readFileSync(join(checkout,readerPath),'utf8'));
+    const readerBase='89f8994bfd657c57a64a2bbbec323a1485cbe2ec';
+    assert.equal(reader.base_source,readerBase);
+    assert.equal(reader.baseline_source_map_sha256,watch.effective_source_map_sha256);
+    assert.equal(reader.production_effect_authorized,false);
+    assert.equal(reader.migration_authorized,false);
+    for(const role of ['changes','reference_changes']){
+      for(const [path,change] of Object.entries(reader[role])){
+        assert.deepEqual(Buffer.from(change.previous_bytes_b64,'base64'),git(['show',readerBase+':'+path],{encoding:null}),path);
+      }
+    }
     const prepare=()=>run('python3',['scripts/validate_rendezvous_deployment_plan.py']);
     const prior=prepare();assert.equal(prior.status,0,prior.stderr);
     assert.equal(JSON.parse(prior.stdout).activation_allowed,false);
@@ -138,7 +150,8 @@ test('integrated five-push source is exactly reversible and grants no authority'
     const check=()=>run(process.execPath,['--input-type=module','-e',
       'import {sourceSnapshot} from "./qualification/rendezvous/local-native-runtime.mjs"; await sourceSnapshot();'],{env});
     assert.equal(check().status,0);
-    const paths=[deltaPath,planPath,intakePath,watchPath,
+    const paths=[deltaPath,planPath,intakePath,watchPath,readerPath,
+      ...['changes','reference_changes','source_additions','reference_additions'].map(role=>Object.keys(reader[role])[0]),
       ...['changes','reference_changes','source_additions','reference_additions'].map(role=>Object.keys(watch[role])[0]),...['changes','reference_changes','historical_changes','source_additions','reference_additions']
       .map(role=>Object.keys(delta[role])[0]).filter(Boolean),
       ...['changes','reference_changes','source_additions','reference_additions'].map(role=>Object.keys(intake[role])[0])];

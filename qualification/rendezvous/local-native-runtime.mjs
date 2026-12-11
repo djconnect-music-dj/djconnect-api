@@ -1012,9 +1012,37 @@ async function watchActorAckLayer(){
  return delta;
 }
 async function readBeforeWatchActorAck(name,delta){
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforeWatchReceiptReader(name);
  if(!watchActorAckInputs.changes.includes(name)&&!watchActorAckInputs.reference_changes.includes(name))return raw;
  delta??=await watchActorAckLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after&&
+  typeof change.previous_bytes_b64==='string'&&change.previous_bytes_b64.length<=2*1024*1024);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+const watchReceiptReaderPath='docs/rendezvous/watch-receipt-reader-source-delta-v1.json';
+const watchReceiptReaderPin='21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915',watchReceiptReaderMap='63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c';
+const watchReceiptReaderInputs={changes:["src/watch-lifecycle/shared-watch-ordinary-ack-claim.ts"],reference_changes:["qualification/rendezvous/api-41-source-delta.check.mjs", "qualification/watch-moment/restore/shared-watch-ordinary-ack-claim.case.ts", "scripts/test_rendezvous_deployment_plan.py"],
+ source_additions:["src/watch-lifecycle/shared-watch-ordinary-ack-reader.ts", "src/watch-lifecycle/shared-watch-ordinary-ack-row.ts"],reference_additions:["deployment/watch-lifecycle/WATCH_ORDINARY_ACK_READER.md"]};
+async function watchReceiptReaderLayer(){
+ const raw=await readFile(join(repo,watchReceiptReaderPath));need(sha(raw)===watchReceiptReaderPin);
+ const delta=JSON.parse(raw);
+ need(sameKeys(delta,['schema_version','scope','base_source','base_tree','preceding_watch_actor_ack_sha256',
+  'baseline_source_map_sha256','effective_source_map_sha256','production_effect_authorized','migration_authorized',
+  ...Object.keys(watchReceiptReaderInputs)])&&delta.schema_version===1&&delta.scope==='EXACT_WATCH_RECEIPT_READER_SOURCE_ONLY_NOT_ACTIVATION'&&
+  delta.base_source==='89f8994bfd657c57a64a2bbbec323a1485cbe2ec'&&delta.base_tree==='046a3bdcb84890d791bb43716d82618934045d72'&&
+  delta.preceding_watch_actor_ack_sha256===watchActorAckPin&&
+  delta.baseline_source_map_sha256===watchActorAckMap&&
+  delta.effective_source_map_sha256===watchReceiptReaderMap&&delta.production_effect_authorized===false&&delta.migration_authorized===false&&
+  Object.entries(watchReceiptReaderInputs).every(([role,names])=>sameKeys(delta[role],names)));
+ return delta;
+}
+async function readBeforeWatchReceiptReader(name,delta){
+ const raw=await readFile(join(repo,name));
+ if(!watchReceiptReaderInputs.changes.includes(name)&&!watchReceiptReaderInputs.reference_changes.includes(name))return raw;
+ delta??=await watchReceiptReaderLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
  need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after&&
   typeof change.previous_bytes_b64==='string'&&change.previous_bytes_b64.length<=2*1024*1024);
@@ -1395,6 +1423,23 @@ export async function sourceSnapshot(){
  const sharedAlert=await sharedAlertProviderLayer();
  const integrated=await integratedFivePushLayer();
  need(publishedPlan.activation_allowed===false && publishedPlan.approval===null);
+ const watchReceiptReader=await watchReceiptReaderLayer();
+ need(plan.reference_hashes[watchReceiptReaderPath]===watchReceiptReaderPin&&
+  plan.source_provenance.watch_receipt_reader_delta_sha256===watchReceiptReaderPin&&
+  plan.source_provenance.watch_receipt_reader_source_map_sha256===watchReceiptReaderMap&&mapHash(plan.source_hashes)===watchReceiptReaderMap);
+ for(const [mapping,role] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(watchReceiptReader[role])){
+   need(mapping[name]===change.after&&sha(await readBeforeWatchReceiptReader(name,watchReceiptReader))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
+  for(const [name,pin] of Object.entries(watchReceiptReader[role])){
+   need(mapping[name]===pin&&sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[watchReceiptReaderPath];
+ need(mapHash(plan.source_hashes)===watchReceiptReader.baseline_source_map_sha256);
  const watchActorAck=await watchActorAckLayer();
  need(plan.reference_hashes[watchActorAckPath]===watchActorAckPin&&
   plan.source_provenance.watch_actor_ack_delta_sha256===watchActorAckPin&&
@@ -1407,7 +1452,7 @@ export async function sourceSnapshot(){
  }
  for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
   for(const [name,pin] of Object.entries(watchActorAck[role])){
-   need(mapping[name]===pin&&sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+   need(mapping[name]===pin&&sha(await readBeforeWatchReceiptReader(name))===pin);delete mapping[name];
   }
  }
  delete plan.reference_hashes[watchActorAckPath];
