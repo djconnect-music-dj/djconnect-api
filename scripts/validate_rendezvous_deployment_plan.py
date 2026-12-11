@@ -3363,10 +3363,55 @@ def watch_actor_ack_delta():
 
 
 def read_before_watch_actor_ack(name, delta=None):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_watch_receipt_reader(name)
     if name not in WATCH_ACTOR_ACK_ROLES['changes'] + WATCH_ACTOR_ACK_ROLES['reference_changes']:
         return raw
     delta = watch_actor_ack_delta() if delta is None else delta
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after']
+            and type(change['previous_bytes_b64']) is str and len(change['previous_bytes_b64']) <= 2 * 1024 * 1024)
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+WATCH_RECEIPT_READER_PATH = 'docs/rendezvous/watch-receipt-reader-source-delta-v1.json'
+WATCH_RECEIPT_READER_PIN = '21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915'
+WATCH_RECEIPT_READER_MAP = '63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c'
+WATCH_RECEIPT_READER_ROLES = {
+    'changes': ('src/watch-lifecycle/shared-watch-ordinary-ack-claim.ts',),
+    'reference_changes': ('qualification/rendezvous/api-41-source-delta.check.mjs', 'qualification/watch-moment/restore/shared-watch-ordinary-ack-claim.case.ts', 'scripts/test_rendezvous_deployment_plan.py'),
+    'source_additions': ('src/watch-lifecycle/shared-watch-ordinary-ack-reader.ts', 'src/watch-lifecycle/shared-watch-ordinary-ack-row.ts'),
+    'reference_additions': ('deployment/watch-lifecycle/WATCH_ORDINARY_ACK_READER.md',),
+}
+
+
+def watch_receipt_reader_delta():
+    delta = pinned_working_proof(WATCH_RECEIPT_READER_PATH, WATCH_RECEIPT_READER_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'base_tree',
+                           'preceding_watch_actor_ack_sha256', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized',
+                           'migration_authorized', *WATCH_RECEIPT_READER_ROLES}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_WATCH_RECEIPT_READER_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == '89f8994bfd657c57a64a2bbbec323a1485cbe2ec'
+            and delta['base_tree'] == '046a3bdcb84890d791bb43716d82618934045d72'
+            and delta['preceding_watch_actor_ack_sha256'] == WATCH_ACTOR_ACK_PIN
+            and delta['baseline_source_map_sha256'] == WATCH_ACTOR_ACK_MAP
+            and delta['effective_source_map_sha256'] == WATCH_RECEIPT_READER_MAP
+            and delta['production_effect_authorized'] is False and delta['migration_authorized'] is False
+            and all(type(delta[role]) is dict and tuple(sorted(delta[role])) == names
+                    for role, names in WATCH_RECEIPT_READER_ROLES.items()))
+    return delta
+
+
+def read_before_watch_receipt_reader(name, delta=None):
+    raw = safe_path(name).read_bytes()
+    if name not in WATCH_RECEIPT_READER_ROLES['changes'] + WATCH_RECEIPT_READER_ROLES['reference_changes']:
+        return raw
+    delta = watch_receipt_reader_delta() if delta is None else delta
     change = delta['changes'].get(name) or delta['reference_changes'][name]
     require(set(change) == {'before', 'after', 'previous_bytes_b64'}
             and digest(raw) == change['after'] and change['before'] != change['after']
@@ -4158,10 +4203,22 @@ def baseline():
             mapping[name] = change['after']
     for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
         for name, pin in watch[role].items():
-            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in sources and name not in refs and digest(read_before_watch_receipt_reader(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == watch['effective_source_map_sha256'])
     refs[WATCH_ACTOR_ACK_PATH] = WATCH_ACTOR_ACK_PIN
+    watch = watch_receipt_reader_delta()
+    require(source_map_digest(sources) == watch['baseline_source_map_sha256'])
+    for role, mapping in (('changes', sources), ('reference_changes', refs)):
+        for name, change in watch[role].items():
+            require(mapping[name] == change['before'] == digest(read_before_watch_receipt_reader(name, watch)))
+            mapping[name] = change['after']
+    for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
+        for name, pin in watch[role].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == watch['effective_source_map_sha256'])
+    refs[WATCH_RECEIPT_READER_PATH] = WATCH_RECEIPT_READER_PIN
     return sources, refs
 
 
@@ -4187,7 +4244,9 @@ def validate(plan):
                       apple_project_intake_delta_sha256=APPLE_PROJECT_INTAKE_PIN,
                       apple_project_intake_source_map_sha256=APPLE_PROJECT_INTAKE_MAP,
                       watch_actor_ack_delta_sha256=WATCH_ACTOR_ACK_PIN,
-                      watch_actor_ack_source_map_sha256=WATCH_ACTOR_ACK_MAP)
+                      watch_actor_ack_source_map_sha256=WATCH_ACTOR_ACK_MAP,
+                      watch_receipt_reader_delta_sha256=WATCH_RECEIPT_READER_PIN,
+                      watch_receipt_reader_source_map_sha256=WATCH_RECEIPT_READER_MAP)
     require(plan['source_provenance'] == provenance)
     require(plan['activation_allowed'] is False)
     for key in ('public_entrypoint', 'central_manifest_id', 'artifact_id',

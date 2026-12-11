@@ -13,6 +13,7 @@ import {sha256Hex} from "../../../src/crypto";
 import {watchRestoreActorName} from "../../../src/watch-lifecycle/dispatch-identity";
 import {createWatchOrdinaryAckClaim} from "../../../src/watch-lifecycle/shared-watch-ordinary-ack-claim";
 import {createWatchIndependentCoreAckVerifier,watchCoreAckAnchorSchema} from "../../../src/watch-lifecycle/shared-watch-core-ack-verifier";
+import {createWatchOrdinaryAckReader} from "../../../src/watch-lifecycle/shared-watch-ordinary-ack-reader";
 import {upsertRegistration} from "../../../src/repositories/registrations";
 import type {RegisterRequest} from "../../../src/types";
 
@@ -55,6 +56,41 @@ it("records only the same ordinary committed write and compares it again at the 
  const namespace=(env as unknown as {ACTOR:DurableObjectNamespace}).ACTOR;
  const stub=namespace.get(namespace.idFromName((await watchRestoreActorName(scope))!));
  await runInDurableObject(stub,async(_instance,state)=>{
+  const signalReader=new AbortController().signal;
+  const readIntent={operation:first!.operation as string}, challenge=Symbol("independent fixture reader");
+  state.storage.sql.exec("CREATE TABLE fixture_reader_current (active INTEGER NOT NULL)");
+  state.storage.sql.exec("INSERT INTO fixture_reader_current VALUES (1)");
+  const base={...readIntent,purpose:"core_fresh_watch_ordinary_ack_reader_v1" as const,scope,
+   registrationId:private1!.id,tokenSha256:first!.token_sha256 as string,ownerHash:owner,deviceId:input.device_id,
+   credentialId:credential,expiresMs:Date.now()+25_000,
+   assertCurrent(){if(state.storage.sql.exec("SELECT active FROM fixture_reader_current").one().active!==1)
+    throw Error("independent reader revoked");}};
+  const makeReader=(database=db,fields:Partial<typeof base>={})=>createWatchOrdinaryAckReader({
+   db:database,actor:state,namespace,async verifyReader(opaque){return opaque===challenge?{...base,...fields}:null;}});
+  expect(await createWatchOrdinaryAckReader()(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader()(readIntent,{},signalReader)).toBeNull();
+  expect(await makeReader()({operation:"other-operation"},challenge,signalReader)).toBeNull();
+  expect(await makeReader(db,{scope:{...scope,receiver:"foreign-receiver"}})(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader(db,{registrationId:"other-registration"})(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader(db,{tokenSha256:"2".repeat(64)})(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader(db,{assertCurrent:async()=>{}})(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader(db,{expiresMs:Date.now()-1})(readIntent,challenge,signalReader)).toBeNull();
+  const read=await makeReader()(readIntent,challenge,signalReader);
+  expect(read).toEqual([first,await sha256Hex(canonical(["DJC-WATCH-PRIVATE-ORDINARY-ACK-RECEIPT-V1",first]))]);
+  expect(canonical(read)).not.toContain(actualNonce);
+  expect(canonical(read)).not.toContain(input.apns_token);
+  const midReadWithdrawal=new Proxy(db,{get(target,property){
+   if(property!=="prepare")return Reflect.get(target,property,target);
+   return (query:string)=>({bind(...values:unknown[]){return {async first(){
+    const exact=await target.prepare(query).bind(...values).first();
+    expect(exact).not.toBeNull();
+    state.storage.sql.exec("UPDATE fixture_reader_current SET active=0");
+    return exact;
+   }};}});
+  }}) as D1Database;
+  expect(await makeReader(midReadWithdrawal)(readIntent,challenge,signalReader)).toBeNull();
+  expect(await makeReader()(readIntent,challenge,signalReader)).toBeNull();
+  state.storage.sql.exec("UPDATE fixture_reader_current SET active=1");
   const algorithm={name:"ECDSA",namedCurve:"P-256"};
   const key=await crypto.subtle.generateKey(algorithm,true,["sign","verify"]);
   const foreign=await crypto.subtle.generateKey(algorithm,false,["sign","verify"]);
@@ -119,6 +155,8 @@ it("records only the same ordinary committed write and compares it again at the 
    };
   }}) as D1Database;
   expect(await submit(local(rotating),await signed(row!,"claim-race"))).toBe("denied");
+  const rotatedIntent={operation:(row!.operation as string)};
+  expect(await makeReader(db,rotatedIntent)(rotatedIntent,challenge,signalReader)).toBeNull();
   expect(await submit(local(),await signed(row!,"claim-race-fresh-proof"))).toBe("denied");
   expect(await db.prepare("SELECT COUNT(*) AS n FROM watch_ordinary_ack_claims_v1").first<number>("n")).toBe(1);
   const private3=await upsertRegistration(db,stock,input,credential,capture("private-ordinary-three"));

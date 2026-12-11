@@ -4,7 +4,7 @@ import {sha256Hex} from "../crypto";
 import {canonical} from "../surface-push/wire";
 import {boundedWork} from "../watch-moment/service";
 import {watchDispatchScopeBinding,watchRestoreActorName,type WatchDispatchScope} from "./dispatch-identity";
-import {ordinaryWatchPendingTopic} from "./shared-watch-ordinary-ack-write";
+import {compareAndSanitizeWatchAck,readExactWatchAckRow,sameWrite,wall} from "./shared-watch-ordinary-ack-row";
 
 const id=/^[A-Za-z0-9._~-]{1,160}$/;
 const digest=/^[a-f0-9]{64}$/;
@@ -31,24 +31,6 @@ export interface WatchAckClaimPorts {
   * current enrolled issuer. Never build this from a D1 row or ordinary ACK. */
  verifyHostWitness(opaque:unknown,intent:ClaimIntent,signal:AbortSignal):Promise<VerifiedWatchAckHostWitness|null>;
 }
-interface Receipt {
- operation:string;registration:string;installation:string;owner_hash:string;device:string;credential:string;topic:string;
- token_sha256:string;nonce_sha256:string;issued_ms:number;expires_ms:number;
-}
-type Match=Receipt&{write_nonce:string};
-
-const sameWrite=`r.id=a.registration AND r.ha_install_id=a.installation AND r.ha_user_hash=a.owner_hash
- AND r.device_id=a.device AND r.topic=a.topic AND r.app_bundle_id=a.topic
- AND r.apns_token_hash=a.token_sha256 AND r.apns_environment='production' AND r.client_type='watchos'
- AND r.registration_receipt_version=1 AND r.categories_json='[]' AND r.disabled=0 AND r.invalid=0
- AND r.moment_owner_hash IS NULL AND r.moment_opt_in_id IS NULL
- AND NOT EXISTS(SELECT 1 FROM protected_watch_registrations p WHERE p.installation=r.ha_install_id AND p.device=r.device_id)
- AND NOT EXISTS(SELECT 1 FROM ordinary_push_revocations v WHERE v.ha_install_id=r.ha_install_id
-     AND v.device_id=r.device_id AND v.client_type=r.client_type AND v.replaced_by IS NULL)
- AND EXISTS(SELECT 1 FROM install_tokens i WHERE i.id=a.credential AND i.ha_install_id=a.installation
-     AND i.disabled=0 AND (i.ha_user_hash IS NULL OR i.ha_user_hash=a.owner_hash))`;
-const wall="CAST(unixepoch('subsec')*1000 AS INTEGER)";
-
 function check(fn:()=>void) {
  const result:unknown=fn();
  if(result===undefined)return;
@@ -86,16 +68,13 @@ export function createWatchOrdinaryAckClaim(ports?:Readonly<WatchAckClaimPorts>)
     check(h.assertCurrent);
    };
    current();
-   const row=await boundedWork(ports.db.prepare(`SELECT a.*,r.apns_token_nonce AS write_nonce
-    FROM watch_ordinary_ack_receipts_v1 a JOIN registrations r ON r.id=a.registration
-    WHERE a.operation=? AND a.installation=? AND a.owner_hash=? AND a.device=? AND a.credential=?
-    AND a.topic=? AND a.expires_ms>${wall} AND ${sameWrite}`)
-    .bind(h.receipt,h.scope.installation,h.ownerHash,h.deviceId,h.credentialId,ordinaryWatchPendingTopic).first<Match>(),signal);
+   const row=await readExactWatchAckRow(ports.db,{operation:h.receipt,installation:h.scope.installation,
+    ownerHash:h.ownerHash,deviceId:h.deviceId,credentialId:h.credentialId},signal);
    current();
-   if(!row||!row.write_nonce||h.issuedMs<row.issued_ms)return "denied";
-   const {write_nonce:nonce,...receipt}=row;
-   const receiptDigest=await sha256Hex(canonical(["DJC-WATCH-PRIVATE-ORDINARY-ACK-RECEIPT-V1",receipt]));
-   if(receiptDigest!==h.receiptSha256||row.nonce_sha256!==h.nonceSha256||await sha256Hex(nonce)!==row.nonce_sha256)return "denied";
+   if(!row||h.issuedMs<row.issued_ms)return "denied";
+   const checked=await compareAndSanitizeWatchAck(row);
+   if(!checked||checked.receiptDigest!==h.receiptSha256||row.nonce_sha256!==h.nonceSha256)return "denied";
+   const receiptDigest=checked.receiptDigest,nonce=row.write_nonce;
    const expires=Math.min(row.expires_ms,h.submitBeforeMs);
    const claimSha=await sha256Hex(canonical(["DJC-WATCH-ORDINARY-ACK-CLAIM-V1",h.operation,receiptDigest,
     h.scope,h.corePair,h.machineGeneration,expires]));
