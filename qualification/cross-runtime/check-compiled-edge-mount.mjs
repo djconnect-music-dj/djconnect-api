@@ -7,13 +7,14 @@ import {isAbsolute,join,resolve} from "node:path";
 
 const [repo,modulesRoot,source,extra]=process.argv.slice(2);
 assert(isAbsolute(repo)&&isAbsolute(modulesRoot)&&/^[a-f0-9]{40}$/.test(source)&&!extra);
-const moduleName="watch-machine-edge.mjs";
+const moduleName="watch-machine-edge.mjs", authorityName="watch-machine-authority.mjs";
 const report=JSON.parse(await readFile(join(modulesRoot,"local-compile-measurement.json"),"utf8"));
-const bytes=await readFile(join(modulesRoot,moduleName));
+const bytes=await readFile(join(modulesRoot,moduleName)), authorityBytes=await readFile(join(modulesRoot,authorityName));
 const hash=raw=>createHash("sha256").update(raw).digest("hex");
 assert.equal(report.kind,"untrusted_local_fresh_compile_measurement_v1");
 assert.equal(report.source_sha,source);
 assert.equal(report.module_sha256[moduleName],hash(bytes));
+assert.equal(report.module_sha256[authorityName],hash(authorityBytes));
 const endpoint="https://watch-machine-edge.djconnect.dev/v1/watch/moments/machine";
 const issuer="https://fixture-relay.cloudflareaccess.com", audience="a".repeat(64), bridgeServiceIdentity="b".repeat(32)+".access";
 const keyPair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,
@@ -29,11 +30,8 @@ const auth=async(aud=audience)=>{
 const proof="v1.AA."+Buffer.alloc(64).toString("base64url");
 const fixtureCode=`
  import {WorkerEntrypoint} from "cloudflare:workers";
- export class EdgeCustodian extends WorkerEntrypoint {
-  readWatchEdgePermit(){return this.env.PERMIT;}
-  readWatchEdgeAccessKey(generation,kid){
-   return generation===this.env.PERMIT.generation&&kid===this.env.KEY.kid?this.env.KEY:null;
-  }
+ export class FixtureLeaseSource extends WorkerEntrypoint {
+  currentWatchEdgeLease(){return this.env.SIGNED_LEASE;}
  }
  export class FixtureAuthority extends WorkerEntrypoint {
   watchEnrollment(p,a,w){return Response.json({proof:p,action:a,wire:w});}
@@ -51,13 +49,25 @@ const frontCode=`export default {fetch(request,env){
 }};`;
 const module=(name,contents)=>[{type:"ESModule",path:resolve(modulesRoot,name),contents}];
 const observedAtMs=Date.now();
+const permit={endpoint,issuer,audience,bridgeServiceIdentity,generation:"c".repeat(64),observedAtMs,expiresAtMs:observedAtMs+14_000};
+const leaseSigner=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+const signerSpki=Buffer.from(await crypto.subtle.exportKey("spki",leaseSigner.publicKey)).toString("base64url");
+const signedJwk={kid:key.kid,kty:key.kty,alg:key.alg,use:key.use,n:key.n,e:key.e};
+const ordered=value=>Array.isArray(value)?value.map(ordered):value&&typeof value==="object"?
+ Object.fromEntries(Object.keys(value).sort().map(k=>[k,ordered(value[k])])):value;
+const leaseBody=JSON.stringify(ordered({kind:"watch_machine_edge_custody_lease_v1",permit,keys:[signedJwk]}));
+const leaseSignature=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},leaseSigner.privateKey,
+ Buffer.from("DJC-WATCH-EDGE-CUSTODY-LEASE-V1\n"+leaseBody));
+const signedLease={payload:Buffer.from(leaseBody).toString("base64url"),
+ signature:Buffer.from(leaseSignature).toString("base64url")};
 let outbound=0;
 const routes=[
- {name:"fixture",modules:module("test-fixture.mjs",fixtureCode),
-  bindings:{KEY:key,PERMIT:{endpoint,issuer,audience,bridgeServiceIdentity,
-   generation:"c".repeat(64),observedAtMs,expiresAtMs:observedAtMs+14_000}}},
+ {name:"fixture",modules:module("test-fixture.mjs",fixtureCode),bindings:{SIGNED_LEASE:signedLease}},
+ {name:"authority",modules:module(authorityName,authorityBytes.toString("utf8")),compatibilityFlags:["nodejs_compat"],
+  bindings:{WATCH_MACHINE_EDGE_LEASE_SIGNER_SPKI:signerSpki},
+  serviceBindings:{WATCH_MACHINE_EDGE_PERMIT_SOURCE:{name:"fixture",entrypoint:"FixtureLeaseSource"}}},
  {name:"edge",modules:module(moduleName,bytes.toString("utf8")),
-  serviceBindings:{WATCH_MACHINE_EDGE_CUSTODIAN:{name:"fixture",entrypoint:"EdgeCustodian"},
+  serviceBindings:{WATCH_MACHINE_EDGE_CUSTODIAN:{name:"authority",entrypoint:"WatchEdgeCustodian"},
    WATCH_MACHINE_AUTHORITY:{name:"fixture",entrypoint:"FixtureAuthority"}}},
  {name:"edge-unbound",modules:module(moduleName,bytes.toString("utf8"))},
  {name:"test-front",modules:module("test-front.mjs",frontCode),serviceBindings:{EDGE:"edge"}},
@@ -87,6 +97,6 @@ try{
  }
  assert.equal(outbound,0);
  console.log(JSON.stringify({kind:"local_exact_compiled_edge_mount_fixture_v1",
-  source_sha:source,positive_actions:cases.length,missing_binding_denied:true,
+  source_sha:source,positive_actions:cases.length,compiled_custodian:true,missing_binding_denied:true,
   wrong_audience_denied:true,outbound_attempts:outbound,activation_allowed:false}));
 } finally {await runtime.dispose();}
