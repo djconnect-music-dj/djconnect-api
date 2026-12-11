@@ -29,9 +29,35 @@ for(const name of names) {
   workers.push({
     name, modulesRoot, modules:[{type:"ESModule",path,contents}],
     compatibilityDate:"2026-06-20",compatibilityFlags:["nodejs_compat"],
+    ...(name==="watch-machine-authority" && {
+      durableObjects:{WATCH_MOMENTS_OWNER:{className:"WatchMomentOwner",useSQLite:true}}
+    }),
     outboundService:()=>{outboundAttempts++; return new Response(null,{status:503});},
   });
 }
+const probeSource = `export default {async fetch(_request, env) {
+  async function check(target) {
+    const responses = await Promise.all([
+      target.watchEnrollment("offline-fixture", "native_challenge", "null"),
+      target.watchPublication("offline-fixture", "publication_dispatch", "{}"),
+      target.watchOwnerSnapshot("offline-fixture", "{}"),
+    ]);
+    return await Promise.all(responses.map(async response => {
+      await response.body?.cancel();
+      return response.status;
+    }));
+  }
+  const owner = env.OWNER.get(env.OWNER.idFromName("offline-closed-fixture"));
+  return Response.json({rpc:await check(env.AUTHORITY), actor:await check(owner)});
+}};`;
+workers.push({
+  name:"closed-private-binding-probe", modulesRoot,
+  modules:[{type:"ESModule",path:join(modulesRoot,"probe.mjs"),contents:probeSource}],
+  compatibilityDate:"2026-06-20",
+  serviceBindings:{AUTHORITY:{name:"watch-machine-authority",entrypoint:"WatchMomentRpc"}},
+  durableObjects:{OWNER:{className:"WatchMomentOwner",scriptName:"watch-machine-authority",useSQLite:true}},
+  outboundService:()=>{outboundAttempts++; return new Response(null,{status:503});},
+});
 const runtime=new Miniflare({
   ...convertV4MiniflareOptions({workers,log:new Log(LogLevel.NONE),d1Persist:false,durableObjectsPersist:false}),
   host:"127.0.0.1",port:0,enableDevRegistry:false,
@@ -52,7 +78,12 @@ try {
       await result.body?.cancel();
     }
   }
+  const probe=await runtime.getWorker("closed-private-binding-probe");
+  const privateRoute=await probe.fetch("https://closed-check.invalid/");
+  assert.equal(privateRoute.status,200);
+  const observed=await privateRoute.json();
+  assert.deepEqual(observed,{rpc:[403,403,403],actor:[403,403,403]});
   assert.equal(outboundAttempts,0);
   console.log(JSON.stringify({kind:"local_exact_compiled_closed_smoke_v1",source_sha:expectedSource,
-    checked,outbound_attempts:outboundAttempts,production_eligible:false,activation_allowed:false}));
+    checked,private_bindings:observed,outbound_attempts:outboundAttempts,production_eligible:false,activation_allowed:false}));
 } finally { await runtime.dispose(); }
