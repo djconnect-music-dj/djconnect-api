@@ -81,12 +81,17 @@ class ProtectedPrivateStagePorts(Protocol):
         """Atomically persist an execution attempt; any prior or uncertain attempt
         returns false. Never clear a reservation to enable a retry after ambiguity."""
 
+    def begin_effect_once(self, operation_id: str, authority: Authority) -> bool:
+        """Atomically consume the durable effect slot under current custody
+        and matching reservation, without provider transport."""
+
     def publish_private_versions(self, *, operation_id: str, authority: Authority,
             expected: PrivateState, package: bytes, verify_current) -> None:
         """One reviewed private version creation operation ONLY. No deployment
         pointer, routes, account/resource provisioning, provider sends or activation.
-        Adapter must enforce exact operation id, durable reservation, and read/lease
-        fences atomically where possible; cannot fall back to another provider."""
+        Adapter must verify the exact operation, consumed effect slot, and its own
+        independent read/lease fence at the transport handoff. A consumed slot
+        alone never confers authority; no fallback to another provider."""
 
     def confirm_once(self, operation_id: str, state: PrivateState, authority: Authority) -> None:
         """Retain the external verification. An unconfirmed write is status-only."""
@@ -206,6 +211,14 @@ def stage_private(request: Request, *, ports: ProtectedPrivateStagePorts | None,
     need(reserved is True,"PRIVATE_STAGE_PRIOR_ATTEMPT_STATUS_ONLY")
     # Lease and authoritative private pointer / closed-scope compare even if
     # inventory or approval changes while the single-use attempt is acquired.
+    need(read() == before,"PRIVATE_STAGE_PRIVATE_STATE_CHANGED")
+    try:
+        begun = ports.begin_effect_once(operation, authority)
+    except Exception:
+        raise Denied("PRIVATE_STAGE_PRIOR_ATTEMPT_STATUS_ONLY") from None
+    need(begun is True, "PRIVATE_STAGE_PRIOR_ATTEMPT_STATUS_ONLY")
+    # Consuming the slot is not a provider permit. If authority or state
+    # shifted while burning it, the operation remains spent with no send.
     need(read() == before,"PRIVATE_STAGE_PRIVATE_STATE_CHANGED")
     try:
         ports.publish_private_versions(operation_id=operation,authority=authority,expected=before,

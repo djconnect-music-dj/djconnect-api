@@ -21,9 +21,10 @@ class FixtureStorage:
     def read(self, slot):
         return self.records.get(slot)
 
-    def insert_if_absent(self, slot, record):
+    def append_if_current(self, *, epoch, slot, record, requires):
         with self.lock:
-            if slot in self.records:
+            if epoch != self.epoch or slot in self.records or (requires is not None and
+                    self.records.get(requires.slot) != requires.record):
                 return False
             self.records[slot] = record
             if self.lose_reply:
