@@ -1,0 +1,32 @@
+	it("joint-offline: Core private Ask DJ locator reaches the selected Relay fixture", async () => {
+		const input = mountedCoreAsk;
+		const authorization = await issueInstallAuth(input.ha_install_id);
+		await registerDevice(authorization, {
+			ha_install_id: input.ha_install_id,
+			device_id: input.target_device_id, ha_user_hash: input.ha_user_hash,
+			apns_token: "cross-runtime-ask-selected-fixture", locale: "nl_NL",
+			categories: ["ask_dj", "ask_dj_private_reply_v1"],
+		});
+		await registerDevice(authorization, {
+			ha_install_id: input.ha_install_id,
+			device_id: "djconnect-ios-ABCDEFGHIJKM", ha_user_hash: input.ha_user_hash,
+			apns_token: "cross-runtime-ask-other-fixture",
+			categories: ["ask_dj", "ask_dj_private_reply_v1"],
+		});
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", {status: 200}));
+		try {
+			const result = await dispatch("/v1/push/event", input, authorization);
+			expect(result.status).toBe(200);
+			expect(await result.json()).toMatchObject({matched: 1, delivered: 1});
+			expect(provider).toHaveBeenCalledOnce();
+			const [target, init] = provider.mock.calls[0]!;
+			expect(String(target).endsWith("/cross-runtime-ask-selected-fixture")).toBe(true);
+			expect(new Headers(init?.headers).get("apns-expiration")).toBe(String(input.private_reply_expires_at));
+			expect(JSON.parse(String(init?.body))).toEqual({
+				aps: {alert: {title: "Ask DJ", body: "Ask DJ heeft geantwoord."}, sound: "default",
+					"thread-id": "ask-dj", "interruption-level": "active"},
+				event_type: "ask_dj_response", open_target: "ask_dj_private",
+				client_message_id: input.client_message_id, private_reply_expires_at: input.private_reply_expires_at,
+			});
+		} finally { provider.mockRestore(); }
+	});

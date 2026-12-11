@@ -1,0 +1,58 @@
+/** Mount the exact compiled bytes in closed local Workerd, not a rollout proof. */
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {createRequire} from "node:module";
+import {isAbsolute,join,resolve} from "node:path";
+
+const [repo, modulesDirectory, expectedSource, extra] = process.argv.slice(2);
+assert(isAbsolute(repo) && isAbsolute(modulesDirectory) && /^[a-f0-9]{40}$/.test(expectedSource) && !extra);
+const modulesRoot=resolve(modulesDirectory);
+const lock=JSON.parse(await readFile(join(repo,"package-lock.json"),"utf8"));
+const require=createRequire(createRequire(join(repo,"package.json")).resolve("wrangler"));
+assert.equal(require("miniflare/package.json").version,lock.packages["node_modules/wrangler/node_modules/miniflare"].version);
+const {Miniflare,convertV4MiniflareOptions,Log,LogLevel}=require("miniflare");
+const report=JSON.parse(await readFile(join(modulesRoot,"local-compile-measurement.json"),"utf8"));
+const hash = data => createHash("sha256").update(data).digest("hex");
+const names=["relay-api","watch-machine-authority","watch-machine-broker","watch-machine-edge"];
+assert.equal(report.kind,"untrusted_local_fresh_compile_measurement_v1");
+assert.equal(report.source_sha,expectedSource);
+assert.equal(report.package_lock_sha256,hash(await readFile(join(repo,"package-lock.json"))));
+assert.deepEqual(Object.keys(report.module_sha256).sort(),names.map(name=>name+".mjs"));
+let outboundAttempts=0;
+const workers=[], checked={};
+for(const name of names) {
+  const file=name+".mjs", path=join(modulesRoot,file), bytes=await readFile(path), contents=bytes.toString("utf8");
+  assert.deepEqual(Buffer.from(contents),bytes);
+  assert.equal(hash(bytes),report.module_sha256[file]);
+  checked[name]=[];
+  workers.push({
+    name, modulesRoot, modules:[{type:"ESModule",path,contents}],
+    compatibilityDate:"2026-06-20",compatibilityFlags:["nodejs_compat"],
+    outboundService:()=>{outboundAttempts++; return new Response(null,{status:503});},
+  });
+}
+const runtime=new Miniflare({
+  ...convertV4MiniflareOptions({workers,log:new Log(LogLevel.NONE),d1Persist:false,durableObjectsPersist:false}),
+  host:"127.0.0.1",port:0,enableDevRegistry:false,
+});
+try {
+  assert.equal((await runtime.ready).hostname,"127.0.0.1");
+  for(const name of names) {
+    const worker=await runtime.getWorker(name);
+    for(const [method,path] of [
+      ["GET","/__closed_compiled_fixture__"],
+      ["POST","/v1/watch/moments/machine"],
+      ["POST","/v1/push/native/installation/issuer/enrol"],
+    ]) {
+      const result=await worker.fetch("https://closed-check.invalid"+path,
+        {method,body:method==="POST"?"{}":undefined});
+      assert.ok([400,401,403,404,405,503].includes(result.status),`${name} ${path}: ${result.status}`);
+      checked[name].push(result.status);
+      await result.body?.cancel();
+    }
+  }
+  assert.equal(outboundAttempts,0);
+  console.log(JSON.stringify({kind:"local_exact_compiled_closed_smoke_v1",source_sha:expectedSource,
+    checked,outbound_attempts:outboundAttempts,production_eligible:false,activation_allowed:false}));
+} finally { await runtime.dispose(); }

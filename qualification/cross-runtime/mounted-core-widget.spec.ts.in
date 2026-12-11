@@ -1,0 +1,42 @@
+
+it("joint-offline: Core WidgetKit reload reaches the selected Relay widget fixture", async () => {
+    const transport = vi.fn(async () => new Response("{}", {status: 200}));
+    const s = service(configuration(), transport);
+    const {register, event} = mountedCoreWidget;
+    const {instance_id: _fixtureInstance, ...target} = register.target;
+    const enrolment: Enrolment = {
+        contract_version: 1, purpose: "surface_push", action: "enrol", operation_id: op(),
+        delegation_id: "cross-runtime-ios-widget-fixture", expected_revision: 0,
+        approval_reference: "synthetic-only", install_id: "cross-runtime-widget-install",
+        device_binding: register.device_binding, owner_binding: register.owner_binding,
+        grant_binding: "1".repeat(64), source_binding: "2".repeat(64), binding_id: register.binding_id,
+        public_key: jwk,
+        policy: {token_role: "widget", platform: "ios", apns_environment: "sandbox", target,
+            activity_profile: null, external_content_allowed: false,
+            original_grant_expires_at_ms: register.expires_at_ms, max_operations: 4, max_events: 2, max_challenges: 1},
+    };
+    expect(register.platform).toBe("ios");
+    expect(register.apns_environment).toBe("sandbox");
+    expect((await call(s, "issuer/operator/enrol", enrolment, "Bearer " + OPERATOR)).status).toBe(200);
+    const original: Statement = {contract_version: 1, purpose: "surface_push", action: "challenge",
+        operation_id: op(), delegation_id: enrolment.delegation_id, delegation_revision: 1, key_thumbprint: keyHash};
+    const challenge = await call(s, "issuer/challenge", await signed(original));
+    expect(challenge.status).toBe(200);
+    const {challenge_id, nonce, scope_digest} = await challenge.json<{challenge_id: string; nonce: string; scope_digest: string}>();
+    const issue = await call(s, "issuer/issue", await signed({...original, action: "issue", challenge_id, nonce, scope_digest}));
+    expect(issue.status).toBe(200);
+    const bearer = "Bearer " + (await issue.json<{credential: string}>()).credential;
+    expect((await call(s, "register", register, bearer)).status).toBe(200);
+    const response = await call(s, "event", event, bearer);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({success: true, operation_state: "provider_accepted"});
+    expect(transport).toHaveBeenCalledOnce();
+    const [url, options] = (transport.mock.calls as unknown as [string, RequestInit][])[0]!;
+    expect(url).toBe("https://api.sandbox.push.apple.com/3/device/" + register.apns_token);
+    expect(new Headers(options.headers).get("apns-topic")).toBe(register.target.app_bundle_id + ".push-type.widgets");
+    expect(new Headers(options.headers).get("apns-push-type")).toBe("widgets");
+    expect(JSON.parse(String(options.body))).toEqual({aps: {"content-changed": true}});
+    const replay = await call(s, "event", event, bearer);
+    expect(await replay.json()).toMatchObject({success: true, replayed: true});
+    expect(transport).toHaveBeenCalledOnce();
+});
