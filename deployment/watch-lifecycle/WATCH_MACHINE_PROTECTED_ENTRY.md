@@ -135,3 +135,24 @@ perform the required guarded operation, this seam remains unavailable.
 cd deployment/watch-lifecycle
 python3 -m unittest -v test_stage_watch_machine_private test_watch_cloudflare_metadata test_consume_watch_machine_production
 ```
+
+### Broker-only credential recipient preflight
+
+`private_version_requests.plan_broker_custody` is an offline preflight only.
+It requires the established private-stage exact package and rollback pins,
+an independently reviewed Cloudflare Access Client ID digest, and a fresh
+authenticated recipient witness restricted to the exact Broker worker ID
+and compiled module. It produces only the redacted descriptor
+`WATCH_MACHINE_BROKER_ACCESS_CLIENT_SECRET` (`secret_text`) and the exact
+[Worker Version create](https://developers.cloudflare.com/api/workers/versions/methods/create/)
+target with `deploy=false`. It accepts no secret text or deployment mode.
+The active pointer must not move; neither the ordinary script secrets API
+nor the deployment API is part of this contract. The descriptor does not
+reserve an attempt, write a binding, or authorize token creation.
+
+Hosted execution has no authenticated recipient capture or broker-only
+direct secret writer. A later protected adapter must securely receive the
+one-time token value directly, preserve the current active pointer and
+provider preview/domain closure, and independently compare the exact
+dormant Worker bytes and encrypted binding name. Neither GitHub inventory
+nor matching Client ID by itself asserts that this handoff is installed.

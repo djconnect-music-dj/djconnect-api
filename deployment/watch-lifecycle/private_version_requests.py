@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from io import BytesIO
 from tarfile import open as open_tar
 
-from consume_watch_machine_production import DIGEST, canonical, digest, is_match, need
+from consume_watch_machine_production import DIGEST, canonical, digest, fields, is_match, need
 from read_private_stage_content import MAX_MODULE, PRIVATE_MODULES
 from read_private_stage_custody import load_pins
 from read_watch_cloudflare_metadata import PREFIX
@@ -71,3 +71,64 @@ def plan(request: Request, raw_pins: bytes, *, authority: Authority, expected, n
         path = f"{PREFIX}/accounts/{account}/workers/workers/{workers[role]['worker_id']}/versions?deploy=false"
         results.append(PlannedRequest(role,"POST",path,body,digest(body),digest(raw)))
     return tuple(results)
+
+
+BROKER_SECRET = "WATCH_MACHINE_BROKER_ACCESS_CLIENT_SECRET"
+
+
+@dataclass(frozen=True)
+class BrokerCustodyPreflight:
+    """No plaintext, provider body, secret operation, or activation authority."""
+    role: str
+    method: str
+    path: str = field(repr=False)
+    binding_name: str
+    binding_type: str
+    approved_client_id_sha256: str
+    module_sha256: str
+    recipient_plan_sha256: str
+    activation_allowed: bool = False
+
+
+def plan_broker_custody(request, raw_pins, *, authority, expected, now_ms,
+                        capture_authenticated_recipient=None, approved_client_id_sha256=None):
+    """Use only the existing private-stage candidate path, never /secrets.
+
+    The capture port is intentionally absent from the hosted entrypoint. Once
+    installed it must authenticate current independently approved Access Client
+    ID, one disabled-preview Broker resource and direct non-logging custody.
+    Secret bytes must never reach this planner or its output.
+    """
+    need(callable(capture_authenticated_recipient), "PRIVATE_BROKER_CUSTODY_ADAPTER_UNAVAILABLE")
+    need(is_match(DIGEST, approved_client_id_sha256) and approved_client_id_sha256 != "0"*64,
+         "PRIVATE_BROKER_CUSTODY_CLIENT_PIN_MISSING")
+    planned = plan(request, raw_pins, authority=authority, expected=expected, now_ms=now_ms)
+    pin = load_pins(raw_pins, authority)
+    broker = next(item for item in planned if item.role == "watch_broker")
+    account_id = pin["account_id"]
+    worker_id = pin["scripts"]["watch_broker"]["worker_id"]
+    try:
+        witness = capture_authenticated_recipient(authority, expected, broker.module_sha256)
+    except Exception:
+        need(False, "PRIVATE_BROKER_CUSTODY_WITNESS_UNAVAILABLE")
+    fields(witness, "kind account_id worker_id source_sha module_sha256 rollback_sha256 "
+           "client_id client_id_sha256 transport activation_allowed not_after_ms",
+           "PRIVATE_BROKER_CUSTODY_WITNESS_INVALID")
+    need(witness["kind"] == "watch_machine_broker_recipient_scope_v1"
+         and witness["account_id"] == account_id and witness["worker_id"] == worker_id
+         and witness["source_sha"] == authority.inputs.source
+         and witness["module_sha256"] == broker.module_sha256
+         and witness["rollback_sha256"] == expected.active_pointer_sha256
+         and is_match(r"[a-f0-9]{32}\.access", witness["client_id"])
+         and witness["client_id"] != "0"*32+".access"
+         and witness["client_id_sha256"] == approved_client_id_sha256 == digest(witness["client_id"].encode("ascii"))
+         and witness["transport"] == "direct_private_version_only"
+         and witness["activation_allowed"] is False and type(witness["not_after_ms"]) is int
+         and now_ms < witness["not_after_ms"] <= authority.valid_until_ms,
+         "PRIVATE_BROKER_CUSTODY_WITNESS_INVALID")
+    need(broker.method == "POST"
+         and broker.path == f"{PREFIX}/accounts/{account_id}/workers/workers/{worker_id}/versions?deploy=false",
+         "PRIVATE_BROKER_CUSTODY_VERSION_TARGET_INVALID")
+    return BrokerCustodyPreflight(broker.role, broker.method, broker.path, BROKER_SECRET, "secret_text",
+                                  witness["client_id_sha256"], broker.module_sha256,
+                                  digest(canonical(witness)))
