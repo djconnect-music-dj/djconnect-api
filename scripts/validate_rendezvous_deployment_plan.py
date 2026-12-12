@@ -3425,7 +3425,7 @@ def api_release_version_input_delta():
 
 
 COMPOSITION_MINUTE_FIXTURE_PATH = 'docs/rendezvous/product-composition-minute-fixture-delta-v1.json'
-COMPOSITION_MINUTE_FIXTURE_PIN = 'a23ff8fd11079c870dae6bb4e79f815d7cf6d909ab270d3c1ac026f01f5f1609'
+COMPOSITION_MINUTE_FIXTURE_PIN = '403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68'
 COMPOSITION_MINUTE_FIXTURE_SOURCE = 'qualification/rendezvous/product-composition.check.ts'
 COMPOSITION_MINUTE_FIXTURE_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
 COMPOSITION_MINUTE_FIXTURE_MAP = 'b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb'

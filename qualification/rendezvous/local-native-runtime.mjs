@@ -1041,7 +1041,7 @@ async function watchReceiptReaderLayer(){
 }
 const apiReleaseVersionInputPath='docs/rendezvous/api-release-version-input-delta-v1.json',apiReleaseVersionInputPin='2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961';
 const apiReleaseVersionReferences=['.github/workflows/api-release-artifact.yml','scripts/test_rendezvous_deployment_plan.py'];
-const compositionMinuteFixturePath='docs/rendezvous/product-composition-minute-fixture-delta-v1.json',compositionMinuteFixturePin='a23ff8fd11079c870dae6bb4e79f815d7cf6d909ab270d3c1ac026f01f5f1609',compositionMinuteFixtureMap='b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb';
+const compositionMinuteFixturePath='docs/rendezvous/product-composition-minute-fixture-delta-v1.json',compositionMinuteFixturePin='403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68',compositionMinuteFixtureMap='b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb';
 const compositionMinuteFixtureSource='qualification/rendezvous/product-composition.check.ts',compositionMinuteFixtureReference='scripts/test_rendezvous_deployment_plan.py';
 async function compositionMinuteFixtureLayer(){
  const proof=await readFile(join(repo,compositionMinuteFixturePath));

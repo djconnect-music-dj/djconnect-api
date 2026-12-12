@@ -622,6 +622,15 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        fixture = v.composition_minute_fixture_delta()
+        self.assertIs(fixture['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), fixture['effective_source_map_sha256'])
+        for name, change in fixture['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_composition_minute_fixture(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), fixture['baseline_source_map_sha256'])
         reader = v.watch_receipt_reader_delta()
         self.assertIs(reader['production_effect_authorized'], False)
         self.assertIs(reader['migration_authorized'], False)
