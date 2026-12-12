@@ -1041,8 +1041,32 @@ async function watchReceiptReaderLayer(){
 }
 const apiReleaseVersionInputPath='docs/rendezvous/api-release-version-input-delta-v1.json',apiReleaseVersionInputPin='2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961';
 const apiReleaseVersionReferences=['.github/workflows/api-release-artifact.yml','scripts/test_rendezvous_deployment_plan.py'];
-async function readBeforeApiReleaseVersionInput(name){
+const compositionMinuteFixturePath='docs/rendezvous/product-composition-minute-fixture-delta-v1.json',compositionMinuteFixturePin='403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68',compositionMinuteFixtureMap='b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb';
+const compositionMinuteFixtureSource='qualification/rendezvous/product-composition.check.ts',compositionMinuteFixtureReference='scripts/test_rendezvous_deployment_plan.py';
+async function compositionMinuteFixtureLayer(){
+ const proof=await readFile(join(repo,compositionMinuteFixturePath));
+ need(sha(proof)===compositionMinuteFixturePin);
+ const delta=JSON.parse(proof);
+ need(sameKeys(delta,['schema_version','scope','base_source','changes','reference_changes',
+  'baseline_source_map_sha256','effective_source_map_sha256','activation_allowed'])&&
+  delta.schema_version===1&&delta.scope==='EXACT_PRODUCT_COMPOSITION_MINUTE_FIXTURE_NOT_ACTIVATION'&&
+  delta.base_source==='9f2a3ae4907ec3147501ebc7699514f1c0314ccc'&&delta.activation_allowed===false&&
+  delta.baseline_source_map_sha256===watchReceiptReaderMap&&delta.effective_source_map_sha256===compositionMinuteFixtureMap&&
+  sameKeys(delta.changes,[compositionMinuteFixtureSource])&&sameKeys(delta.reference_changes,[compositionMinuteFixtureReference]));
+ return delta;
+}
+async function readBeforeCompositionMinuteFixture(name){
  const raw=await readFile(join(repo,name));
+ if(![compositionMinuteFixtureSource,compositionMinuteFixtureReference].includes(name))return raw;
+ const delta=await compositionMinuteFixtureLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeApiReleaseVersionInput(name){
+ const raw=await readBeforeCompositionMinuteFixture(name);
  if(!apiReleaseVersionReferences.includes(name))return raw;
  const proof=await readFile(join(repo,apiReleaseVersionInputPath));
  need(sha(proof)===apiReleaseVersionInputPin);
@@ -1429,10 +1453,21 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const fixture=await compositionMinuteFixtureLayer();
+ need(plan.reference_hashes[compositionMinuteFixturePath]===compositionMinuteFixturePin&&
+  plan.source_provenance.composition_minute_fixture_delta_sha256===compositionMinuteFixturePin&&
+  mapHash(plan.source_hashes)===compositionMinuteFixtureMap);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(fixture[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeCompositionMinuteFixture(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[compositionMinuteFixturePath];
  need(plan.reference_hashes[apiReleaseVersionInputPath]===apiReleaseVersionInputPin&&
   plan.source_provenance.api_release_version_input_delta_sha256===apiReleaseVersionInputPin);
  for(const name of apiReleaseVersionReferences){
-  need(plan.reference_hashes[name]===sha(await readFile(join(repo,name))));
+  need(plan.reference_hashes[name]===sha(await readBeforeCompositionMinuteFixture(name)));
   plan.reference_hashes[name]=sha(await readBeforeApiReleaseVersionInput(name));
  }
  delete plan.reference_hashes[apiReleaseVersionInputPath];
