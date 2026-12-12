@@ -43,8 +43,31 @@ printf 'Exact inputs: Core %s + %s; Relay tree %s\n' "$core_revision" "$core_pat
 export PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$scratch/core"
 export DJC_ACTIVITY_CAPTURE="$scratch/relay/test/mounted-core-private-activity-bridge.json"
 export DJC_WATCH_CAPTURE="$scratch/relay/qualification/watch-moment/restore/mounted-core-watch-bridge.json"
-"$DJC_CORE_PYTHON" "$here/capture-mounted-core-activity.py"
-(cd "$scratch/relay" && ./node_modules/.bin/vitest run --reporter=verbose --reporter=json --outputFile.json="$scratch/activity.test-result.json" --silent=false --disableConsoleIntercept  test/mounted-core-private-activity-bridge.spec.ts) | tee "$scratch/activity.log"
+# The proof is valid for only a few seconds. Begin its lifetime after
+# Workerd starts and migrations finish, using a local test service binding.
+export DJC_ACTIVITY_CAPTURE_SCRIPT="$here/capture-mounted-core-activity.py"
+cp "$here/activity-fixture-binding.mjs" "$scratch/relay/activity-fixture-binding.mjs"
+"$DJC_CORE_PYTHON" - "$scratch/relay" <<'PYTHON'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+config = (root / "vitest.config.mts").read_text()
+anchor = "miniflare: {"
+assert config.count(anchor) == 1
+(root / "activity-fixture.config.mts").write_text(
+    'import {captureActivity} from "./activity-fixture-binding.mjs";\n'
+    + config.replace(anchor, anchor + "\n serviceBindings: { CORE_ACTIVITY_FIXTURE: captureActivity },", 1)
+)
+spec = root / "test/mounted-core-private-activity-bridge.spec.ts"
+text = spec.read_text()
+original = 'import fixture from "./mounted-core-private-activity-bridge.json";'
+capture = 'const {proof,challenge,original,pairedOriginal,roleSPKI,coreSPKI,token}=fixture;'
+assert text.count(original) == text.count(capture) == 1
+spec.write_text(text.replace(original, "").replace(capture,
+    'const reply=await env.CORE_ACTIVITY_FIXTURE.fetch("https://fixture.invalid/activity",{method:"POST"});\n'
+    ' expect(reply.status).toBe(200);\n const fixture=await reply.json();\n ' + capture))
+PYTHON
+(cd "$scratch/relay" && ./node_modules/.bin/vitest run --config activity-fixture.config.mts --reporter=verbose --reporter=json --outputFile.json="$scratch/activity.test-result.json" --silent=false --disableConsoleIntercept  test/mounted-core-private-activity-bridge.spec.ts) | tee "$scratch/activity.log"
 "$DJC_CORE_PYTHON" "$here/capture-mounted-core-watch.py"
 (cd "$scratch/relay" && ./node_modules/.bin/vitest --reporter=verbose --reporter=json --outputFile.json="$scratch/watch.test-result.json" --silent=false --disableConsoleIntercept  --config qualification/watch-moment/restore/vitest.config.mts run -t shared-runtime-core) | tee "$scratch/watch.log"
 export DJC_ASK_CAPTURE="$scratch/relay/test/mounted-core-ask.json"
