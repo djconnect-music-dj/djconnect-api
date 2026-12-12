@@ -3451,6 +3451,9 @@ DEVICE_TEST_PUSH_PIN = 'e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf497474
 DEVICE_TEST_PUSH_MAP = 'edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10'
 DEVICE_TEST_PUSH_SOURCES = ('src/handlers/push.ts', 'src/index.ts', 'src/services/pushDelivery.ts')
 
+SOURCE_PROVENANCE.update(device_test_push_delta_sha256=DEVICE_TEST_PUSH_PIN,
+                         device_test_push_source_map_sha256=DEVICE_TEST_PUSH_MAP)
+
 
 def device_test_push_delta():
     delta = pinned_working_proof(DEVICE_TEST_PUSH_PATH, DEVICE_TEST_PUSH_PIN)
@@ -4361,9 +4364,7 @@ def validate(plan):
                       watch_actor_ack_delta_sha256=WATCH_ACTOR_ACK_PIN,
                       watch_actor_ack_source_map_sha256=WATCH_ACTOR_ACK_MAP,
                       watch_receipt_reader_delta_sha256=WATCH_RECEIPT_READER_PIN,
-                      watch_receipt_reader_source_map_sha256=WATCH_RECEIPT_READER_MAP,
-                      device_test_push_delta_sha256=DEVICE_TEST_PUSH_PIN,
-                      device_test_push_source_map_sha256=DEVICE_TEST_PUSH_MAP)
+                      watch_receipt_reader_source_map_sha256=WATCH_RECEIPT_READER_MAP)
     require(plan['source_provenance'] == provenance)
     require(plan['activation_allowed'] is False)
     for key in ('public_entrypoint', 'central_manifest_id', 'artifact_id',
