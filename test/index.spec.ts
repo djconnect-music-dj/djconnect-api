@@ -78,6 +78,55 @@ describe("DJConnect API worker", () => {
 		vi.restoreAllMocks();
 	});
 
+	it.each([
+		["ios", "ABCDEFGHIJKL", "dev.djconnect.ios"],
+		["ios", "ZYXWVUTSRQPO", "dev.djconnect.ios"],
+		["macos", "ABCDEFGHIJKL", "dev.djconnect.mac"],
+		["watchos", "ABCDEFGHIJKL", "dev.djconnect.ios.watch"],
+	] as const)("sends only an eligible test notification to %s %s", async (client_type, suffix, app_bundle_id) => {
+		const auth = await issueInstallAuth("example-ha-install");
+		const other = await issueInstallAuth("other-ha-install");
+		const device_id = `djconnect-${client_type}-${suffix}`;
+		const stamp = "a".repeat(64);
+		const registration = registerPayload({
+			device_id, app_bundle_id, client_type, apns_token: stamp, categories: [], locale: "nl-NL",
+		});
+		const initial = await dispatch("/v1/push/register", registration, auth);
+		expect(initial.status).toBe(200);
+		const { id: registration_id } = await initial.json<{ id: string }>();
+		const scope = { ha_install_id: registration.ha_install_id, device_id, client_type, registration_id };
+		const provider = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+
+		expect((await dispatch("/v1/push/test", scope)).status).toBe(401);
+		expect((await dispatch("/v1/push/test", scope, other)).status).toBe(403);
+		expect(await (await dispatch("/v1/push/test", scope, auth)).json())
+			.toEqual({ ok: true, state: "recipient_unavailable" });
+		expect(provider).not.toHaveBeenCalled();
+
+		const acknowledged = await dispatch("/v1/push/register", { ...registration, categories: ["test_push_v1"] }, auth);
+		expect((await acknowledged.json<{ id: string }>()).id).toBe(registration_id);
+		expect(await (await dispatch("/v1/push/test", {
+			...scope, device_id: `djconnect-${client_type}-123456789012`,
+		}, auth)).json()).toEqual({ ok: true, state: "recipient_unavailable" });
+		expect((await dispatch("/v1/push/test", { ...scope, body: "arbitrary alert" }, auth)).status).toBe(400);
+		expect(provider).not.toHaveBeenCalled();
+
+		expect(await (await dispatch("/v1/push/test", scope, auth)).json()).toEqual({ ok: true, state: "accepted" });
+		expect(provider).toHaveBeenCalledOnce();
+		const [endpoint, request] = provider.mock.calls[0];
+		expect(endpoint).toBe(`https://api.sandbox.push.apple.com/3/device/${stamp}`);
+		expect(new Headers(request?.headers).get("apns-topic")).toBe(app_bundle_id);
+		expect(new Headers(request?.headers).get("apns-expiration")).toBe("0");
+		expect(JSON.parse(String(request?.body))).toMatchObject({
+			event_type: "test_push",
+			aps: { alert: { title: "DJConnect", body: "Dit is een testmelding van DJConnect." } },
+		});
+
+		provider.mockResolvedValue(new Response(null, { status: 503 }));
+		expect(await (await dispatch("/v1/push/test", scope, auth)).json()).toEqual({ ok: true, state: "provider_failed" });
+		expect(provider).toHaveBeenCalledTimes(2);
+	});
+
 	it("requires auth for register and event calls", async () => {
 		const register = await dispatch("/v1/push/register", {});
 		expect(register.status).toBe(401);

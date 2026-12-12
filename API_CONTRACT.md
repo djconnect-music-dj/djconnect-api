@@ -361,6 +361,20 @@ Workers Paid. Verify the production plan before reporting the applicable window.
 Before resuming delivery after a restore, reconcile recovered registrations with
 current consent and erase any recovered rows that lack current authorization.
 
+## POST /v1/push/test
+
+Requires the HA install bearer and the exact coordinates from the currently
+active APNs registration: `ha_install_id`, `device_id`, `client_type` and
+`registration_id`. The app's verified system notification permission is
+advertised on the registration as `test_push_v1`. The relay selects exactly
+that registration and uses its token, Apple topic, signing realm, and locale.
+The request does not accept a notification title, body, or deep link.
+
+Responses report `accepted` only when APNs accepted the attempt, or
+`recipient_unavailable`, `provider_failed`, or `delivery_unknown`.
+The test is a single attempt and acceptance is distinct from presentation
+on the device.
+
 ## POST /v1/push/event
 
 Relays a generic push notification to active registrations for a Home Assistant install.
