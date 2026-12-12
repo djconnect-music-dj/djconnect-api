@@ -156,3 +156,18 @@ one-time token value directly, preserve the current active pointer and
 provider preview/domain closure, and independently compare the exact
 dormant Worker bytes and encrypted binding name. Neither GitHub inventory
 nor matching Client ID by itself asserts that this handoff is installed.
+
+`broker_private_custody_writer.stage_broker_secret` is the corresponding
+transport-injected transaction, not a workflow or CLI. It needs a genuine
+exclusive resource/currentness fence, independent immutable CAS (one attempt
+per exact Worker and approved Access Client ID), a direct in-memory receiver
+that cannot create or reissue credentials, and a narrow version-create port.
+The version request and credential are separate: only the existing
+`versions?deploy=false` POST may carry one `secret_text` binding to that
+exact Broker and a non-secret version tag. The transport must forbid redirects,
+retries, body logging, credential persistence and any endpoint substitution.
+A time-out burns the attempt: `inspect_broker_secret` can confirm the
+metadata of the same version under a current authorized read fence, but it
+can never send back the value, repeat the write or create a credential.
+No provider guarantee binds token creation, CAS and version creation in
+one transaction. Nothing is mounted to a hosted credential or provider.

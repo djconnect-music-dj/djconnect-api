@@ -87,6 +87,7 @@ class BrokerCustodyPreflight:
     approved_client_id_sha256: str
     module_sha256: str
     recipient_plan_sha256: str
+    not_after_ms: int
     activation_allowed: bool = False
 
 
@@ -131,4 +132,4 @@ def plan_broker_custody(request, raw_pins, *, authority, expected, now_ms,
          "PRIVATE_BROKER_CUSTODY_VERSION_TARGET_INVALID")
     return BrokerCustodyPreflight(broker.role, broker.method, broker.path, BROKER_SECRET, "secret_text",
                                   witness["client_id_sha256"], broker.module_sha256,
-                                  digest(canonical(witness)))
+                                  digest(canonical(witness)), witness["not_after_ms"])
