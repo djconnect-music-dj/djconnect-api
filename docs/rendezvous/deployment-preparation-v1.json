@@ -267,7 +267,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "fdb483c0fa4f7817e712250d6b7a2e72b1f040b7fd8dee019789026569f93b67",
+    "scripts/test_rendezvous_deployment_plan.py": "3050bddb97348570920646b67ef77a4fe968e3db2a9c6f08d1fc973d24367585",
     "src/native-push/project-release-catalog.ts": "35ff2006ea9adfcbe66231b188aa463933bbba70483f00bc4ea7427014318b99",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -296,7 +296,7 @@
     "deployment/watch-lifecycle/private_version_requests.py": "58d1aa33532987713b0726178eef202e5980605f531b167de4995843fe4d0ced",
     "deployment/watch-lifecycle/test_broker_private_custody_writer.py": "889188068091fc8269fc24d046cb92cfaae8f004e9ea21a4d09e5ffdd8b99948",
     "deployment/watch-lifecycle/test_private_version_requests.py": "5dde9940778e8bcdbe2066bff42c6cea2ebbfadb0125c166e8361178cfe8fcbb",
-    "docs/rendezvous/watch-broker-custody-source-delta-v1.json": "77b109414051567b60d3752b8a89d3b12dd62a65b09cc0c554c5802e5cd913e2",
+    "docs/rendezvous/watch-broker-custody-source-delta-v1.json": "59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b",
     "qualification/cross-runtime/README-current.md": "4011e9c2a9731a4955dff779601110f23a2c178c3117362753f0676c1ff85ac6",
     "qualification/cross-runtime/check-compiled-edge-mount.mjs": "4187825ba8a6f3259aa1e2ec0bc910dba3bc64670ecfeb2ade2d779ff045f286"
   },
@@ -696,7 +696,7 @@
     "watch_receipt_reader_source_map_sha256": "63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c",
     "device_test_push_delta_sha256": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58",
     "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10",
-    "watch_broker_custody_delta_sha256": "77b109414051567b60d3752b8a89d3b12dd62a65b09cc0c554c5802e5cd913e2"
+    "watch_broker_custody_delta_sha256": "59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

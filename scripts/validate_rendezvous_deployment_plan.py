@@ -3472,7 +3472,7 @@ def device_test_push_delta():
 
 
 BROKER_CUSTODY_PATH = 'docs/rendezvous/watch-broker-custody-source-delta-v1.json'
-BROKER_CUSTODY_PIN = '77b109414051567b60d3752b8a89d3b12dd62a65b09cc0c554c5802e5cd913e2'
+BROKER_CUSTODY_PIN = '59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b'
 BROKER_CUSTODY_CHANGED = ('deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md', 'qualification/watch-moment/shared-machine-broker.check.mjs', 'scripts/test_rendezvous_deployment_plan.py', 'src/watch-lifecycle/shared-watch-broker-reviewed.ts')
 SOURCE_PROVENANCE['watch_broker_custody_delta_sha256'] = BROKER_CUSTODY_PIN
 

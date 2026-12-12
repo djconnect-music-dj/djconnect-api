@@ -1070,7 +1070,7 @@ async function deviceTestPushLayer(){
   sameKeys(delta.reference_changes,[deviceTestPushReference]));
  return delta;
 }
-const brokerCustodyPath='docs/rendezvous/watch-broker-custody-source-delta-v1.json', brokerCustodyPin='77b109414051567b60d3752b8a89d3b12dd62a65b09cc0c554c5802e5cd913e2';
+const brokerCustodyPath='docs/rendezvous/watch-broker-custody-source-delta-v1.json', brokerCustodyPin='59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b';
 const brokerCustodyChanged=["deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md", "qualification/watch-moment/shared-machine-broker.check.mjs", "scripts/test_rendezvous_deployment_plan.py", "src/watch-lifecycle/shared-watch-broker-reviewed.ts"];
 async function brokerCustodyLayer(){
  const bytes=await readFile(join(repo,brokerCustodyPath));

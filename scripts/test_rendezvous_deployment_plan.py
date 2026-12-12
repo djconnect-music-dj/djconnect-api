@@ -626,6 +626,7 @@ class PreparationTests(unittest.TestCase):
             | v.apple_project_intake_delta()['source_additions'].keys()
             | v.watch_actor_ack_delta()['source_additions'].keys()
             | v.watch_receipt_reader_delta()['source_additions'].keys()
+            | v.broker_custody_delta()['source_additions'].keys()
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -1215,6 +1216,7 @@ class PreparationTests(unittest.TestCase):
             | v.apple_project_intake_delta()['source_additions'].keys()
             | v.watch_actor_ack_delta()['source_additions'].keys()
             | v.watch_receipt_reader_delta()['source_additions'].keys()
+            | v.broker_custody_delta()['source_additions'].keys()
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:
