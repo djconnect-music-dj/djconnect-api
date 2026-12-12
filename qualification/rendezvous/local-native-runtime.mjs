@@ -1070,8 +1070,28 @@ async function deviceTestPushLayer(){
   sameKeys(delta.reference_changes,[deviceTestPushReference]));
  return delta;
 }
-async function readBeforeDeviceTestPush(name){
+const brokerCustodyPath='docs/rendezvous/watch-broker-custody-source-delta-v1.json', brokerCustodyPin='77b109414051567b60d3752b8a89d3b12dd62a65b09cc0c554c5802e5cd913e2';
+const brokerCustodyChanged=["deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md", "qualification/watch-moment/shared-machine-broker.check.mjs", "scripts/test_rendezvous_deployment_plan.py", "src/watch-lifecycle/shared-watch-broker-reviewed.ts"];
+async function brokerCustodyLayer(){
+ const bytes=await readFile(join(repo,brokerCustodyPath));
+ need(sha(bytes)===brokerCustodyPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='b013d0f5bde08e6e05a942294fd19203cf69793f' &&
+      delta.baseline_source_map_sha256===deviceTestPushMap);
+ return delta;
+}
+async function readBeforeBrokerCustody(name){
  const raw=await readFile(join(repo,name));
+ if(!brokerCustodyChanged.includes(name))return raw;
+ const delta=await brokerCustodyLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeDeviceTestPush(name){
+ const raw=await readBeforeBrokerCustody(name);
  if(!deviceTestPushSources.includes(name)&&name!==deviceTestPushReference)return raw;
  const delta=await deviceTestPushLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1478,6 +1498,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const brokerCustody=await brokerCustodyLayer();
+ need(plan.reference_hashes[brokerCustodyPath]===brokerCustodyPin &&
+      plan.source_provenance.watch_broker_custody_delta_sha256===brokerCustodyPin &&
+      mapHash(plan.source_hashes)===brokerCustody.effective_source_map_sha256);
+ for(const [mapping,changed,added] of [[plan.source_hashes,'changes','source_additions'],
+                                      [plan.reference_hashes,'reference_changes','reference_additions']]){
+  for(const [name,change] of Object.entries(brokerCustody[changed])){
+   need(mapping[name]===change.after && sha(await readBeforeBrokerCustody(name))===change.before);
+   mapping[name]=change.before;
+  }
+  for(const [name,pin] of Object.entries(brokerCustody[added])){
+   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[brokerCustodyPath];
  const deviceTest=await deviceTestPushLayer();
  need(plan.reference_hashes[deviceTestPushPath]===deviceTestPushPin&&
   plan.source_provenance.device_test_push_delta_sha256===deviceTestPushPin&&

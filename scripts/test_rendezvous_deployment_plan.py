@@ -471,11 +471,22 @@ class PreparationTests(unittest.TestCase):
             device_test = v.device_test_push_delta()
             for group, map_name in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in device_test[group].items():
-                    self.assertEqual(self.plan[map_name][name], change['after'])
+                    self.assertEqual(v.digest(v.read_before_broker_custody(name)), change['after'])
                     self.assertEqual(v.digest(v.read_before_device_test_push(name)), change['before'])
                     pinned[name] = change['after']
             pinned[v.DEVICE_TEST_PUSH_PATH] = v.DEVICE_TEST_PUSH_PIN
-            for path in dict.fromkeys((*additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
+            broker = v.broker_custody_delta()
+            broker_files = [v.BROKER_CUSTODY_PATH]
+            pinned[v.BROKER_CUSTODY_PATH] = v.BROKER_CUSTODY_PIN
+            for group in ('changes', 'reference_changes'):
+                for name, change in broker[group].items():
+                    self.assertEqual(v.digest(v.read_before_broker_custody(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for group in ('source_additions', 'reference_additions'):
+                pinned.update(broker[group])
+                broker_files.extend(broker[group])
+            for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
                                        v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
@@ -630,6 +641,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        broker = v.broker_custody_delta()
+        self.assertEqual(v.source_map_digest(current), broker['effective_source_map_sha256'])
+        for name, pin in broker['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+        for name, change in broker['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
         device_test = v.device_test_push_delta()
         self.assertIs(device_test['production_effect_authorized'], False)
         self.assertEqual(v.source_map_digest(current), device_test['effective_source_map_sha256'])
