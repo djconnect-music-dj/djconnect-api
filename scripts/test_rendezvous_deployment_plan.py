@@ -468,7 +468,15 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_composition_minute_fixture(name)), change['before'])
                     pinned[name] = change['after']
             pinned[v.COMPOSITION_MINUTE_FIXTURE_PATH] = v.COMPOSITION_MINUTE_FIXTURE_PIN
+            device_test = v.device_test_push_delta()
+            for group, map_name in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
+                for name, change in device_test[group].items():
+                    self.assertEqual(self.plan[map_name][name], change['after'])
+                    self.assertEqual(v.digest(v.read_before_device_test_push(name)), change['before'])
+                    pinned[name] = change['after']
+            pinned[v.DEVICE_TEST_PUSH_PATH] = v.DEVICE_TEST_PUSH_PIN
             for path in dict.fromkeys((*additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
+                                       v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
                                        v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
                                        *(name for role in v.WATCH_ACTOR_ACK_ROLES for name in watch[role]),
@@ -622,6 +630,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        device_test = v.device_test_push_delta()
+        self.assertIs(device_test['production_effect_authorized'], False)
+        self.assertEqual(v.source_map_digest(current), device_test['effective_source_map_sha256'])
+        for name, change in device_test['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_device_test_push(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), device_test['baseline_source_map_sha256'])
         fixture = v.composition_minute_fixture_delta()
         self.assertIs(fixture['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), fixture['effective_source_map_sha256'])

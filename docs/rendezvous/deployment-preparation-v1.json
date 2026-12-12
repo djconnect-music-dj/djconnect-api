@@ -267,7 +267,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "30003f36bbe3dcfc7cafefdeb7e7ee8734d8b08bb47a417db1535758a691af9d",
+    "scripts/test_rendezvous_deployment_plan.py": "d627c6363b6ad104fa43ab6a4c2b5e6f9bb5f3cf2c67aa7bb1a2f3e715c056e3",
     "src/native-push/project-release-catalog.ts": "35ff2006ea9adfcbe66231b188aa463933bbba70483f00bc4ea7427014318b99",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -290,7 +290,7 @@
     "docs/rendezvous/watch-actor-ack-source-delta-v1.json": "08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e",
     "deployment/watch-lifecycle/WATCH_ORDINARY_ACK_READER.md": "5489760cddd3051f0d91f3703758c8e8f3b9f9909d2cff952a6ce4fa673a0d3a",
     "docs/rendezvous/watch-receipt-reader-source-delta-v1.json": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
-    "docs/rendezvous/device-test-push-source-delta-v1.json": "e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf49747416ea8109"
+    "docs/rendezvous/device-test-push-source-delta-v1.json": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58"
   },
   "schema_version": 1,
   "secret_names": [
@@ -685,7 +685,7 @@
     "watch_actor_ack_source_map_sha256": "391ad98d1a20f4be1ba3cdd853de923fb9c60ec68f7a7556ef191bd589185569",
     "watch_receipt_reader_delta_sha256": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
     "watch_receipt_reader_source_map_sha256": "63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c",
-    "device_test_push_delta_sha256": "e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf49747416ea8109",
+    "device_test_push_delta_sha256": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58",
     "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10"
   },
   "status": "NOT_AUTHORIZED",

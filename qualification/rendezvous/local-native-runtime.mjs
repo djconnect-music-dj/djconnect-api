@@ -1056,22 +1056,25 @@ async function compositionMinuteFixtureLayer(){
  return delta;
 }
 const deviceTestPushPath='docs/rendezvous/device-test-push-source-delta-v1.json';
-const deviceTestPushPin='e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf49747416ea8109',deviceTestPushMap='edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10';
+const deviceTestPushPin='2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58',deviceTestPushMap='edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10';
+const deviceTestPushReference='scripts/test_rendezvous_deployment_plan.py';
 const deviceTestPushSources=["src/handlers/push.ts","src/index.ts","src/services/pushDelivery.ts"];
 async function deviceTestPushLayer(){
  const proof=await readFile(join(repo,deviceTestPushPath));need(sha(proof)===deviceTestPushPin);
  const delta=JSON.parse(proof);
  need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
-  'effective_source_map_sha256','production_effect_authorized','changes'])&&delta.schema_version===1&&
+  'effective_source_map_sha256','production_effect_authorized','changes','reference_changes'])&&delta.schema_version===1&&
   delta.scope==='EXACT_DEVICE_TEST_PUSH_SOURCE_ONLY_NOT_ACTIVATION'&&delta.base_source==='7473aa8f4079a5fc528127faf9226363cfbf3fbd'&&
   delta.baseline_source_map_sha256===compositionMinuteFixtureMap&&delta.effective_source_map_sha256===deviceTestPushMap&&
-  delta.production_effect_authorized===false&&sameKeys(delta.changes,deviceTestPushSources));
+  delta.production_effect_authorized===false&&sameKeys(delta.changes,deviceTestPushSources)&&
+  sameKeys(delta.reference_changes,[deviceTestPushReference]));
  return delta;
 }
 async function readBeforeDeviceTestPush(name){
  const raw=await readFile(join(repo,name));
- if(!deviceTestPushSources.includes(name))return raw;
- const change=(await deviceTestPushLayer()).changes[name];
+ if(!deviceTestPushSources.includes(name)&&name!==deviceTestPushReference)return raw;
+ const delta=await deviceTestPushLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
  need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
  const previous=Buffer.from(change.previous_bytes_b64,'base64');
  need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
@@ -1479,9 +1482,11 @@ export async function sourceSnapshot(){
  need(plan.reference_hashes[deviceTestPushPath]===deviceTestPushPin&&
   plan.source_provenance.device_test_push_delta_sha256===deviceTestPushPin&&
   plan.source_provenance.device_test_push_source_map_sha256===deviceTestPushMap&&mapHash(plan.source_hashes)===deviceTestPushMap);
- for(const [name,change] of Object.entries(deviceTest.changes)){
-  need(plan.source_hashes[name]===change.after&&sha(await readBeforeDeviceTestPush(name))===change.before);
-  plan.source_hashes[name]=change.before;
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(deviceTest[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeDeviceTestPush(name))===change.before);
+   mapping[name]=change.before;
+  }
  }
  delete plan.reference_hashes[deviceTestPushPath];
  need(mapHash(plan.source_hashes)===deviceTest.baseline_source_map_sha256);
