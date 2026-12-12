@@ -3446,8 +3446,47 @@ def composition_minute_fixture_delta():
     return delta
 
 
-def read_before_composition_minute_fixture(name):
+DEVICE_TEST_PUSH_PATH = 'docs/rendezvous/device-test-push-source-delta-v1.json'
+DEVICE_TEST_PUSH_PIN = '2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58'
+DEVICE_TEST_PUSH_MAP = 'edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10'
+DEVICE_TEST_PUSH_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+DEVICE_TEST_PUSH_SOURCES = ('src/handlers/push.ts', 'src/index.ts', 'src/services/pushDelivery.ts')
+
+SOURCE_PROVENANCE.update(device_test_push_delta_sha256=DEVICE_TEST_PUSH_PIN,
+                         device_test_push_source_map_sha256=DEVICE_TEST_PUSH_MAP)
+
+
+def device_test_push_delta():
+    delta = pinned_working_proof(DEVICE_TEST_PUSH_PATH, DEVICE_TEST_PUSH_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'changes', 'reference_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_DEVICE_TEST_PUSH_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == '7473aa8f4079a5fc528127faf9226363cfbf3fbd'
+            and delta['baseline_source_map_sha256'] == COMPOSITION_MINUTE_FIXTURE_MAP
+            and delta['effective_source_map_sha256'] == DEVICE_TEST_PUSH_MAP
+            and delta['production_effect_authorized'] is False
+            and tuple(sorted(delta['changes'])) == DEVICE_TEST_PUSH_SOURCES
+            and set(delta['reference_changes']) == {DEVICE_TEST_PUSH_REFERENCE})
+    return delta
+
+
+def read_before_device_test_push(name):
     raw = safe_path(name).read_bytes()
+    if name not in DEVICE_TEST_PUSH_SOURCES and name != DEVICE_TEST_PUSH_REFERENCE:
+        return raw
+    delta = device_test_push_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_composition_minute_fixture(name):
+    raw = read_before_device_test_push(name)
     if name not in {COMPOSITION_MINUTE_FIXTURE_SOURCE, COMPOSITION_MINUTE_FIXTURE_REFERENCE}:
         return raw
     delta = composition_minute_fixture_delta()
@@ -4294,6 +4333,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == COMPOSITION_MINUTE_FIXTURE_MAP)
     refs[COMPOSITION_MINUTE_FIXTURE_PATH] = COMPOSITION_MINUTE_FIXTURE_PIN
+    device_test = device_test_push_delta()
+    require(source_map_digest(sources) == device_test['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in device_test[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_device_test_push(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == device_test['effective_source_map_sha256'])
+    refs[DEVICE_TEST_PUSH_PATH] = DEVICE_TEST_PUSH_PIN
     return sources, refs
 
 

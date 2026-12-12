@@ -1,7 +1,7 @@
 import { requireInstallAuth } from "../auth";
 import { HttpError, json, readJson } from "../http";
 import { matchingOrdinaryPushRevocation, ordinaryPushRegistrationStatus, unregister, upsertRegistration } from "../repository";
-import { deliverPushEvent } from "../services/pushDelivery";
+import { deliverDeviceTestPush, deliverPushEvent } from "../services/pushDelivery";
 import type { AppEnv, OrdinaryPushRegistrationStatusRequest, PushEventRequest, RegisterRequest, UnregisterRequest } from "../types";
 import { requireBearerHeader, validatePushEvent, validateRegister, validateUnregister } from "../validation";
 
@@ -37,6 +37,22 @@ export async function unregisterDevice(request: Request, env: AppEnv): Promise<R
 	await requireInstallAuth(request, env, input.ha_install_id);
 	const changes = await unregister(env.DB, input);
 	return json({ ok: true, disabled: changes });
+}
+
+export async function sendDeviceTestPush(request: Request, env: AppEnv): Promise<Response> {
+	requireBearerHeader(request);
+	const input = await readJson<OrdinaryPushRegistrationStatusRequest>(request);
+	if (!input || Object.keys(input).length !== 4 ||
+		!["ios", "macos", "watchos"].includes(input.client_type) ||
+		typeof input.ha_install_id !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(input.ha_install_id) ||
+		typeof input.registration_id !== "string" || !/^[a-f0-9-]{36}$/.test(input.registration_id) ||
+		typeof input.device_id !== "string" || !/^djconnect-(ios|macos|watchos)-[A-Za-z0-9]{12}$/.test(input.device_id) ||
+		!input.device_id.startsWith(`djconnect-${input.client_type}-`)) {
+		throw new HttpError(400, "unsafe_payload");
+	}
+	const credentialId = await requireInstallAuth(request, env, input.ha_install_id);
+	const state = await deliverDeviceTestPush(env, input, credentialId);
+	return json({ ok: true, state }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function sendPushEvent(request: Request, env: AppEnv, ctx: ExecutionContext): Promise<Response> {
