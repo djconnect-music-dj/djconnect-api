@@ -1858,7 +1858,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryAlerts.effective_source_map_sha256);
  const ordinaryAlertEntry=ordinaryAlerts.changes[ordinaryAlertRuntimeSource];
  need(plan.source_hashes[ordinaryAlertRuntimeSource]===ordinaryAlertEntry.after);
- await readBeforeOrdinaryAlertRuntime(ordinaryAlertRuntimeSource,await readFile(join(repo,ordinaryAlertRuntimeSource)));
+ await readBeforeOrdinaryAlertRuntime(ordinaryAlertRuntimeSource,await readBeforeDeviceTestPush(ordinaryAlertRuntimeSource));
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1877,7 +1877,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===portableMoments.effective_source_map_sha256);
  const portableMomentsEntry=portableMoments.changes[portableMomentsRuntimeSource];
  need(plan.source_hashes[portableMomentsRuntimeSource]===portableMomentsEntry.after);
- await readBeforePortableMomentsRuntime(portableMomentsRuntimeSource,await readFile(join(repo,portableMomentsRuntimeSource)));
+ await readBeforePortableMomentsRuntime(portableMomentsRuntimeSource,await readBeforeDeviceTestPush(portableMomentsRuntimeSource));
  plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
  for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1895,7 +1895,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===hostWake.effective_source_map_sha256);
  const hostWakeEntry=hostWake.changes[ordinaryHostWakeRuntimeSource];
  need(plan.source_hashes[ordinaryHostWakeRuntimeSource]===hostWakeEntry.after);
- await readBeforeOrdinaryHostWakeRuntime(ordinaryHostWakeRuntimeSource,await readFile(join(repo,ordinaryHostWakeRuntimeSource)));
+ await readBeforeOrdinaryHostWakeRuntime(ordinaryHostWakeRuntimeSource,await readBeforeDeviceTestPush(ordinaryHostWakeRuntimeSource));
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1913,7 +1913,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===activity.effective_source_map_sha256);
  const activityEntry=activity.changes[ordinaryActivityKitRuntimeSource];
  need(plan.source_hashes[ordinaryActivityKitRuntimeSource]===activityEntry.after);
- await readBeforeOrdinaryActivityKitRuntime(ordinaryActivityKitRuntimeSource,await readFile(join(repo,ordinaryActivityKitRuntimeSource)));
+ await readBeforeOrdinaryActivityKitRuntime(ordinaryActivityKitRuntimeSource,await readBeforeDeviceTestPush(ordinaryActivityKitRuntimeSource));
  plan.source_hashes[ordinaryActivityKitRuntimeSource]=activityEntry.before;
  for(const [target,additions] of [[plan.source_hashes,activity.source_additions],[plan.reference_hashes,activity.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1995,7 +1995,7 @@ export async function sourceSnapshot(){
       plan.source_provenance.host_wake_intent_dispatch_source_map_sha256===intent.effective_source_map_sha256 &&
       mapHash(plan.source_hashes)===intent.effective_source_map_sha256 &&
       plan.source_hashes[hostWakeIntentDispatchSource]===change.after);
- await readBeforeHostWakeIntentDispatch(hostWakeIntentDispatchSource,await readFile(join(repo,hostWakeIntentDispatchSource)));
+ await readBeforeHostWakeIntentDispatch(hostWakeIntentDispatchSource,await readBeforeDeviceTestPush(hostWakeIntentDispatchSource));
  plan.source_hashes[hostWakeIntentDispatchSource]=change.before;
  delete plan.reference_hashes[hostWakeIntentDispatchPath];
  need(mapHash(plan.source_hashes)===intent.baseline_source_map_sha256);
