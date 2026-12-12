@@ -3471,8 +3471,35 @@ def device_test_push_delta():
     return delta
 
 
-def read_before_device_test_push(name):
+BROKER_CUSTODY_PATH = 'docs/rendezvous/watch-broker-custody-source-delta-v1.json'
+BROKER_CUSTODY_PIN = '59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b'
+BROKER_CUSTODY_CHANGED = ('deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md', 'qualification/watch-moment/shared-machine-broker.check.mjs', 'scripts/test_rendezvous_deployment_plan.py', 'src/watch-lifecycle/shared-watch-broker-reviewed.ts')
+SOURCE_PROVENANCE['watch_broker_custody_delta_sha256'] = BROKER_CUSTODY_PIN
+
+
+def broker_custody_delta():
+    delta = pinned_working_proof(BROKER_CUSTODY_PATH, BROKER_CUSTODY_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'b013d0f5bde08e6e05a942294fd19203cf69793f'
+            and delta['baseline_source_map_sha256'] == DEVICE_TEST_PUSH_MAP)
+    return delta
+
+
+def read_before_broker_custody(name):
     raw = safe_path(name).read_bytes()
+    if name not in BROKER_CUSTODY_CHANGED:
+        return raw
+    delta = broker_custody_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_device_test_push(name):
+    raw = read_before_broker_custody(name)
     if name not in DEVICE_TEST_PUSH_SOURCES and name != DEVICE_TEST_PUSH_REFERENCE:
         return raw
     delta = device_test_push_delta()
@@ -4341,6 +4368,17 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == device_test['effective_source_map_sha256'])
     refs[DEVICE_TEST_PUSH_PATH] = DEVICE_TEST_PUSH_PIN
+    broker = broker_custody_delta()
+    for mapping, changed, added in ((sources, 'changes', 'source_additions'),
+                                    (refs, 'reference_changes', 'reference_additions')):
+        for name, change in broker[changed].items():
+            require(mapping[name] == change['before'] == digest(read_before_broker_custody(name)))
+            mapping[name] = change['after']
+        for name, pin in broker[added].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == broker['effective_source_map_sha256'])
+    refs[BROKER_CUSTODY_PATH] = BROKER_CUSTODY_PIN
     return sources, refs
 
 

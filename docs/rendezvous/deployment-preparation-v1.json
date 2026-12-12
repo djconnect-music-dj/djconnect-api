@@ -243,7 +243,7 @@
     "deployment/host-wake/project_release_actions_evidence.py": "8b037a50d77dd56f4c0885c17da7331d247a8a801e606069b7c00b90aed03569",
     "deployment/host-wake/test_ordinary_signed_distribution.py": "f241b14e0b74e0f3cf92258912ccbe08952bbe8e8fb521bd53a3059ad56954c5",
     "deployment/host-wake/test_project_release_actions_evidence.py": "b6168c943502708e9619f6235869debf6e59e96b9f2d622a25ef48f2caed5236",
-    "deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md": "f4df7cafde2e31c67a6a04e382776a2e7d0078aa66377b14c7c9b0105b6de75f",
+    "deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md": "4e78b7f30f27c560484e8ebea28048948eb4d2065f4b9e6e798801c046f7d088",
     "deployment/watch-lifecycle/package-watch-machine.mjs": "b9395c5913d0027b8a68ead4bd638cecf86ba4ab9f73f444a30275999f133f85",
     "deployment/watch-lifecycle/watch-machine-assembly-plan-v1.json": "0b16149d711c0a3cd230247a2477bb8bbb4b8e59cc2a004e494486d7256ce1bb",
     "deployment/watch-lifecycle/watch-machine-authority.closed.jsonc": "52bb75be47d1da72b2fe67a442642b5e19a9f526fc2db9c0acf6cf845e2581c3",
@@ -263,11 +263,11 @@
     "qualification/rendezvous/api-41-source-delta.check.mjs": "d6fad1568733d671420e28795531cf1f5edf8efc78fa1ca51ad05aa293d767d4",
     "qualification/watch-moment/SHARED_RUNTIME.md": "294f7c5ad4523717dd19ec0bc423493aeec4961a289e27ceaa30335bceed12a0",
     "qualification/watch-moment/restore/native-channel.case.ts": "bf5e9829dd39e95d32fe5d25296cd569714aa9b7ef62c76342e9c01ec577dc7b",
-    "qualification/watch-moment/shared-machine-broker.check.mjs": "072823fee3d97ce0d087bdf41891b6083a2a1ce38b103fe20fe9cbaa62f2e3d8",
+    "qualification/watch-moment/shared-machine-broker.check.mjs": "8a61d6dfaafecfc7713287caf6f005fec69b05ecf93d0dcb7514062353e3d404",
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "d627c6363b6ad104fa43ab6a4c2b5e6f9bb5f3cf2c67aa7bb1a2f3e715c056e3",
+    "scripts/test_rendezvous_deployment_plan.py": "3050bddb97348570920646b67ef77a4fe968e3db2a9c6f08d1fc973d24367585",
     "src/native-push/project-release-catalog.ts": "35ff2006ea9adfcbe66231b188aa463933bbba70483f00bc4ea7427014318b99",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -290,7 +290,15 @@
     "docs/rendezvous/watch-actor-ack-source-delta-v1.json": "08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e",
     "deployment/watch-lifecycle/WATCH_ORDINARY_ACK_READER.md": "5489760cddd3051f0d91f3703758c8e8f3b9f9909d2cff952a6ce4fa673a0d3a",
     "docs/rendezvous/watch-receipt-reader-source-delta-v1.json": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
-    "docs/rendezvous/device-test-push-source-delta-v1.json": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58"
+    "docs/rendezvous/device-test-push-source-delta-v1.json": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58",
+    "deployment/watch-lifecycle/WATCH_MACHINE_PROTECTED_ENTRY.md": "870320e0dab09b05b8ff2ec667ee95e4f10095f698fbe5fd0b0082f78826ecba",
+    "deployment/watch-lifecycle/broker_private_custody_writer.py": "7f09505ae05d40b30984354426aef10b2c32b15030480d1d41f4a19f4e26e538",
+    "deployment/watch-lifecycle/private_version_requests.py": "58d1aa33532987713b0726178eef202e5980605f531b167de4995843fe4d0ced",
+    "deployment/watch-lifecycle/test_broker_private_custody_writer.py": "889188068091fc8269fc24d046cb92cfaae8f004e9ea21a4d09e5ffdd8b99948",
+    "deployment/watch-lifecycle/test_private_version_requests.py": "5dde9940778e8bcdbe2066bff42c6cea2ebbfadb0125c166e8361178cfe8fcbb",
+    "docs/rendezvous/watch-broker-custody-source-delta-v1.json": "59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b",
+    "qualification/cross-runtime/README-current.md": "4011e9c2a9731a4955dff779601110f23a2c178c3117362753f0676c1ff85ac6",
+    "qualification/cross-runtime/check-compiled-edge-mount.mjs": "4187825ba8a6f3259aa1e2ec0bc910dba3bc64670ecfeb2ade2d779ff045f286"
   },
   "schema_version": 1,
   "secret_names": [
@@ -507,7 +515,7 @@
     "src/watch-lifecycle/moment-release-policy.ts": "1c830b4d98b4b10b1e495ef33295c161a594ff872e30621f5ace1f64a532de1c",
     "src/watch-lifecycle/project-watch-release.ts": "4553c79e36f56351adc605bcfa6dddc8a9dee0b842b9b5ecb4cf192aa8c0cd1a",
     "src/watch-lifecycle/shared-watch-broker-replay.ts": "2e9b84f7e3e7e924eec9ab88dfe689ff2e9469f3b5c5ef5932c13f1870b8e527",
-    "src/watch-lifecycle/shared-watch-broker-reviewed.ts": "6e80b987d55cf3cddb7f00ff9f0da0c3713da234ade53afdd1f08a160dc0e364",
+    "src/watch-lifecycle/shared-watch-broker-reviewed.ts": "b2f429ae26f63371b4f5ecc5383b7e4c5276d41f6cd59bb42b1729ca70ef6089",
     "src/watch-lifecycle/shared-watch-machine-broker.ts": "40ac4e4306c2af0057497031c196d62b7e9809dfb1f67fd0965d9ed047813829",
     "src/watch-lifecycle/shared-watch-machine-ingress.ts": "b82646385582ad2b7b5f1d8212005c12f35d7b0896d38882095c71ac43d805fe",
     "src/watch-lifecycle/shared-watch-moment-runtime.ts": "c3d05a76925a794b73d1ff605897b1cc37d22db1d04b3823db7e76435e7889d9",
@@ -518,7 +526,8 @@
     "src/watch-lifecycle/shared-watch-ordinary-ack-claim.ts": "83b8934ffdb04a0f6e4f1950a240d3d280c1eb7db9e31b6b1ad0e8233ee54673",
     "src/watch-lifecycle/shared-watch-ordinary-ack-write.ts": "d4a76e859a42e40dbb09313d46d5041621f3cb573529ce20b7bb1f9c76c15c4f",
     "src/watch-lifecycle/shared-watch-ordinary-ack-reader.ts": "98fd0b4d734341a23861722fa6af1f786e3c73bd636433139c14f22a2b3cff38",
-    "src/watch-lifecycle/shared-watch-ordinary-ack-row.ts": "0ab5f27a9fa8561cd18edb8e068199a09a7f2c9345f4503008eb18c96477c55b"
+    "src/watch-lifecycle/shared-watch-ordinary-ack-row.ts": "0ab5f27a9fa8561cd18edb8e068199a09a7f2c9345f4503008eb18c96477c55b",
+    "src/watch-lifecycle/shared-watch-broker-bridge.ts": "dd99f90b7da9551c4531f38f89e5932c3c2f0285e9220d970136de8dc1860f4f"
   },
   "source_provenance": {
     "composition_minute_fixture_delta_sha256": "403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68",
@@ -686,7 +695,8 @@
     "watch_receipt_reader_delta_sha256": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
     "watch_receipt_reader_source_map_sha256": "63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c",
     "device_test_push_delta_sha256": "2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58",
-    "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10"
+    "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10",
+    "watch_broker_custody_delta_sha256": "59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

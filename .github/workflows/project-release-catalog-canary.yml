@@ -1,0 +1,82 @@
+name: Verify Apple push release against disposable D1
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/project-release-catalog-canary.yml'
+      - 'deployment/host-wake/**'
+      - 'src/native-push/project-release-catalog.ts'
+      - 'migrations/0040_apple_project_push_release_catalog.sql'
+  workflow_dispatch:
+    inputs:
+      apple_run:
+        description: Apple controller run ID
+        required: true
+      apple_attempt:
+        description: Exact Apple controller attempt
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+      - run: npm ci
+      - run: python3 -m unittest discover -s deployment/host-wake -p test_project_release_catalog_canary.py
+        env:
+          DJC_TEST_LOCAL_D1: '1'
+  qualified-attempt:
+    needs: verify
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    environment: host-wake-distribution-catalog-production
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      POLICY: deployment/host-wake/approved-project-release-controller.json
+      DIGEST: ${{ vars.PROJECT_RELEASE_CANARY_POLICY_SHA256 }}
+      APPLE_RUN: ${{ inputs.apple_run }}
+      APPLE_ATTEMPT: ${{ inputs.apple_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check approved policy and exact run coordinates
+        shell: bash
+        run: |
+          [[ "$APPLE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$APPLE_ATTEMPT" =~ ^[1-9][0-9]{0,8}$ ]]
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$DIGEST" "$POLICY" | sha256sum --check --status
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+      - run: npm ci
+      - name: Read signed release evidence from the Apple repository
+        id: reader
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.HOST_WAKE_DISTRIBUTION_GITHUB_APP_ID }}
+          private-key: ${{ secrets.HOST_WAKE_DISTRIBUTION_GITHUB_APP_PRIVATE_KEY }}
+          owner: djconnect-music-dj
+          repositories: djconnect-app
+          permission-actions: read
+          permission-environments: read
+      - name: Verify the exact attempt against the runtime catalog reader
+        env:
+          GH_TOKEN: ${{ steps.reader.outputs.token }}
+        run: |
+          python3 deployment/host-wake/project_release_catalog_canary.py \
+            --approved-policy "$POLICY" --approved-policy-sha256 "$DIGEST" \
+            --run "$APPLE_RUN" --attempt "$APPLE_ATTEMPT"
