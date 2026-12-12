@@ -289,7 +289,8 @@
     "qualification/watch-moment/restore/shared-watch-ordinary-ack-claim.case.ts": "721ca546176c7be6a177da764f21cedf3813be4ab0c1c0561c78c5e3a5bdec0e",
     "docs/rendezvous/watch-actor-ack-source-delta-v1.json": "08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e",
     "deployment/watch-lifecycle/WATCH_ORDINARY_ACK_READER.md": "5489760cddd3051f0d91f3703758c8e8f3b9f9909d2cff952a6ce4fa673a0d3a",
-    "docs/rendezvous/watch-receipt-reader-source-delta-v1.json": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915"
+    "docs/rendezvous/watch-receipt-reader-source-delta-v1.json": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
+    "docs/rendezvous/device-test-push-source-delta-v1.json": "e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf49747416ea8109"
   },
   "schema_version": 1,
   "secret_names": [
@@ -369,7 +370,7 @@
     "qualification/rendezvous/product-composition.check.ts": "5276f511fdcf90f12566e54804ffe4f12f624e07b0c7f9b9128c2b97ba7a3804",
     "qualification/rendezvous/vitest.product-composition.config.mts": "45bb989c43d3122128753cd0ec107aefdc42d34d1866b2b1a618180dc3ec5f2d",
     "qualification/rendezvous/tsconfig.product-composition.json": "bce6f6a2c178917c31576224f39194576a9fc745efb55625611161f253ae386c",
-    "src/index.ts": "e006899410d3175b93bf40557ef1163411afb9cf6561b109703aeedf408eb32e",
+    "src/index.ts": "9fee7e6b4839d608908faf64b4e7740ed7e8b77ac889c91467c2901ef4a1298b",
     "src/rendezvous/coordinators.ts": "642a8811d53dd14de5f640b965b2bf38d5a64bf4e5292f21f6900f0dd2843d83",
     "src/rendezvous/perimeter.ts": "4dadedd8e4f9de9ad1b63ab384a53f59b6959e2fd9d9724e3b7faba0d7f54454",
     "rendezvous-build-inputs.json": "de92cf42c1769f97d74d092dabe1830ce7e50b1a4f22ad64e2d731675875738d",
@@ -402,8 +403,8 @@
     "src/handlers/admin.ts": "713ec573444a1d94120a4d7eb20ed1c7c85d6ca087f7d71cff7f35041b36abc4",
     "src/handlers/install.ts": "cb3aba1d0209b08f4ec44b3619890de0fd614309a2e4033e685a57f58d263cc7",
     "src/apns.ts": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
-    "src/services/pushDelivery.ts": "258edc22c4292baa84fd489ac760480adea1f5c165d2736caec1051a15155d75",
-    "src/handlers/push.ts": "9c0a3ca29ef51e88b9c0626b8ac1a221d07c9e18855e6eef6d201c9f66a15109",
+    "src/services/pushDelivery.ts": "bc2ed7438dadfc8111f7eb0c88d232bd03e947e1a3402e32345b74e0c7207e6b",
+    "src/handlers/push.ts": "7926759e6eb98fa496ff290751d23c2e33535435f3d97da697f46a51147e4694",
     "src/releaseMetadata.ts": "803c64b994c895b93b6b34a78b5c81cdc82bf90e9a8c689c05ea07b2e047a416",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v3.json": "c709f629e3615600977c2c0b088e07121d3e1d9b7f6c383d6bbb512810ee5541",
     "src/surface-push/apns.ts": "fa760bb5c1e1dde207cfae3da29d08832dc3537d60c918370530469f53d24f29",
@@ -683,7 +684,9 @@
     "watch_actor_ack_delta_sha256": "08ca58fd95d585f3de0edf6c628286489da0efee893e6403ffceba65ec4c698e",
     "watch_actor_ack_source_map_sha256": "391ad98d1a20f4be1ba3cdd853de923fb9c60ec68f7a7556ef191bd589185569",
     "watch_receipt_reader_delta_sha256": "21aa5f9d5ea68e9c82220ebca7d89acdc54278077ce1cbb007efca7baa964915",
-    "watch_receipt_reader_source_map_sha256": "63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c"
+    "watch_receipt_reader_source_map_sha256": "63902753bf05dda186f600ac212464edae18f70dd567a6f2c4acca4c3843a59c",
+    "device_test_push_delta_sha256": "e1335936cb17d522d31963b73a8bfdaf59ea382e63364698bf49747416ea8109",
+    "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
