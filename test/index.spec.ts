@@ -1,4 +1,3 @@
-import { version as packageVersion } from "../package.json";
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
@@ -453,7 +452,7 @@ describe("DJConnect API worker", () => {
 		expect(await health.json()).toEqual({
 			ok: true,
 			service: "djconnect-api",
-			version: packageVersion,
+			version: "4.1.0",
 			release_sha: "development",
 			runtime: "cloudflare_worker",
 		});

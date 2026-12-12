@@ -1039,8 +1039,25 @@ async function watchReceiptReaderLayer(){
   Object.entries(watchReceiptReaderInputs).every(([role,names])=>sameKeys(delta[role],names)));
  return delta;
 }
-async function readBeforeWatchReceiptReader(name,delta){
+const apiReleaseVersionInputPath='docs/rendezvous/api-release-version-input-delta-v1.json',apiReleaseVersionInputPin='2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961';
+const apiReleaseVersionReferences=['.github/workflows/api-release-artifact.yml','scripts/test_rendezvous_deployment_plan.py'];
+async function readBeforeApiReleaseVersionInput(name){
  const raw=await readFile(join(repo,name));
+ if(!apiReleaseVersionReferences.includes(name))return raw;
+ const proof=await readFile(join(repo,apiReleaseVersionInputPath));
+ need(sha(proof)===apiReleaseVersionInputPin);
+ const delta=JSON.parse(proof);
+ need(sameKeys(delta,['schema_version','scope','base_source','reference_changes','activation_allowed'])&&
+  delta.schema_version===1&&delta.scope==='EXACT_API_RELEASE_VERSION_INPUT_NOT_ACTIVATION'&&
+  delta.base_source==='daec40066130628647b9a15501bb7f231371be1e'&&delta.activation_allowed===false&&sameKeys(delta.reference_changes,apiReleaseVersionReferences));
+ const change=delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeWatchReceiptReader(name,delta){
+ const raw=await readBeforeApiReleaseVersionInput(name);
  if(!watchReceiptReaderInputs.changes.includes(name)&&!watchReceiptReaderInputs.reference_changes.includes(name))return raw;
  delta??=await watchReceiptReaderLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1412,6 +1429,13 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ need(plan.reference_hashes[apiReleaseVersionInputPath]===apiReleaseVersionInputPin&&
+  plan.source_provenance.api_release_version_input_delta_sha256===apiReleaseVersionInputPin);
+ for(const name of apiReleaseVersionReferences){
+  need(plan.reference_hashes[name]===sha(await readFile(join(repo,name))));
+  plan.reference_hashes[name]=sha(await readBeforeApiReleaseVersionInput(name));
+ }
+ delete plan.reference_hashes[apiReleaseVersionInputPath];
  const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
