@@ -458,7 +458,18 @@ class PreparationTests(unittest.TestCase):
                 self.assertEqual(v.digest(v.read_before_api_release_version_input(name)), change['before'])
                 pinned[name] = change['after']
             pinned[v.API_RELEASE_VERSION_INPUT_PATH] = v.API_RELEASE_VERSION_INPUT_PIN
-            for path in dict.fromkeys((*additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
+            fixture = v.composition_minute_fixture_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in fixture[group].items():
+                    # This source is not overridden by the sparse-clone's
+                    # historical reference layers; its final pin is already
+                    # present via the validated preparation manifest.
+                    self.assertEqual(pinned[name], change['after' if group == 'changes' else 'before'])
+                    self.assertEqual(v.digest(v.read_before_composition_minute_fixture(name)), change['before'])
+                    pinned[name] = change['after']
+            pinned[v.COMPOSITION_MINUTE_FIXTURE_PATH] = v.COMPOSITION_MINUTE_FIXTURE_PIN
+            for path in dict.fromkeys((*additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
+                                       v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
                                        v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
                                        *(name for role in v.WATCH_ACTOR_ACK_ROLES for name in watch[role]),
                                        v.WATCH_RECEIPT_READER_PATH,

@@ -3424,8 +3424,43 @@ def api_release_version_input_delta():
     return delta
 
 
-def read_before_api_release_version_input(name):
+COMPOSITION_MINUTE_FIXTURE_PATH = 'docs/rendezvous/product-composition-minute-fixture-delta-v1.json'
+COMPOSITION_MINUTE_FIXTURE_PIN = 'a23ff8fd11079c870dae6bb4e79f815d7cf6d909ab270d3c1ac026f01f5f1609'
+COMPOSITION_MINUTE_FIXTURE_SOURCE = 'qualification/rendezvous/product-composition.check.ts'
+COMPOSITION_MINUTE_FIXTURE_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+COMPOSITION_MINUTE_FIXTURE_MAP = 'b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb'
+SOURCE_PROVENANCE.update(composition_minute_fixture_delta_sha256=COMPOSITION_MINUTE_FIXTURE_PIN)
+
+
+def composition_minute_fixture_delta():
+    delta = pinned_working_proof(COMPOSITION_MINUTE_FIXTURE_PATH, COMPOSITION_MINUTE_FIXTURE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'changes', 'reference_changes',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PRODUCT_COMPOSITION_MINUTE_FIXTURE_NOT_ACTIVATION'
+            and delta['base_source'] == '9f2a3ae4907ec3147501ebc7699514f1c0314ccc' and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == WATCH_RECEIPT_READER_MAP
+            and delta['effective_source_map_sha256'] == COMPOSITION_MINUTE_FIXTURE_MAP
+            and set(delta['changes']) == {COMPOSITION_MINUTE_FIXTURE_SOURCE}
+            and set(delta['reference_changes']) == {COMPOSITION_MINUTE_FIXTURE_REFERENCE})
+    return delta
+
+
+def read_before_composition_minute_fixture(name):
     raw = safe_path(name).read_bytes()
+    if name not in {COMPOSITION_MINUTE_FIXTURE_SOURCE, COMPOSITION_MINUTE_FIXTURE_REFERENCE}:
+        return raw
+    delta = composition_minute_fixture_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'])
+    return previous
+
+
+def read_before_api_release_version_input(name):
+    raw = read_before_composition_minute_fixture(name)
     if name not in API_RELEASE_VERSION_REFERENCES:
         return raw
     change = api_release_version_input_delta()['reference_changes'][name]
@@ -4250,8 +4285,15 @@ def baseline():
     refs[WATCH_RECEIPT_READER_PATH] = WATCH_RECEIPT_READER_PIN
     for name in API_RELEASE_VERSION_REFERENCES:
         require(refs[name] == digest(read_before_api_release_version_input(name)))
-        refs[name] = digest(safe_path(name).read_bytes())
+        refs[name] = digest(read_before_composition_minute_fixture(name))
     refs[API_RELEASE_VERSION_INPUT_PATH] = API_RELEASE_VERSION_INPUT_PIN
+    fixture = composition_minute_fixture_delta()
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in fixture[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_composition_minute_fixture(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == COMPOSITION_MINUTE_FIXTURE_MAP)
+    refs[COMPOSITION_MINUTE_FIXTURE_PATH] = COMPOSITION_MINUTE_FIXTURE_PIN
     return sources, refs
 
 
