@@ -3407,8 +3407,37 @@ def watch_receipt_reader_delta():
     return delta
 
 
-def read_before_watch_receipt_reader(name, delta=None):
+API_RELEASE_VERSION_INPUT_PATH = 'docs/rendezvous/api-release-version-input-delta-v1.json'
+API_RELEASE_VERSION_INPUT_PIN = '2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961'
+API_RELEASE_VERSION_WORKFLOW = '.github/workflows/api-release-artifact.yml'
+API_RELEASE_VERSION_REFERENCES = {API_RELEASE_VERSION_WORKFLOW, 'scripts/test_rendezvous_deployment_plan.py'}
+SOURCE_PROVENANCE.update(api_release_version_input_delta_sha256=API_RELEASE_VERSION_INPUT_PIN)
+
+
+def api_release_version_input_delta():
+    delta = pinned_working_proof(API_RELEASE_VERSION_INPUT_PATH, API_RELEASE_VERSION_INPUT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'reference_changes', 'activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_API_RELEASE_VERSION_INPUT_NOT_ACTIVATION'
+            and delta['base_source'] == 'daec40066130628647b9a15501bb7f231371be1e' and delta['activation_allowed'] is False
+            and set(delta['reference_changes']) == API_RELEASE_VERSION_REFERENCES)
+    return delta
+
+
+def read_before_api_release_version_input(name):
     raw = safe_path(name).read_bytes()
+    if name not in API_RELEASE_VERSION_REFERENCES:
+        return raw
+    change = api_release_version_input_delta()['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'])
+    return previous
+
+
+def read_before_watch_receipt_reader(name, delta=None):
+    raw = read_before_api_release_version_input(name)
     if name not in WATCH_RECEIPT_READER_ROLES['changes'] + WATCH_RECEIPT_READER_ROLES['reference_changes']:
         return raw
     delta = watch_receipt_reader_delta() if delta is None else delta
@@ -4219,6 +4248,10 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == watch['effective_source_map_sha256'])
     refs[WATCH_RECEIPT_READER_PATH] = WATCH_RECEIPT_READER_PIN
+    for name in API_RELEASE_VERSION_REFERENCES:
+        require(refs[name] == digest(read_before_api_release_version_input(name)))
+        refs[name] = digest(safe_path(name).read_bytes())
+    refs[API_RELEASE_VERSION_INPUT_PATH] = API_RELEASE_VERSION_INPUT_PIN
     return sources, refs
 
 

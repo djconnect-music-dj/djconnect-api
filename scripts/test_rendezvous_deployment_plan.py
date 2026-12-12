@@ -452,7 +452,13 @@ class PreparationTests(unittest.TestCase):
             for role in ('source_additions', 'reference_additions'):
                 pinned.update(reader[role])
             pinned[v.WATCH_RECEIPT_READER_PATH] = v.WATCH_RECEIPT_READER_PIN
-            for path in dict.fromkeys((*additions, v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
+            release = v.api_release_version_input_delta()
+            for name, change in release['reference_changes'].items():
+                self.assertEqual(pinned[name], change['before'])
+                self.assertEqual(v.digest(v.read_before_api_release_version_input(name)), change['before'])
+                pinned[name] = change['after']
+            pinned[v.API_RELEASE_VERSION_INPUT_PATH] = v.API_RELEASE_VERSION_INPUT_PIN
+            for path in dict.fromkeys((*additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
                                        v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
                                        *(name for role in v.WATCH_ACTOR_ACK_ROLES for name in watch[role]),
                                        v.WATCH_RECEIPT_READER_PATH,
