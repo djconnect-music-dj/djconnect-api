@@ -71,7 +71,11 @@ export async function deliverDeviceTestPush(env: AppEnv, scope: {
 }
 
 export async function deliverPushEvent(env: AppEnv & OrdinaryAskDJFlags, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {
-	const scoped = await findActiveRegistrations(env.DB, input);
+	// A legacy unaddressed Ask reply cannot identify the device that asked.
+	// Keep this restriction during rollback even when signed delivery is off.
+	const ordinaryAskDJ = (input.event_type === "ask_dj_response" || input.event_type === "ask_dj_confirm") &&
+		ordinaryAskDJLegacyFenceEnabled(env);
+	const scoped = ordinaryAskDJ && deviceID === undefined ? [] : await findActiveRegistrations(env.DB, input);
 	const matched = deviceID === undefined ? scoped : scoped.filter(row => row.device_id === deviceID);
 	// Token rotation must leave a single current registration for targeted delivery.
 	const registrations = deviceID !== undefined && matched.length !== 1 ? [] : matched;
@@ -84,8 +88,6 @@ export async function deliverPushEvent(env: AppEnv & OrdinaryAskDJFlags, input: 
 		if (!allowsAskDJ(registration, input.private_reply_expires_at !== undefined)) continue;
 		const payload = buildApnsPayload({ ...input, locale: registration.locale });
 		const result = await sendApns(env, registration, payload, async (endpoint, options) => {
-			const ordinaryAskDJ = (input.event_type === "ask_dj_response" || input.event_type === "ask_dj_confirm") &&
-				ordinaryAskDJLegacyFenceEnabled(env);
 			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId, ordinaryAskDJ)) throw registrationChanged;
 			const expiry = input.private_reply_expires_at;
 			if (expiry === undefined) return fetch(endpoint, options);
