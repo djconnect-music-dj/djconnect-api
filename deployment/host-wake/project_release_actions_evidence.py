@@ -29,9 +29,11 @@ TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
 TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
 TESTFLIGHT_NATIVE_WATCH_PROFILES = ("watch_moments_testflight",)
 MOBILE_WIDGET_PROFILES = ("ios_internal", "ios_widget_internal")
+INTERNAL_WATCH_STACK_PROFILES = (*MOBILE_WIDGET_PROFILES, "watch_widget_internal")
 MAC_WIDGET_PROFILES = ("macos_internal", "macos_widget_internal")
 CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES,
-                     TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
+                     TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES,
+                     INTERNAL_WATCH_STACK_PROFILES)
 PROFILE_RULES = {
     # platforms, bundle, distribution, format, APNs realm, App Attest realm,
     # separate signing-evidence shape, allowed role set.
@@ -47,6 +49,8 @@ PROFILE_RULES = {
                        "production", "production", "production", ALERTS),
     "ios_widget_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
                               "production", "production", "production", ["widgetkit"]),
+    "watch_widget_internal": (("watchos",), WATCH_BUNDLE, "development", "djconnect-signed-app-tree-v1",
+                              "sandbox", "development", "development", ["watch_smart_stack"]),
     "watch_widget_testflight": (("watchos",), WATCH_BUNDLE, "testflight", "sha256-ipa-v1",
                                 "production", "production", "production", ["watch_smart_stack"]),
 }
@@ -197,7 +201,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
                 "unbound_project_release_coordinates")
     raw = evidence["descriptors"]
     scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
-                 TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4}
+                 TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4,
+                 INTERNAL_WATCH_STACK_PROFILES: 5}
     require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
@@ -214,8 +219,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
         platform, profile = descriptor.get("platform"), descriptor.get("profile")
         require(isinstance(profile, str) and profile in policy.profiles, "unsupported_project_release_projection")
         extension_bundle = {"ios_widget_internal": WIDGET_BUNDLE, "ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
-                            "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
-        target = watch if profile == "watch_widget_testflight" else widgets if extension_bundle else hosts
+                            "watch_widget_internal": WATCH_WIDGET_BUNDLE, "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
+        target = watch if extension_bundle == WATCH_WIDGET_BUNDLE else widgets if extension_bundle else hosts
         rule = PROFILE_RULES[profile]
         fields = EXTENSION_FIELDS if extension_bundle else frozenset()
         if PLAYBACK_SCOPE in descriptor:
@@ -239,6 +244,11 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     if len(hosts) == 2:
         require(all(hosts["ios"].get(key) == hosts["ipados"].get(key) for key in mobile_digest + (PLAYBACK_SCOPE,)),
                 "mixed_project_release_family")
+    if policy.profiles == INTERNAL_WATCH_STACK_PROFILES:
+        # The Watch is embedded in the signed iPhone tree. An iPad descriptor
+        # alone, or a separately qualified mobile widget, cannot attest it.
+        require("ios" in hosts and "ios" in widgets and set(watch) == {"watchos"},
+                "missing_internal_watch_companion")
     if policy.profiles == MOBILE_WIDGET_PROFILES:
         require(bool(widgets) and not watch, "missing_internal_widget_extension")
     if policy.profiles == MAC_WIDGET_PROFILES:
