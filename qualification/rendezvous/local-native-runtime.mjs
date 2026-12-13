@@ -1080,8 +1080,28 @@ async function brokerCustodyLayer(){
       delta.baseline_source_map_sha256===deviceTestPushMap);
  return delta;
 }
-async function readBeforeBrokerCustody(name){
+const askRecipientPath='docs/rendezvous/ask-recipient-source-delta-v1.json',askRecipientPin='0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5';
+const askRecipientChanged=['src/services/pushDelivery.ts','test/moment-outbound-proof.spec.ts','scripts/test_rendezvous_deployment_plan.py'];
+async function askRecipientLayer(){
+ const bytes=await readFile(join(repo,askRecipientPath));
+ need(sha(bytes)===askRecipientPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='9ac6005b667ffcc55ab7c953e20d29ae77b8415a' &&
+      sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
+ return delta;
+}
+async function readBeforeAskRecipient(name){
  const raw=await readFile(join(repo,name));
+ if(!askRecipientChanged.includes(name))return raw;
+ const delta=await askRecipientLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeBrokerCustody(name){
+ const raw=await readBeforeAskRecipient(name);
  if(!brokerCustodyChanged.includes(name))return raw;
  const delta=await brokerCustodyLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1498,6 +1518,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const recipient=await askRecipientLayer();
+ need(plan.reference_hashes[askRecipientPath]===askRecipientPin &&
+      plan.source_provenance.ask_recipient_delta_sha256===askRecipientPin &&
+      mapHash(plan.source_hashes)===recipient.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(recipient[group])){
+   need(mapping[name]===change.after && sha(await readBeforeAskRecipient(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[askRecipientPath];
+ need(mapHash(plan.source_hashes)===recipient.baseline_source_map_sha256);
  const brokerCustody=await brokerCustodyLayer();
  need(plan.reference_hashes[brokerCustodyPath]===brokerCustodyPin &&
       plan.source_provenance.watch_broker_custody_delta_sha256===brokerCustodyPin &&
