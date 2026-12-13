@@ -3498,8 +3498,49 @@ def ask_recipient_delta():
     return delta
 
 
-def read_before_ask_recipient(name):
+MOBILE_WIDGET_PATH = 'docs/rendezvous/mobile-widget-source-delta-v1.json'
+MOBILE_WIDGET_PIN = 'cf8e828df86b5f6042d06148a25a58ded45e5a7949cbb7607a3d7813d81ee296'
+MOBILE_WIDGET_CHANGED = (
+    'src/native-push/installation-surface-enrol.ts',
+    'src/native-push/project-mac-widget-role-status.ts',
+    'src/native-push/project-widget-reauthorization.ts',
+    'src/native-push/project-widget-role.ts',
+    'deployment/host-wake/project_release_actions_evidence.py',
+    'deployment/host-wake/test_project_release_actions_evidence.py',
+    'src/native-push/project-release-catalog.ts',
+    'test/apple-project-release-catalog.spec.ts',
+    'test/native-installation-surface.spec.ts',
+    'test/surface-provider.spec.ts',
+    'scripts/test_rendezvous_deployment_plan.py',
+)
+SOURCE_PROVENANCE['mobile_widget_delta_sha256'] = MOBILE_WIDGET_PIN
+
+
+def mobile_widget_delta():
+    delta = pinned_working_proof(MOBILE_WIDGET_PATH, MOBILE_WIDGET_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'acd9cf9161cae786d48d8084772edb8c799aee54'
+            and set(delta['changes']) == set(MOBILE_WIDGET_CHANGED[:4])
+            and set(delta['reference_changes']) == set(MOBILE_WIDGET_CHANGED[4:])
+            and set(delta['reference_additions']) == {'migrations/0046_native_project_mobile_widget_internal.sql'})
+    return delta
+
+
+def read_before_mobile_widget(name):
     raw = safe_path(name).read_bytes()
+    if name not in MOBILE_WIDGET_CHANGED:
+        return raw
+    delta = mobile_widget_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_ask_recipient(name):
+    raw = read_before_mobile_widget(name)
     if name not in ASK_RECIPIENT_CHANGED:
         return raw
     delta = ask_recipient_delta()
@@ -4343,7 +4384,7 @@ def baseline():
             mapping[name] = change['after']
     for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
         for name, pin in forward[role].items():
-            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in sources and name not in refs and digest(read_before_mobile_widget(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == forward['effective_source_map_sha256'])
     refs[APPLE_PROJECT_INTAKE_PATH] = APPLE_PROJECT_INTAKE_PIN
@@ -4415,6 +4456,17 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == recipient['effective_source_map_sha256'])
     refs[ASK_RECIPIENT_PATH] = ASK_RECIPIENT_PIN
+    widget = mobile_widget_delta()
+    require(source_map_digest(sources) == widget['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in widget[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mobile_widget(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == widget['effective_source_map_sha256'])
+    refs[MOBILE_WIDGET_PATH] = MOBILE_WIDGET_PIN
+    for name, value in widget['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
     return sources, refs
 
 

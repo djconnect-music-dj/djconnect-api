@@ -1090,8 +1090,42 @@ async function askRecipientLayer(){
       sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
  return delta;
 }
-async function readBeforeAskRecipient(name){
+const mobileWidgetPath='docs/rendezvous/mobile-widget-source-delta-v1.json',mobileWidgetPin='cf8e828df86b5f6042d06148a25a58ded45e5a7949cbb7607a3d7813d81ee296';
+const mobileWidgetChanged=[
+ 'src/native-push/installation-surface-enrol.ts',
+ 'src/native-push/project-mac-widget-role-status.ts',
+ 'src/native-push/project-widget-reauthorization.ts',
+ 'src/native-push/project-widget-role.ts',
+ 'deployment/host-wake/project_release_actions_evidence.py',
+ 'deployment/host-wake/test_project_release_actions_evidence.py',
+ 'src/native-push/project-release-catalog.ts',
+ 'test/apple-project-release-catalog.spec.ts',
+ 'test/native-installation-surface.spec.ts',
+ 'test/surface-provider.spec.ts',
+ 'scripts/test_rendezvous_deployment_plan.py',
+];
+async function mobileWidgetLayer(){
+ const bytes=await readFile(join(repo,mobileWidgetPath));
+ need(sha(bytes)===mobileWidgetPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='acd9cf9161cae786d48d8084772edb8c799aee54' &&
+      sameKeys(delta.changes,mobileWidgetChanged.slice(0,4)) &&
+      sameKeys(delta.reference_changes,mobileWidgetChanged.slice(4)) &&
+      sameKeys(delta.reference_additions,['migrations/0046_native_project_mobile_widget_internal.sql']));
+ return delta;
+}
+async function readBeforeMobileWidget(name){
  const raw=await readFile(join(repo,name));
+ if(!mobileWidgetChanged.includes(name))return raw;
+ const delta=await mobileWidgetLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeAskRecipient(name){
+ const raw=await readBeforeMobileWidget(name);
  if(!askRecipientChanged.includes(name))return raw;
  const delta=await askRecipientLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1518,6 +1552,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const mobileDelta=await mobileWidgetLayer();
+ need(plan.reference_hashes[mobileWidgetPath]===mobileWidgetPin &&
+      plan.source_provenance.mobile_widget_delta_sha256===mobileWidgetPin &&
+      mapHash(plan.source_hashes)===mobileDelta.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(mobileDelta[group])){
+   need(mapping[name]===change.after && sha(await readBeforeMobileWidget(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[mobileWidgetPath];
+ need(mapHash(plan.source_hashes)===mobileDelta.baseline_source_map_sha256);
+ for(const [name,value] of Object.entries(mobileDelta.reference_additions)){
+  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  delete plan.reference_hashes[name];
+ }
  const recipient=await askRecipientLayer();
  need(plan.reference_hashes[askRecipientPath]===askRecipientPin &&
       plan.source_provenance.ask_recipient_delta_sha256===askRecipientPin &&
@@ -1645,7 +1695,7 @@ export async function sourceSnapshot(){
  }
  for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
   for(const [name,pin] of Object.entries(intake[role])){
-   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+   need(mapping[name]===pin && sha(await readBeforeMobileWidget(name))===pin);delete mapping[name];
   }
  }
  delete plan.reference_hashes[appleProjectIntakePath];
