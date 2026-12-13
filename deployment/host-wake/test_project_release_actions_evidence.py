@@ -412,6 +412,29 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseRejected, "unbound_watch_smart_stack_companion"):
             check_transport(self.read, 79, 2, self._watch_pin(), self._watch_verify)
 
+    def test_watch_internal_requires_separate_controller_scope_and_development_marker(self):
+        from project_release_actions_evidence import INTERNAL_NATIVE_WATCH_PROFILES, validate_watch_moments_projection
+
+        valid = self._watch_moments(self.descriptor, profile="watch_moments_internal",
+                                    signed_app_attest_environment_marker="development")
+        pin = replace(self.pin, profiles=INTERNAL_NATIVE_WATCH_PROFILES)
+        verifier = lambda *coords: replace(self.verify(*coords), profiles=INTERNAL_NATIVE_WATCH_PROFILES)
+        self.descriptor = valid
+        self.package()
+        raw = canonical(valid).decode("ascii")
+        self.assertEqual(check_transport(self.read, 79, 2, pin, verifier)[2], (raw,))
+        with self.assertRaises(ReleaseRejected):
+            validate_watch_moments_projection(raw, valid["source_sha"])
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, pin, self.verify)
+        for changes in ({"apns_environment": "production"}, {"app_attest_environment": "production"},
+                        {"signed_app_attest_environment_marker": "production"}, {"roles": ["watch_smart_stack"]},
+                        {"artifact_format": "sha256-ipa-v1"}, {"profile": "watch_moments_testflight"}):
+            self.descriptor = valid | changes
+            self.package()
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, verifier)
+
     def test_watch_moments_exact_sealed_evidence_only_with_distinct_authority(self):
         from project_release_actions_evidence import TESTFLIGHT_NATIVE_WATCH_PROFILES
 

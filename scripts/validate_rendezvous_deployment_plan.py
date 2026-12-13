@@ -3498,6 +3498,44 @@ def ask_recipient_delta():
     return delta
 
 
+INTERNAL_WATCH_PATH = 'docs/rendezvous/internal-watch-source-delta-v1.json'
+INTERNAL_WATCH_PIN = '858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a'
+INTERNAL_WATCH_CHANGED = (
+    'src/watch-lifecycle/project-watch-release.ts',
+    'src/watch-lifecycle/shared-watch-reviewed-assembly.ts',
+    'src/native-push/project-release-catalog.ts',
+    'deployment/host-wake/project_release_actions_evidence.py',
+    'deployment/host-wake/test_project_release_actions_evidence.py',
+    'test/apple-project-release-catalog.spec.ts',
+    'test/project-watch-release.spec.ts',
+    'scripts/test_rendezvous_deployment_plan.py',
+)
+SOURCE_PROVENANCE['internal_watch_delta_sha256'] = INTERNAL_WATCH_PIN
+
+
+def internal_watch_delta():
+    delta = pinned_working_proof(INTERNAL_WATCH_PATH, INTERNAL_WATCH_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'e447fe1a887bb7d8eda1df6cac41907da7be0128'
+            and set(delta['changes']) == set(INTERNAL_WATCH_CHANGED[:2])
+            and set(delta['reference_changes']) == set(INTERNAL_WATCH_CHANGED[2:])
+            and set(delta['reference_additions']) == {'deployment/host-wake/test_project_release_catalog_canary.py'})
+    return delta
+
+
+def read_before_internal_watch(name):
+    raw = safe_path(name).read_bytes()
+    if name not in INTERNAL_WATCH_CHANGED:
+        return raw
+    delta = internal_watch_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
 MOBILE_WIDGET_PATH = 'docs/rendezvous/mobile-widget-source-delta-v1.json'
 MOBILE_WIDGET_PIN = '4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9'
 MOBILE_WIDGET_CHANGED = (
@@ -3526,7 +3564,7 @@ def mobile_widget_delta():
 
 
 def read_before_mobile_widget(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_internal_watch(name)
     if name not in MOBILE_WIDGET_CHANGED:
         return raw
     delta = mobile_widget_delta()
@@ -4465,6 +4503,17 @@ def baseline():
     require(source_map_digest(sources) == widget['effective_source_map_sha256'])
     refs[MOBILE_WIDGET_PATH] = MOBILE_WIDGET_PIN
     for name, value in widget['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    native_watch = internal_watch_delta()
+    require(source_map_digest(sources) == native_watch['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in native_watch[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_internal_watch(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == native_watch['effective_source_map_sha256'])
+    refs[INTERNAL_WATCH_PATH] = INTERNAL_WATCH_PIN
+    for name, value in native_watch['reference_additions'].items():
         require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
         refs[name] = value
     return sources, refs
