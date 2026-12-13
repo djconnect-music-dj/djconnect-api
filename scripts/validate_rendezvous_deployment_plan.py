@@ -3484,8 +3484,36 @@ def broker_custody_delta():
     return delta
 
 
-def read_before_broker_custody(name):
+ASK_RECIPIENT_PATH = 'docs/rendezvous/ask-recipient-source-delta-v1.json'
+ASK_RECIPIENT_PIN = '0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5'
+ASK_RECIPIENT_CHANGED = ('src/services/pushDelivery.ts', 'test/moment-outbound-proof.spec.ts', 'scripts/test_rendezvous_deployment_plan.py')
+SOURCE_PROVENANCE['ask_recipient_delta_sha256'] = ASK_RECIPIENT_PIN
+
+
+def ask_recipient_delta():
+    delta = pinned_working_proof(ASK_RECIPIENT_PATH, ASK_RECIPIENT_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == '9ac6005b667ffcc55ab7c953e20d29ae77b8415a'
+            and set(delta['changes']) == {ASK_RECIPIENT_CHANGED[0]}
+            and set(delta['reference_changes']) == set(ASK_RECIPIENT_CHANGED[1:]))
+    return delta
+
+
+def read_before_ask_recipient(name):
     raw = safe_path(name).read_bytes()
+    if name not in ASK_RECIPIENT_CHANGED:
+        return raw
+    delta = ask_recipient_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_broker_custody(name):
+    raw = read_before_ask_recipient(name)
     if name not in BROKER_CUSTODY_CHANGED:
         return raw
     delta = broker_custody_delta()
@@ -4379,6 +4407,14 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == broker['effective_source_map_sha256'])
     refs[BROKER_CUSTODY_PATH] = BROKER_CUSTODY_PIN
+    recipient = ask_recipient_delta()
+    require(source_map_digest(sources) == recipient['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in recipient[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_ask_recipient(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == recipient['effective_source_map_sha256'])
+    refs[ASK_RECIPIENT_PATH] = ASK_RECIPIENT_PIN
     return sources, refs
 
 
