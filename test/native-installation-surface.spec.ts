@@ -1,4 +1,4 @@
-import {projectMacWidgetRoleStatusPath,projectMacWidgetRoleStatusSigningBytes} from "../src/native-push/project-mac-widget-role-status";
+import {projectMobileWidgetRoleStatusSigningBytes,projectMacWidgetRoleStatusPath,projectMacWidgetRoleStatusSigningBytes} from "../src/native-push/project-mac-widget-role-status";
 /** Real Worker/D1/P256 role tests. Native registered-key rows below are declared
  * synthetic storage-boundary fixtures, not Apple evidence or device admission. */
 import cbor from "cbor";
@@ -256,22 +256,29 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as c
  if(!mac)expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
  if(!mac)await write(raw,Uint8Array.of(127),new AbortController().signal);
  const initialPublication=String(receipt.operation_id);
- const statusBody=async(selectedBuild=build,publication=initialPublication,native=receipt)=>{
+ const mobile=platform==="ios"||platform==="ipados";
+ const statusBody=async(selectedBuild=build,publication=initialPublication,native=receipt,selectedMobile=mobile)=>{
   const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const proof=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,
-   projectMacWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce));
+   selectedMobile&&mobile?projectMobileWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce,platform,realm):
+    projectMacWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce));
   return {contract_version:1,first_key_receipt:native,publication_operation_id:publication,project_release_build:selectedBuild,nonce,
-   core_signature_b64url:base64Url(proof)};
+   ...(selectedMobile?{project_release_platform:platform,apns_environment:realm}:{}),core_signature_b64url:base64Url(proof)};
  };
  const roleStatus=(body:unknown,token=credential.token)=>run(post(projectMacWidgetRoleStatusPath,body,token));
- if(!mac)expect((await roleStatus(await statusBody())).status).toBe(403);
- if(mac){
+ if(!mac)expect((await roleStatus(await statusBody(build,initialPublication,receipt,false))).status).toBe(403);
+ if(mobile){
+  const originalBody=await statusBody();
+  expect((await roleStatus({...originalBody,project_release_platform:platform==="ios"?"ipados":"ios"})).status).toBe(403);
+  expect((await roleStatus({...originalBody,apns_environment:sandbox?"production":"sandbox"})).status).toBe(403);
+ }
+ if(mac||mobile){
   const at=Date.now(),input=await statusBody();
   const response=await roleStatus(input);
   const observed=await response.json<Record<string,unknown>>();
   expect(response.status,JSON.stringify(observed)).toBe(200);
-  expect(observed).toEqual({contract_version:1,role:"widgetkit",platform:"macos",project_release_build:build,apns_environment:"sandbox",
-   app_attest_environment:"production",first_key_receipt_sha256:await sha256Hex(canonical(receipt)),release_descriptor_sha256:digest,
+  expect(observed).toEqual({contract_version:1,role:"widgetkit",platform,project_release_build:build,apns_environment:realm,
+   app_attest_environment:role.appAttestEnvironment,first_key_receipt_sha256:await sha256Hex(canonical(receipt)),release_descriptor_sha256:digest,
    expires_at_ms:expect.any(Number),grant_expires_at_ms:d.expires_at_ms,publication_operation_id:initialPublication,nonce:input.nonce,
    prior_grant_binding:null,prior_source_binding:null});
   expect(Number(observed.expires_at_ms)).toBeGreaterThan(at);
@@ -392,10 +399,10 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as c
  const start=async(publication:string=nextPub,next=renew,scope:{platform:string;build:string}|null=project)=>
   run(post(reauthorizationPrefix+"challenge",await challengeBody(publication,next,scope),credential.token));
  expect((await start()).status).toBe(403); // signed claim with no qualified release is not authority
- if(mac)expect((await roleStatus(await statusBody(newer))).status).toBe(403);
+ if(mac||mobile)expect((await roleStatus(await statusBody(newer))).status).toBe(403);
  await write2(raw2,Uint8Array.of(0x78),new AbortController().signal);
- if(mac){
-  await new Promise(resolve=>setTimeout(resolve,Math.max(1,macOriginalCutoff-Date.now()+10)));
+ if(mac||mobile){
+  if(mac)await new Promise(resolve=>setTimeout(resolve,Math.max(1,macOriginalCutoff-Date.now()+10)));
   const eligible=await roleStatus(await statusBody(newer));
   expect(eligible.status,await eligible.clone().text()).toBe(200); // linked publication survives its request TTL
   expect(await eligible.json()).toMatchObject({project_release_build:newer,release_descriptor_sha256:digest2,grant_expires_at_ms:d2.expires_at_ms,
@@ -467,7 +474,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as c
  expect(accepted.status,JSON.stringify(ack)).toBe(200);
  expect(ack).toMatchObject({success:true,delegation_id:renew.delegation_id});
  expect((await register(winning)).status).toBe(403);
- if(mac){
+ if(mac||mobile){
   const linked=String(winning.challenge.publication_operation_id);
   expect((await roleStatus(await statusBody(newer,initialPublication))).status).toBe(403); // superseded published pair
   expect((await roleStatus(await statusBody(newer,linked))).status).toBe(200);

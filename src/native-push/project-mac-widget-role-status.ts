@@ -4,10 +4,10 @@ import {sha256Hex} from "../crypto";
 import {bytes,closed} from "../surface-push/issuer-wire";
 import {canonical,need,SurfaceError} from "../surface-push/wire";
 import {readFirstKeyBody} from "./first-key-service";
-import {installationNativePolicy} from "./installation-policy";
+import {installationNativePolicy,widgetInstallationTarget} from "./installation-policy";
 import {authenticateInstallation} from "./installation-publisher";
 import {projectReleaseAuthority,type ProjectReleaseRuntimeConfig} from "./project-release-runtime";
-import {projectMacWidgetApplePolicy,projectWidgetReleaseFence,verifyProjectWidgetRole} from "./project-widget-role";
+import {projectMacWidgetApplePolicy,projectWidgetRole,projectWidgetReleaseFence,verifyProjectWidgetRole} from "./project-widget-role";
 import type {AppEnv} from "../types";
 
 export const projectMacWidgetRoleStatusPath="/v1/push/native/installation/issuer/project-widget-role/status";
@@ -20,6 +20,11 @@ const sqlNow="CAST(unixepoch('subsec')*1000 AS INTEGER)";
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"};
 export const projectMacWidgetRoleStatusSigningBytes=(receipt:unknown,publication:string,build:string,nonce:string)=>
  Uint8Array.from(new TextEncoder().encode(canonical([domain,"POST",projectMacWidgetRoleStatusPath,receipt,publication,build,nonce])));
+
+export const projectMobileWidgetRoleStatusSigningBytes=(receipt:unknown,publication:string,build:string,nonce:string,
+ platform:"ios"|"ipados",realm:"sandbox"|"production")=>
+ Uint8Array.from(new TextEncoder().encode(canonical(["DJC-MOBILE-PROJECT-WIDGET-ROLE-STATUS-V1","POST",
+  projectMacWidgetRoleStatusPath,receipt,publication,build,nonce,platform,realm])));
 
 interface CurrentRole {
  key_spki:string;
@@ -56,7 +61,8 @@ const currentRoleSQL=`SELECT k.key_spki,json_extract(k.apple_assertion_policy_js
  AND k.apple_evidence_expires_at_ms>${sqlNow} AND k.apple_status_expires_at_ms>${sqlNow}
  AND json_extract(k.apple_assertion_policy_json,'$.app_identifier')=?
  AND json_extract(k.apple_assertion_policy_json,'$.launch_validation_category_b64')=?
- AND json_extract(k.apple_assertion_policy_json,'$.verified_app_attest_environment')='production'
+ AND ((?='macos' AND json_extract(k.apple_assertion_policy_json,'$.verified_app_attest_environment')='production')
+   OR (?='ios' AND json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL))
  AND json_extract(k.apple_assertion_policy_json,'$.profile')='host_wake_apple_assertion_properties_v2'
  AND json_extract(k.original_request,'$.pairing_generation')=p.pairing_generation
  AND json_extract(k.original_request,'$.pair_binding')=p.pair_binding
@@ -71,8 +77,8 @@ const currentRoleSQL=`SELECT k.key_spki,json_extract(k.apple_assertion_policy_js
   (b.delegation_id IS NULL AND p.operation_id=k.operation_id AND p.request_expires_at_ms>${sqlNow} AND k.expires_at_ms>${sqlNow}
    AND NOT EXISTS(SELECT 1 FROM native_installation_surface_bindings prior
     WHERE prior.credential_id=k.credential_id AND prior.native_operation_id=k.operation_id))
-  OR (b.authority=? AND b.profile='macos_widget_internal' AND b.platform='macos' AND b.target_platform='macos'
-   AND b.parent_bundle='dev.djconnect.mac' AND b.extension_bundle='dev.djconnect.mac.track-insight-widget'
+  OR (b.authority=? AND b.profile=? AND b.platform=? AND b.target_platform=?
+   AND b.parent_bundle=? AND b.extension_bundle=? AND json_extract(d.policy_json,'$.apns_environment')=?
    AND b.widget_kind='DJConnectSessionWidget' AND b.roles_json='["widgetkit"]'
    AND EXISTS(SELECT 1 FROM native_installation_surface_bindings n JOIN surface_push_delegations d ON d.id=n.delegation_id
     WHERE n.delegation_id=b.delegation_id AND n.scope_digest=b.scope_digest AND n.credential_id=k.credential_id
@@ -105,7 +111,16 @@ export function createProjectMacWidgetRoleStatus(env:AppEnv&ProjectReleaseRuntim
    const credential=await authenticateInstallation(request,db,()=>!signal.aborted&&current()&&
     env.DB===db&&projectReleaseAuthority(env)===authority);
    const input=await readFirstKeyBody(request,8192,true);
-   closed(input,["contract_version","first_key_receipt","publication_operation_id","project_release_build","nonce","core_signature_b64url"]);
+   const mobile=input!==null&&typeof input==="object"&&Object.hasOwn(input,"project_release_platform");
+   closed(input,["contract_version","first_key_receipt","publication_operation_id","project_release_build","nonce","core_signature_b64url",
+    ...(mobile?["project_release_platform","apns_environment"]:[])]);
+   const platform=mobile?input.project_release_platform:"macos",realm=mobile?input.apns_environment:"sandbox";
+   need((mobile?(platform==="ios"||platform==="ipados"):platform==="macos")&&
+    (realm==="sandbox"||realm==="production"),unavailable,403);
+   const role=projectWidgetRole(platform,realm);
+   need(role&&role.role==="widgetkit",unavailable,403);
+   const policy=mobile?widgetInstallationTarget("ios",realm)!.apple:projectMacWidgetApplePolicy;
+   need(policy.app_attest_environment===role.appAttestEnvironment,unavailable,403);
    const {publication_operation_id:publication,project_release_build:build,nonce,core_signature_b64url:signature}=input;
    need(input.contract_version===1&&typeof publication==="string"&&operation.test(publication)&&typeof build==="string"&&decimal.test(build)
     &&typeof nonce==="string"&&typeof signature==="string",unavailable,403);
@@ -115,7 +130,8 @@ export function createProjectMacWidgetRoleStatus(env:AppEnv&ProjectReleaseRuntim
    need(receipt.install_credential_id===credential.id&&receipt.state==="registered"&&receipt.key_revision===1&&
     typeof receipt.operation_id==="string"&&operation.test(receipt.operation_id),unavailable,403);
    const values=[credential.token_hash,credential.ha_install_id,publication,credential.id,receipt.operation_id,receiptJSON,
-    installationNativePolicy.id,projectMacWidgetApplePolicy.app_identifier,projectMacWidgetApplePolicy.launch_validation_category_b64,authority];
+    installationNativePolicy.id,policy.app_identifier,policy.launch_validation_category_b64,role.targetPlatform,role.targetPlatform,
+    authority,role.profile,role.platform,role.targetPlatform,role.bundleId,role.extensionBundle,role.apnsEnvironment];
    const row=await db.prepare(currentRoleSQL).bind(...values).first<CurrentRole>();
    need(row&&decimal.test(row.apple_build),unavailable,403);
    const predecessor=row.linked_build;
@@ -125,10 +141,11 @@ export function createProjectMacWidgetRoleStatus(env:AppEnv&ProjectReleaseRuntim
    const publicKey=await crypto.subtle.importKey("spki",Uint8Array.from(atob(row.key_spki),c=>c.charCodeAt(0)),
     {name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
    need(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},publicKey,bytes(signature,64),
-    projectMacWidgetRoleStatusSigningBytes(receipt,publication,build,nonce)),unavailable,403);
+    role.platform==="macos"?projectMacWidgetRoleStatusSigningBytes(receipt,publication,build,nonce):
+     projectMobileWidgetRoleStatusSigningBytes(receipt,publication,build,nonce,role.platform,realm)),unavailable,403);
    const at=now();
-   const target=await verifyProjectWidgetRole(db,authority,"macos",build,signal);
-   const previous=predecessor===null?null:await verifyProjectWidgetRole(db,authority,"macos",predecessor,signal);
+   const target=await verifyProjectWidgetRole(db,authority,role.platform,build,signal,realm);
+   const previous=predecessor===null?null:await verifyProjectWidgetRole(db,authority,role.platform,predecessor,signal,realm);
    need(!previous||(previous.descriptorDigest===row.linked_descriptor&&
     (predecessor!==build||target.descriptorDigest===previous.descriptorDigest)),unavailable,403);
    const grantExpiry=Math.min(row.evidence_until,row.status_until,target.expiresAtMs);
@@ -141,8 +158,8 @@ export function createProjectMacWidgetRoleStatus(env:AppEnv&ProjectReleaseRuntim
    const final=await db.prepare(currentRoleSQL+` AND (${targetFence.sql})${priorFence?` AND (${priorFence.sql})`:""}`)
     .bind(...values,...targetFence.values,...(priorFence?.values??[])).first<CurrentRole>();
    need(final&&canonical(final)===canonical(row)&&now()<replyExpiry,unavailable,403);
-   return Response.json({contract_version:1,role:"widgetkit",platform:"macos",project_release_build:build,apns_environment:"sandbox",
-    app_attest_environment:"production",first_key_receipt_sha256:digest,release_descriptor_sha256:target.descriptorDigest,
+   return Response.json({contract_version:1,role:"widgetkit",platform:role.platform,project_release_build:build,apns_environment:realm,
+    app_attest_environment:role.appAttestEnvironment,first_key_receipt_sha256:digest,release_descriptor_sha256:target.descriptorDigest,
     expires_at_ms:replyExpiry,grant_expires_at_ms:grantExpiry,publication_operation_id:publication,nonce,
     prior_grant_binding:row.linked_grant,prior_source_binding:row.linked_source},{headers});
   }catch(error){
