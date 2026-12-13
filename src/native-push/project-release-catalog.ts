@@ -31,6 +31,8 @@ const policies = {
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
  watch_moments_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:null,roles:["watch_moments"]},
+ watch_widget_internal: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"sandbox",attest:"development",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:"dev.djconnect.ios.watch.complications",roles:["watch_smart_stack"]},
  watch_widget_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.watch.complications",roles:["watch_smart_stack"]},
 } as const;

@@ -11,7 +11,11 @@ export const projectMacWidgetApplePolicy=Object.freeze({
 });
 export function projectWidgetRole(platform:unknown,realm?:"sandbox"|"production") {
  if(realm!==undefined&&realm!=="sandbox"&&realm!=="production")return null;
- if((platform==="macos"&&realm==="production")||(platform==="watchos"&&realm==="sandbox"))return null;
+ if(platform==="macos"&&realm==="production")return null;
+ if(platform==="watchos"&&realm==="sandbox")return Object.freeze({
+  platform,profile:"watch_widget_internal",role:"watch_smart_stack",bundleId:"dev.djconnect.ios.watch",
+  extensionBundle:"dev.djconnect.ios.watch.complications",kind:"DJConnectComplication",targetPlatform:"watchos",
+  apnsEnvironment:"sandbox",appAttestEnvironment:"development"} as const);
  if((platform==="ios"||platform==="ipados")&&realm==="sandbox")return Object.freeze({
   platform,profile:"ios_widget_internal",role:"widgetkit",bundleId:"dev.djconnect.ios",
   extensionBundle:"dev.djconnect.ios.track-insight-widget",kind:"DJConnectSessionWidget",targetPlatform:"ios",

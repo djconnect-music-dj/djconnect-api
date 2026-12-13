@@ -2,6 +2,7 @@ import {env} from "cloudflare:test";
 import {beforeAll,beforeEach,describe,expect,it} from "vitest";
 import labSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import legacySchema from "../migrations/0037_ordinary_macos_alert_distributions.sql?raw";
+import {verifyProjectWidgetRole} from "../src/native-push/project-widget-role";
 import {canonical} from "../src/surface-push/wire";
 import {sha256Hex} from "../src/crypto";
 import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
@@ -31,6 +32,10 @@ const roles={
  watch_moments_testflight:{platform:"watchos",bundle_id:"dev.djconnect.ios.watch",apns_environment:"production",
   app_attest_environment:"production",app_attest_signing_shape:"production",
   distribution:"testflight",artifact_format:"sha256-ipa-v1",signed_capability:"watch_moment_app_attest_v1",signed_app_attest_environment_marker:"production",roles:["watch_moments"]},
+ watch_widget_internal:{platform:"watchos",bundle_id:"dev.djconnect.ios.watch",apns_environment:"sandbox",
+  app_attest_environment:"development",app_attest_signing_shape:"development",
+  distribution:"development",artifact_format:"djconnect-signed-app-tree-v1",roles:["watch_smart_stack"],
+  extension_bundle_id:"dev.djconnect.ios.watch.complications",extension_executable_sha256:"e".repeat(64)},
  watch_widget_testflight:{platform:"watchos",bundle_id:"dev.djconnect.ios.watch",apns_environment:"production",
   app_attest_environment:"production",app_attest_signing_shape:"production",
   distribution:"testflight",artifact_format:"sha256-ipa-v1",roles:["watch_smart_stack"],
@@ -78,6 +83,22 @@ describe("Unmounted generic Apple project-release receiver using real Worker D1"
    expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject(result);
   }
   expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:2});
+ });
+ it("keeps the development Watch complication separate from TestFlight, mobile and Watch alerts",async()=>{
+  const base=descriptor("watch_widget_internal","9876501"), intake=fixturePort(base.profile);
+  for(const change of [{apns_environment:"production"},{app_attest_environment:"production"},
+   {extension_bundle_id:"dev.djconnect.ios.track-insight-widget"},{roles:["watch_moments"]},{platform:"ios"}]){
+   const wrong=canonical({...base,...change});
+   await expect(intake(wrong,await sign(wrong),signal())).rejects.toThrow();
+  }
+  const raw=canonical(base);
+  await intake(raw,await sign(raw),signal());
+  const verify=(platform:string,realm:"sandbox"|"production")=>
+   verifyProjectWidgetRole(env.DB,labAuthority,platform,base.build,signal(),realm);
+  expect((await verify("watchos","sandbox")).role).toMatchObject({profile:"watch_widget_internal",
+   role:"watch_smart_stack",targetPlatform:"watchos",appAttestEnvironment:"development"});
+  await expect(verify("watchos","production")).rejects.toThrow();
+  await expect(verify("ios","sandbox")).rejects.toThrow();
  });
  it("rejects foreign signer, producer provenance, realms, forbidden role, device names, and mismatched extension",async()=>{
   const base=descriptor("macos_internal","9652010"),raw=canonical(base),approved=await sign(raw),intake=fixturePort(base.profile);

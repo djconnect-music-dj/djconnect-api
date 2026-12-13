@@ -1,4 +1,4 @@
--- Add the development iPhone and iPad extension with a separate signed role.
+-- Add the development iPhone, iPad and Watch extensions with a separate signed role.
 -- Preserve all previously bound rows and rebind only the exact dependent
 -- views/triggers. No initial rows, provider changes, or release activation.
 DROP TRIGGER native_project_widget_no_legacy_counter_advance;
@@ -35,7 +35,7 @@ CREATE TABLE native_project_widget_realm_successor (
    AND parent_bundle='dev.djconnect.ios' AND extension_bundle='dev.djconnect.ios.track-insight-widget'
    AND widget_kind='DJConnectSessionWidget' AND roles_json='["widgetkit"]')
   OR
-  (profile='watch_widget_testflight' AND platform='watchos' AND target_platform='watchos'
+  (profile IN ('watch_widget_testflight','watch_widget_internal') AND platform='watchos' AND target_platform='watchos'
    AND parent_bundle='dev.djconnect.ios.watch' AND extension_bundle='dev.djconnect.ios.watch.complications'
    AND widget_kind='DJConnectComplication' AND roles_json='["watch_smart_stack"]')
  )
@@ -88,7 +88,7 @@ CREATE VIEW native_installation_live_delegations AS
          AND ((json_extract(k.apple_assertion_policy_json,'$.verified_app_attest_environment')='production')
           AND ((json_extract(q.descriptor,'$.apns_environment')='sandbox')
            AND (json_extract(q.descriptor,'$.app_attest_signing_shape')='mac_cdhash_no_environment')))))
-       OR ((b.profile='ios_widget_internal')
+       OR ((b.profile IN ('ios_widget_internal','watch_widget_internal'))
         AND ((json_extract(k.apple_assertion_policy_json,'$.launch_validation_category_b64')='AwAAAA==')
          AND ((json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL)
           AND ((json_extract(q.descriptor,'$.apns_environment')='sandbox')
@@ -97,7 +97,7 @@ CREATE VIEW native_installation_live_delegations AS
         AND ((json_extract(k.apple_assertion_policy_json,'$.launch_validation_category_b64')='AgAAAA==')
          AND ((json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL)
           AND (json_extract(q.descriptor,'$.apns_environment')='production'))))))))
-    AND ((((json_extract(q.descriptor,'$.app_attest_environment')=CASE WHEN b.profile='ios_widget_internal' THEN 'development' ELSE 'production' END)
+    AND ((((json_extract(q.descriptor,'$.app_attest_environment')=CASE WHEN b.profile IN ('ios_widget_internal','watch_widget_internal') THEN 'development' ELSE 'production' END)
      AND (json_extract(q.descriptor,'$.extension_bundle_id')=b.extension_bundle))
      AND ((json_extract(q.descriptor,'$.roles')=b.roles_json)
       AND ((json_extract(d.policy_json,'$.token_role')='widget')
