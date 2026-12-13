@@ -18,7 +18,7 @@ const sameBinding=(p:Prior,d:Enrolment)=>d.device_binding===p.device_binding&&d.
 
 export async function selectProjectWidgetReauthorization(db:D1Database,authority:string|null,credential:string,
  operation:string,platform:unknown,targetBuild:unknown,delegation:Enrolment,signal:AbortSignal) {
- const role=projectWidgetRole(platform),p=delegation.policy;
+ const p=delegation.policy,role=projectWidgetRole(platform,p.apns_environment);
  need(authority&&role&&typeof targetBuild==="string"&&buildPattern.test(targetBuild)&&
   p.platform===role.targetPlatform&&p.apns_environment===role.apnsEnvironment&&p.token_role==="widget"&&
   p.target.widget_kind===role.kind&&p.target.app_bundle_id===role.bundleId&&
@@ -37,8 +37,8 @@ export async function selectProjectWidgetReauthorization(db:D1Database,authority
  // Require an unretired and unambiguous predecessor, not a future release
  // authorizing an abandoned key. An expired delegation may renew while its
  // original Apple evidence and both signed releases remain current.
- const old=await verifyProjectWidgetRole(db,authority,role.platform,prior.signed_build,signal);
- const next=await verifyProjectWidgetRole(db,authority,role.platform,targetBuild,signal);
+ const old=await verifyProjectWidgetRole(db,authority,role.platform,prior.signed_build,signal,p.apns_environment);
+ const next=await verifyProjectWidgetRole(db,authority,role.platform,targetBuild,signal,p.apns_environment);
  need(old.descriptorDigest===prior.descriptor_digest&&p.original_grant_expires_at_ms<=next.expiresAtMs&&
   (targetBuild!==prior.signed_build||next.descriptorDigest===prior.descriptor_digest)&&!signal.aborted,denied,403);
  const previous=projectWidgetReleaseFence(old,Date.now()), successor=projectWidgetReleaseFence(next,p.original_grant_expires_at_ms);

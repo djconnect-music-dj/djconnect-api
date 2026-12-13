@@ -258,6 +258,27 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
                        "extension_bundle_id": "dev.djconnect.ios.track-insight-widget",
                        "extension_executable_sha256": "3" * 64} | changes
 
+    def test_mobile_internal_widget_requires_reviewed_exact_host_pair(self):
+        pin = replace(self.pin, profiles=("ios_internal", "ios_widget_internal"))
+        def verify(*args):
+            return replace(self.verify(*args), profiles=pin.profiles)
+        for build in ("7800019", "8800031"):
+            self.descriptor = self.descriptor | {"build": build, "platform": "ios"}
+            ipad = self.descriptor | {"platform": "ipados"}
+            widget = self.widget(self.descriptor, profile="ios_widget_internal")
+            ipad_widget = widget | {"platform": "ipados"}
+            self.package(extra_descriptors=(ipad, widget, ipad_widget))
+            self.assertEqual(len(check_transport(self.read, 79, 2, pin, verify)[2]), 4)
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, self.pin, self.verify)
+            for extra in ((), (ipad, widget), (widget | {"app_attest_environment": "production"},),
+                          (widget | {"apns_environment": "production"},), (widget | {"roles": ["moments"]},),
+                          (widget | {"signed_executable_sha256": "9"*64},),
+                          (ipad, widget, ipad_widget | {"extension_executable_sha256": "8"*64})):
+                self.package(extra_descriptors=extra)
+                with self.assertRaises(ReleaseRejected):
+                    check_transport(self.read, 79, 2, pin, verify)
+
     def _testflight_pin(self):
         return replace(self.pin, profiles=("ios_testflight", "ios_widget_testflight"))
 

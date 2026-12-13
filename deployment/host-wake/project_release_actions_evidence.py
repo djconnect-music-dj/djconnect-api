@@ -28,9 +28,10 @@ INTERNAL_PROFILES = ("ios_internal", "macos_internal")
 TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
 TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
 TESTFLIGHT_NATIVE_WATCH_PROFILES = ("watch_moments_testflight",)
+MOBILE_WIDGET_PROFILES = ("ios_internal", "ios_widget_internal")
 MAC_WIDGET_PROFILES = ("macos_internal", "macos_widget_internal")
 CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES,
-                     TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES)
+                     TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
 PROFILE_RULES = {
     # platforms, bundle, distribution, format, APNs realm, App Attest realm,
     # separate signing-evidence shape, allowed role set.
@@ -38,6 +39,8 @@ PROFILE_RULES = {
                      "sandbox", "development", "development", ALERTS),
     "macos_internal": (("macos",), "dev.djconnect.mac", "development", "djconnect-signed-app-tree-v1",
                        "sandbox", "production", "mac_cdhash_no_environment", ALERTS),
+    "ios_widget_internal": (MOBILE, "dev.djconnect.ios", "development", "djconnect-signed-app-tree-v1",
+                            "sandbox", "development", "development", ["widgetkit"]),
     "macos_widget_internal": (("macos",), "dev.djconnect.mac", "development", "djconnect-signed-app-tree-v1",
                               "sandbox", "production", "mac_cdhash_no_environment", ["widgetkit"]),
     "ios_testflight": (MOBILE, "dev.djconnect.ios", "testflight", "sha256-ipa-v1",
@@ -194,7 +197,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
                 "unbound_project_release_coordinates")
     raw = evidence["descriptors"]
     scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
-                 TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2}
+                 TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4}
     require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
@@ -210,7 +213,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
         descriptor = decode(item.encode("utf-8"))
         platform, profile = descriptor.get("platform"), descriptor.get("profile")
         require(isinstance(profile, str) and profile in policy.profiles, "unsupported_project_release_projection")
-        extension_bundle = {"ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
+        extension_bundle = {"ios_widget_internal": WIDGET_BUNDLE, "ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
                             "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
         target = watch if profile == "watch_widget_testflight" else widgets if extension_bundle else hosts
         rule = PROFILE_RULES[profile]
@@ -236,6 +239,8 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     if len(hosts) == 2:
         require(all(hosts["ios"].get(key) == hosts["ipados"].get(key) for key in mobile_digest + (PLAYBACK_SCOPE,)),
                 "mixed_project_release_family")
+    if policy.profiles == MOBILE_WIDGET_PROFILES:
+        require(bool(widgets) and not watch, "missing_internal_widget_extension")
     if policy.profiles == MAC_WIDGET_PROFILES:
         require(set(hosts) == set(widgets) == {"macos"} and not watch, "unbound_mac_widget_host_and_extension")
     if widgets:

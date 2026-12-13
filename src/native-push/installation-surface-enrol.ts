@@ -48,7 +48,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv&ProjectReleaseRuntime
     p.target.app_bundle_id === target.bundle &&
     p.target.extension_bundle_id === target.extensionBundle && p.target.widget_kind === target.kind,
     "native_role_scope_mismatch", 403);
-   const projectRole=projectMode?projectWidgetRole(input.project_release_platform):null;
+   const projectRole=projectMode?projectWidgetRole(input.project_release_platform,p.apns_environment):null;
    const projectMac=projectRole?.platform==="macos";
    const expectedApple=projectMac?projectMacWidgetApplePolicy:target.apple;
    need(!projectMode || (authority && projectRole && expectedApple.app_attest_environment===projectRole.appAttestEnvironment
@@ -95,7 +95,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv&ProjectReleaseRuntime
     const signed=JSON.parse(row.apple_assertion_policy_json);
     need(signed?.app_identifier===expectedApple.app_identifier && signed?.launch_validation_category_b64===expectedApple.launch_validation_category_b64,
      "native_project_widget_role_unavailable",403);
-    projectProof=await verifyProjectWidgetRole(db,authority,projectRole.platform,signed.bundle_version,request.signal);
+    projectProof=await verifyProjectWidgetRole(db,authority,projectRole.platform,signed.bundle_version,request.signal,p.apns_environment);
     need(live()&&p.original_grant_expires_at_ms<=projectProof.expiresAtMs,"native_project_widget_role_unavailable",403);
     const fence=projectWidgetReleaseFence(projectProof,p.original_grant_expires_at_ms);
     guardSQL+=` AND EXISTS(SELECT 1 FROM native_installation_first_key WHERE credential_id=? AND operation_id=?

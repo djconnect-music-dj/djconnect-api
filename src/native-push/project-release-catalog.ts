@@ -25,6 +25,8 @@ const policies = {
  macos_widget_internal: {platforms:["macos"],bundle:"dev.djconnect.mac",apns:"sandbox",attest:"production",
   distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"mac_cdhash_no_environment",
   extension:"dev.djconnect.mac.track-insight-widget",roles:["widgetkit"]},
+ ios_widget_internal: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"sandbox",attest:"development",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
  ios_widget_testflight: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
  watch_moments_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
