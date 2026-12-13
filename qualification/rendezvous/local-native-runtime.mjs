@@ -1090,6 +1090,37 @@ async function askRecipientLayer(){
       sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
  return delta;
 }
+const internalWatchPath='docs/rendezvous/internal-watch-source-delta-v1.json',internalWatchPin='858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a';
+const internalWatchChanged=[
+ 'src/watch-lifecycle/project-watch-release.ts',
+ 'src/watch-lifecycle/shared-watch-reviewed-assembly.ts',
+ 'src/native-push/project-release-catalog.ts',
+ 'deployment/host-wake/project_release_actions_evidence.py',
+ 'deployment/host-wake/test_project_release_actions_evidence.py',
+ 'test/apple-project-release-catalog.spec.ts',
+ 'test/project-watch-release.spec.ts',
+ 'scripts/test_rendezvous_deployment_plan.py',
+];
+async function internalWatchLayer(){
+ const bytes=await readFile(join(repo,internalWatchPath));
+ need(sha(bytes)===internalWatchPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='e447fe1a887bb7d8eda1df6cac41907da7be0128' &&
+      sameKeys(delta.changes,internalWatchChanged.slice(0,2)) &&
+      sameKeys(delta.reference_changes,internalWatchChanged.slice(2)) &&
+      sameKeys(delta.reference_additions,['deployment/host-wake/test_project_release_catalog_canary.py']));
+ return delta;
+}
+async function readBeforeInternalWatch(name){
+ const raw=await readFile(join(repo,name));
+ if(!internalWatchChanged.includes(name))return raw;
+ const delta=await internalWatchLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
 const mobileWidgetPath='docs/rendezvous/mobile-widget-source-delta-v1.json',mobileWidgetPin='4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9';
 const mobileWidgetChanged=[
  'src/native-push/installation-surface-enrol.ts',
@@ -1115,7 +1146,7 @@ async function mobileWidgetLayer(){
  return delta;
 }
 async function readBeforeMobileWidget(name){
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforeInternalWatch(name);
  if(!mobileWidgetChanged.includes(name))return raw;
  const delta=await mobileWidgetLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1552,6 +1583,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const internalDelta=await internalWatchLayer();
+ need(plan.reference_hashes[internalWatchPath]===internalWatchPin &&
+      plan.source_provenance.internal_watch_delta_sha256===internalWatchPin &&
+      mapHash(plan.source_hashes)===internalDelta.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(internalDelta[group])){
+   need(mapping[name]===change.after && sha(await readBeforeInternalWatch(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[internalWatchPath];
+ need(mapHash(plan.source_hashes)===internalDelta.baseline_source_map_sha256);
+ for(const [name,value] of Object.entries(internalDelta.reference_additions)){
+  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  delete plan.reference_hashes[name];
+ }
  const mobileDelta=await mobileWidgetLayer();
  need(plan.reference_hashes[mobileWidgetPath]===mobileWidgetPin &&
       plan.source_provenance.mobile_widget_delta_sha256===mobileWidgetPin &&
