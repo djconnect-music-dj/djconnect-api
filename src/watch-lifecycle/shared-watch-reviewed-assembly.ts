@@ -72,7 +72,7 @@ export function createReviewedWatchProductionAssembly(reviewed?:Readonly<Reviewe
   },
   releaseIntake(env:ServingEnv) {
    if(!reviewed)return null;
-   try{return catalog(env).admitWatchTestFlight;}catch{return null;}
+   try{return catalog(env).admitPinnedWatch;}catch{return null;}
   },
  });
 }

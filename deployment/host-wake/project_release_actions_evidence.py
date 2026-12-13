@@ -27,13 +27,14 @@ PLAYBACK_ALERTS = ["ask_dj", "live_activity", "moments"]
 INTERNAL_PROFILES = ("ios_internal", "macos_internal")
 TESTFLIGHT_PROFILES = ("ios_testflight", "ios_widget_testflight")
 TESTFLIGHT_WATCH_PROFILES = (*TESTFLIGHT_PROFILES, "watch_widget_testflight")
+INTERNAL_NATIVE_WATCH_PROFILES = ("watch_moments_internal",)
 TESTFLIGHT_NATIVE_WATCH_PROFILES = ("watch_moments_testflight",)
 MOBILE_WIDGET_PROFILES = ("ios_internal", "ios_widget_internal")
 INTERNAL_WATCH_STACK_PROFILES = (*MOBILE_WIDGET_PROFILES, "watch_widget_internal")
 MAC_WIDGET_PROFILES = ("macos_internal", "macos_widget_internal")
 CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES,
                      TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES,
-                     INTERNAL_WATCH_STACK_PROFILES)
+                     INTERNAL_WATCH_STACK_PROFILES, INTERNAL_NATIVE_WATCH_PROFILES)
 PROFILE_RULES = {
     # platforms, bundle, distribution, format, APNs realm, App Attest realm,
     # separate signing-evidence shape, allowed role set.
@@ -115,19 +116,25 @@ def _validate_descriptor(raw, source_sha, now_ms, rule, extra_fields=frozenset()
     return descriptor
 
 
-def validate_watch_moments_projection(raw, source_sha, *, now_ms=lambda: time_ns() // 1_000_000):
+def validate_watch_moments_projection(raw, source_sha, *, profiles=TESTFLIGHT_NATIVE_WATCH_PROFILES, now_ms=lambda: time_ns() // 1_000_000):
     """Validate the exact sealed Watch host projection; not a recipient action.
 
     Existing native Watch sender registration/consent/actor fences are not
     replaced or qualified by signed static release evidence.
     """
     required = {"signed_capability", "signed_app_attest_environment_marker"}
+    require(profiles in (INTERNAL_NATIVE_WATCH_PROFILES, TESTFLIGHT_NATIVE_WATCH_PROFILES),
+            "unsupported_watch_moments_issuer")
+    internal = profiles == INTERNAL_NATIVE_WATCH_PROFILES
+    attest = "development" if internal else "production"
     descriptor = _validate_descriptor(raw, source_sha, now_ms, (
-        ("watchos",), WATCH_BUNDLE, "testflight", "sha256-ipa-v1", "production", "production", "production", ["watch_moments"],
+        ("watchos",), WATCH_BUNDLE, "development" if internal else "testflight",
+        "djconnect-signed-app-tree-v1" if internal else "sha256-ipa-v1",
+        "sandbox" if internal else "production", attest, attest, ["watch_moments"],
     ), required)
-    require(descriptor["profile"] == "watch_moments_testflight"
+    require(descriptor["profile"] == profiles[0]
             and descriptor["signed_capability"] == WATCH_MOMENTS_CAPABILITY
-            and descriptor["signed_app_attest_environment_marker"] == "production",
+            and descriptor["signed_app_attest_environment_marker"] == attest,
             "unproven_watch_native_moments_projection")
     return sha256(raw.encode("ascii"))
 
@@ -202,15 +209,15 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     raw = evidence["descriptors"]
     scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
                  TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4,
-                 INTERNAL_WATCH_STACK_PROFILES: 5}
+                 INTERNAL_WATCH_STACK_PROFILES: 5, INTERNAL_NATIVE_WATCH_PROFILES: 1}
     require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
-    if policy.profiles == TESTFLIGHT_NATIVE_WATCH_PROFILES:
-        digest = validate_watch_moments_projection(raw[0], report["source_sha"], now_ms=now_ms)
+    if policy.profiles in (TESTFLIGHT_NATIVE_WATCH_PROFILES, INTERNAL_NATIVE_WATCH_PROFILES):
+        digest = validate_watch_moments_projection(raw[0], report["source_sha"], profiles=policy.profiles, now_ms=now_ms)
         require(report["descriptor_digests"] == [digest], "unbound_project_release_descriptors")
         _require_unchanged_run(read, run_base, run)
-        validate_watch_moments_projection(raw[0], report["source_sha"], now_ms=now_ms)
+        validate_watch_moments_projection(raw[0], report["source_sha"], profiles=policy.profiles, now_ms=now_ms)
         return (VerifiedProjectReleaseArtifacts(report_id, roles_id, role_meta["digest"][7:], tuple(raw))
                 if writer_evidence else (report_id, roles_id, tuple(raw)))
     hosts, widgets, watch = {}, {}, {}

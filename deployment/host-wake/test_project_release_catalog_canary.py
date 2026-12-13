@@ -5,7 +5,7 @@ from dataclasses import asdict, replace
 from project_release_catalog_canary import load_approved_policy, verify_attempt
 import test_project_release_catalog_writer as writer_fixture
 import test_project_release_controller_authority as controller_fixture
-from project_release_actions_evidence import INTERNAL_WATCH_STACK_PROFILES, TESTFLIGHT_NATIVE_WATCH_PROFILES
+from project_release_actions_evidence import INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_WATCH_STACK_PROFILES, TESTFLIGHT_NATIVE_WATCH_PROFILES
 from project_release_catalog_writer import ApprovedProjectReleaseIntake
 from verified_iphone_release import ReleaseRejected, canonical, sha256
 
@@ -47,6 +47,9 @@ class ProjectCatalogCanaryTests(unittest.TestCase):
               fixture.widget(tablet, profile="ios_widget_internal"),
               fixture._watch_stack(internal, profile="watch_widget_internal"))),
             (fixture._watch_pin(), host, (ipad, fixture.widget(host), fixture.widget(ipad), fixture._watch_stack(host))),
+            (replace(fixture.pin, profiles=INTERNAL_NATIVE_WATCH_PROFILES),
+             fixture._watch_moments(internal, profile="watch_moments_internal",
+                                    signed_app_attest_environment_marker="development"), ()),
             (replace(fixture.pin, profiles=TESTFLIGHT_NATIVE_WATCH_PROFILES), fixture._watch_moments(host), ()),
         ):
             with self.subTest(profiles=release.profiles):

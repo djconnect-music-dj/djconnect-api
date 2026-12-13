@@ -22,8 +22,8 @@ function descriptor() {
 }
 const identity={...producer,runId:"92001",runAttempt:"1",artifactId:"55123",workflowArtifactDigest:"f".repeat(64)};
 const sealBytes=(bound:string)=>new TextEncoder().encode(canonical(["DJC-TEST-WORKFLOW-SEAL-V1",bound,identity]));
-function port() {
- return createProjectWatchReleaseAuthority(env.DB,{producer,catalogAuthority,
+function port(watchProfile?:"watch_moments_internal") {
+ return createProjectWatchReleaseAuthority(env.DB,{producer,catalogAuthority,watchProfile,
   async verify(bound,evidence) {
    const wire=new TextDecoder().decode(bound);
    if(!await crypto.subtle.verify(sigParams,key.publicKey,evidence,sealBytes(wire)))return null;
@@ -92,4 +92,30 @@ it("fails closed for two qualifying artifacts with the same Watch build and for 
  await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities(authority) VALUES (?)").bind(catalogAuthority).run();
  expect(await resolver.readRelease(await sha256Hex(a),signal())).toBeNull();
  await expect(resolver.admitWatchTestFlight(a,await seal(a),signal())).rejects.toThrow();
+});
+
+it("binds an independently pinned development Watch to its exact signed tree without realm fallback",async ()=>{
+ const resolver=port("watch_moments_internal"),production=port();
+ const d={...descriptor(),profile:"watch_moments_internal",build:"6041397",distribution:"development",
+  artifact_format:"djconnect-signed-app-tree-v1",apns_environment:"sandbox",app_attest_environment:"development",
+  app_attest_signing_shape:"development",signed_app_attest_environment_marker:"development"};
+ const raw=canonical(d),signature=await seal(raw);
+ await expect(production.admitPinnedWatch(raw,signature,signal())).rejects.toThrow();
+ await expect(resolver.admitWatchTestFlight(raw,signature,signal())).rejects.toThrow();
+ for(const change of [descriptor(),{signed_app_attest_environment_marker:"production"},{apns_environment:"production"},
+   {app_attest_environment:"production"},{distribution:"testflight"},{artifact_format:"sha256-ipa-v1"},
+   {roles:["watch_smart_stack"]},{signed_capability:"other"}]){
+  const body=canonical({...d,...change});
+  await expect(resolver.admitPinnedWatch(body,await seal(body),signal())).rejects.toThrow();
+ }
+ const {descriptorDigest}=await resolver.admitPinnedWatch(raw,signature,signal());
+ active.add(descriptorDigest);
+ expect(await production.readRelease(descriptorDigest,signal())).toBeNull();
+ const kept=await resolver.readRelease(descriptorDigest,signal());
+ expect(kept?.release).toMatchObject({signed_build:d.build,distribution:"development",apns_environment:"sandbox"});
+ expect(kept&&watchMomentProtectedApplePolicy(kept.release)).toMatchObject({
+  app_attest_environment:"development",launch_validation_category_b64:"AwAAAA=="});
+ active.delete(descriptorDigest);
+ expect(()=>kept?.assertCurrent()).toThrow();
+ expect(await resolver.readRelease(descriptorDigest,signal())).toBeNull();
 });
