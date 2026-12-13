@@ -58,7 +58,10 @@ describe("server-owned surface APNs provider with local software keys only", () 
  });
  it("keeps two same-realm role signers and the other realm independently live while real signing overlaps", async () => {
   const pair = await crypto.subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, true, ["sign", "verify"]);
-  const bytes = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+  if (!("privateKey" in pair)) throw new Error("Expected an ECDSA key pair");
+  const exported = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
+  if (!(exported instanceof ArrayBuffer)) throw new Error("Expected PKCS8 bytes");
+  const bytes = new Uint8Array(exported);
   const roleA = {...configuration, APNS_KEY_ID: "ROLEA12345"};
   const roleB = {...configuration, APNS_KEY_ID: "ROLEB12345",
    APNS_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\n" + btoa(String.fromCharCode(...bytes)) + "\n-----END PRIVATE KEY-----"};

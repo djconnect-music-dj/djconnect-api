@@ -63,7 +63,7 @@ describe("source-only typed surface relay with actual D1", () => {
   const wrongKind={...input,registration_id:"wrong-iphone-kind",operation_id:operation(),target:{...input.target,widget_kind:"DJConnectSessionWidget"}};
   expect((await call("register",wrongKind)).status).toBe(403);
   const response=await call("event",{...terminal(input),event:"widget_reload"});
-  expect((await response.json()).operation_state).toBe(withdraw ? "not_sent" : "provider_accepted");
+  expect(await response.json()).toMatchObject({operation_state:withdraw ? "not_sent" : "provider_accepted"});
   expect(fetcher).toHaveBeenCalledTimes(withdraw ? 0 : 1);
  });
 

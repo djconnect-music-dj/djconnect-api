@@ -1,4 +1,4 @@
-import {projectMacWidgetRoleStatusPath,projectMacWidgetRoleStatusSigningBytes} from "../src/native-push/project-mac-widget-role-status";
+import {projectMobileWidgetRoleStatusSigningBytes,projectMacWidgetRoleStatusPath,projectMacWidgetRoleStatusSigningBytes} from "../src/native-push/project-mac-widget-role-status";
 /** Real Worker/D1/P256 role tests. Native registered-key rows below are declared
  * synthetic storage-boundary fixtures, not Apple evidence or device admission. */
 import cbor from "cbor";
@@ -25,6 +25,7 @@ import m17 from "../migrations/0017_native_installation_role_challenges.sql?raw"
 import m40 from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import m41 from "../migrations/0041_native_project_widget_release_roles.sql?raw";
 import m43 from "../migrations/0043_native_project_widget_reauthorization.sql?raw";
+import m46 from "../migrations/0046_native_project_mobile_widget_internal.sql?raw";
 import m44 from "../migrations/0044_native_project_mac_widget_role.sql?raw";
 import worker from "../src/index";
 import * as appleEvidence from "../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
@@ -105,7 +106,7 @@ function coordinate(value: ReturnType<typeof registration>) {
  return { contract_version, registration_id, generation, revision, binding_id, device_binding, owner_binding, operation_id: op() };
 }
 beforeAll(async () => {
- for (const schema of [m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15,m16,m17,m40,m41,m43,m44]) {
+ for (const schema of [m1,m2,m3,m4,m5,m6,m7,m8,m9,m10,m11,m12,m13,m14,m15,m16,m17,m40,m41,m43,m44,m46]) {
   const triggers = schema.match(/CREATE TRIGGER[\s\S]*?END;/g) ?? [];
   const plain = schema.replace(/CREATE TRIGGER[\s\S]*?END;/g, "").replace(/^--.*$/gm, "");
   for (const sql of plain.split(";").map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
@@ -162,12 +163,15 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
-it.each(["ios","ipados","watchos","macos"] as const)
-("uses actual native first-key, protected project role and final Widget APNs fence (%s)",async platform=>{
- const role=projectWidgetRole(platform)!;
+it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watchos_internal"] as const)
+("uses actual native first-key, protected project role and final Widget APNs fence (%s)",async lane=>{
+ const internal=lane==="ios_internal"||lane==="ipados_internal"||lane==="watchos_internal";
+ const platform=lane==="ios_internal"?"ios":lane==="ipados_internal"?"ipados":lane==="watchos_internal"?"watchos":lane;
+ const role=projectWidgetRole(platform,internal?"sandbox":undefined)!;
+ const sandbox=role.apnsEnvironment==="sandbox";
  const build={ios:"7612391",ipados:"7843219",watchos:"9947821",macos:"8725831"}[platform];
- const mac=platform==="macos",realm=mac?"sandbox":"production",category=mac?3:2;
- const categoryB64=mac?"AwAAAA==":"AgAAAA==";
+ const mac=platform==="macos",realm=role.apnsEnvironment,category=sandbox?3:2;
+ const categoryB64=sandbox?"AwAAAA==":"AgAAAA==";
  const macOriginalCutoff=Date.now()+3_000;
  if(mac)await db.prepare("UPDATE native_installation_pair_publications SET request_expires_at_ms=? WHERE operation_id=?")
   .bind(macOriginalCutoff,original.operation_id).run();
@@ -178,7 +182,7 @@ it.each(["ios","ipados","watchos","macos"] as const)
   APNS_ENVIRONMENT:"production" as const,APNS_SANDBOX_KEY_ID:"SNDBOX1234",APNS_SANDBOX_PRIVATE_KEY:sandboxPem,
   APNS_PRODUCTION_KEY_ID:"PROD123456",APNS_PRODUCTION_PRIVATE_KEY:config.APNS_PRIVATE_KEY};
  const provider=vi.spyOn(globalThis,"fetch").mockImplementation(async url=>{
-  expect(String(url)).toBe((mac?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"01".repeat(32));
+  expect(String(url)).toBe((sandbox?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"01".repeat(32));
   return new Response(null,{status:200});
  });
  const run=(async (request:Request)=>{
@@ -199,7 +203,7 @@ it.each(["ios","ipados","watchos","macos"] as const)
  const appleSPKI=base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",apple.publicKey)));
  await db.prepare("DELETE FROM native_installation_first_key WHERE credential_id=?").bind(credential.id).run();
  const verifier=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockImplementation(async (_a,_b,_c,policy)=>{
-  if(policy.app_identifier!==app||policy.app_attest_environment!=="production"||policy.launch_validation_category_b64!==categoryB64)return null;
+  if(policy.app_identifier!==app||policy.app_attest_environment!==role.appAttestEnvironment||policy.launch_validation_category_b64!==categoryB64)return null;
   return {bundle_version:build,public_key_spki_b64:appleSPKI,
    launch_validation_category_b64:categoryB64,expires:Date.now()+240000,statusExpiresAt:Date.now()+240000,
    receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
@@ -214,8 +218,8 @@ it.each(["ios","ipados","watchos","macos"] as const)
  };
  const d={schema_version:1,kind:"apple_project_push_release_v1",profile:role.profile,platform,
   bundle_id:role.bundleId,team_id:"ZEML4LPXH4",build,source_sha:"a".repeat(40),signed_artifact_sha256:"b".repeat(64),
-  signed_executable_sha256:"c".repeat(64),artifact_format:mac?"djconnect-signed-app-tree-v1":"sha256-ipa-v1",distribution:mac?"development":"testflight",apns_environment:realm,
-  app_attest_environment:"production",app_attest_signing_shape:mac?"mac_cdhash_no_environment":"production",roles:[role.role],
+  signed_executable_sha256:"c".repeat(64),artifact_format:sandbox?"djconnect-signed-app-tree-v1":"sha256-ipa-v1",distribution:sandbox?"development":"testflight",apns_environment:realm,
+  app_attest_environment:role.appAttestEnvironment,app_attest_signing_shape:mac?"mac_cdhash_no_environment":role.appAttestEnvironment,roles:[role.role],
   expires_at_ms:Date.now()+180_000,extension_bundle_id:role.extensionBundle,extension_executable_sha256:"d".repeat(64)};
  const raw=canonical(d),digest=await sha256Hex(raw);
  const pin={repositoryId:1264041589,workflowPath:".github/workflows/fixture-issuer.yml",environment:"fixture-only",profile:role.profile};
@@ -238,7 +242,7 @@ it.each(["ios","ipados","watchos","macos"] as const)
  expect(first.status).toBe(200);
  receipt=await first.json<Record<string,unknown>>();
  expect(receipt).toMatchObject({state:"registered",install_credential_id:credential.id});
- expect(verifier.mock.calls.at(-1)?.[3]).toMatchObject({app_identifier:app,app_attest_environment:"production"});
+ expect(verifier.mock.calls.at(-1)?.[3]).toMatchObject({app_identifier:app,app_attest_environment:role.appAttestEnvironment});
  declaration={...declaration,approval_reference:String(receipt.registry_generation),install_id:String(receipt.api_installation_id),
   policy:{...declaration.policy,platform:role.targetPlatform as "ios"|"watchos"|"macos",apns_environment:realm,
    original_grant_expires_at_ms:Date.now()+100_000,target:{app_bundle_id:role.bundleId,extension_bundle_id:role.extensionBundle,
@@ -252,22 +256,29 @@ it.each(["ios","ipados","watchos","macos"] as const)
  if(!mac)expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
  if(!mac)await write(raw,Uint8Array.of(127),new AbortController().signal);
  const initialPublication=String(receipt.operation_id);
- const statusBody=async(selectedBuild=build,publication=initialPublication,native=receipt)=>{
+ const mobile=platform!=="macos";
+ const statusBody=async(selectedBuild=build,publication=initialPublication,native=receipt,selectedMobile=mobile)=>{
   const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const proof=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,
-   projectMacWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce));
+   selectedMobile&&mobile?projectMobileWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce,platform,realm):
+    projectMacWidgetRoleStatusSigningBytes(native,publication,selectedBuild,nonce));
   return {contract_version:1,first_key_receipt:native,publication_operation_id:publication,project_release_build:selectedBuild,nonce,
-   core_signature_b64url:base64Url(proof)};
+   ...(selectedMobile?{project_release_platform:platform,apns_environment:realm}:{}),core_signature_b64url:base64Url(proof)};
  };
  const roleStatus=(body:unknown,token=credential.token)=>run(post(projectMacWidgetRoleStatusPath,body,token));
- if(!mac)expect((await roleStatus(await statusBody())).status).toBe(403);
- if(mac){
+ if(!mac)expect((await roleStatus(await statusBody(build,initialPublication,receipt,false))).status).toBe(403);
+ if(mobile){
+  const originalBody=await statusBody();
+  expect((await roleStatus({...originalBody,project_release_platform:platform==="ios"?"ipados":"ios"})).status).toBe(403);
+  expect((await roleStatus({...originalBody,apns_environment:sandbox?"production":"sandbox"})).status).toBe(403);
+ }
+ if(mac||mobile){
   const at=Date.now(),input=await statusBody();
   const response=await roleStatus(input);
   const observed=await response.json<Record<string,unknown>>();
   expect(response.status,JSON.stringify(observed)).toBe(200);
-  expect(observed).toEqual({contract_version:1,role:"widgetkit",platform:"macos",project_release_build:build,apns_environment:"sandbox",
-   app_attest_environment:"production",first_key_receipt_sha256:await sha256Hex(canonical(receipt)),release_descriptor_sha256:digest,
+  expect(observed).toEqual({contract_version:1,role:platform==="watchos"?"watch_smart_stack":"widgetkit",platform,project_release_build:build,apns_environment:realm,
+   app_attest_environment:role.appAttestEnvironment,first_key_receipt_sha256:await sha256Hex(canonical(receipt)),release_descriptor_sha256:digest,
    expires_at_ms:expect.any(Number),grant_expires_at_ms:d.expires_at_ms,publication_operation_id:initialPublication,nonce:input.nonce,
    prior_grant_binding:null,prior_source_binding:null});
   expect(Number(observed.expires_at_ms)).toBeGreaterThan(at);
@@ -312,16 +323,28 @@ it.each(["ios","ipados","watchos","macos"] as const)
   .bind(credential.id).run()).rejects.toThrow();
  expect(await db.prepare("SELECT apple_counter FROM native_installation_first_key WHERE credential_id=?")
   .bind(credential.id).first()).toEqual({apple_counter:0});
+ if(internal){
+  const count=()=>db.prepare("SELECT count(*) AS n FROM native_installation_live_delegations WHERE id=?")
+    .bind(declaration.delegation_id).first<number>("n");
+  expect(await count()).toBe(1);
+  for(const field of ["app_attest_environment","apns_environment","app_attest_signing_shape"]){
+   await db.prepare("UPDATE apple_project_push_releases SET descriptor=json_set(descriptor,?,'production') WHERE descriptor_digest=?")
+    .bind("$."+field,digest).run();
+   expect(await count()).toBe(0);
+   await db.prepare("UPDATE apple_project_push_releases SET descriptor=? WHERE descriptor_digest=?").bind(raw,digest).run();
+   expect(await count()).toBe(1);
+  }
+ }
  const bearer=await issued(run,false);
  const tokenRegistration={...registration(),platform:role.targetPlatform,apns_environment:realm};
- expect((await run(post("/v1/push/surface/register",{...tokenRegistration,apns_environment:mac?"production":"sandbox"},bearer))).status).toBe(403);
+ expect((await run(post("/v1/push/surface/register",{...tokenRegistration,apns_environment:sandbox?"production":"sandbox"},bearer))).status).toBe(403);
  expect((await run(post("/v1/push/surface/register",tokenRegistration,bearer))).status).toBe(200);
  expect((await run(post("/v1/push/surface/event",{...coordinate(registration()),event:"widget_reload"},bearer))).status).toBe(200);
  expect(provider).toHaveBeenCalledTimes(1);
  expect(provider.mock.calls[0]?.[1]?.headers).toMatchObject({"apns-topic":role.bundleId+".push-type.widgets","apns-push-type":"widgets"});
  const bearerToken=new Headers(provider.mock.calls[0]?.[1]?.headers).get("authorization")!.split(" ")[1]!;
  const jwtSegment=bearerToken.split(".")[0]!.replaceAll("-","+").replaceAll("_","/");
- expect(JSON.parse(atob(jwtSegment)).kid).toBe(mac?"SNDBOX1234":"PROD123456");
+ expect(JSON.parse(atob(jwtSegment)).kid).toBe(sandbox?"SNDBOX1234":"PROD123456");
  if(mac){
   const jwt=bearerToken.split(".");
   const signerBytes=Uint8Array.from(atob(jwt[2]!.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
@@ -376,10 +399,10 @@ it.each(["ios","ipados","watchos","macos"] as const)
  const start=async(publication:string=nextPub,next=renew,scope:{platform:string;build:string}|null=project)=>
   run(post(reauthorizationPrefix+"challenge",await challengeBody(publication,next,scope),credential.token));
  expect((await start()).status).toBe(403); // signed claim with no qualified release is not authority
- if(mac)expect((await roleStatus(await statusBody(newer))).status).toBe(403);
+ if(mac||mobile)expect((await roleStatus(await statusBody(newer))).status).toBe(403);
  await write2(raw2,Uint8Array.of(0x78),new AbortController().signal);
- if(mac){
-  await new Promise(resolve=>setTimeout(resolve,Math.max(1,macOriginalCutoff-Date.now()+10)));
+ if(mac||mobile){
+  if(mac)await new Promise(resolve=>setTimeout(resolve,Math.max(1,macOriginalCutoff-Date.now()+10)));
   const eligible=await roleStatus(await statusBody(newer));
   expect(eligible.status,await eligible.clone().text()).toBe(200); // linked publication survives its request TTL
   expect(await eligible.json()).toMatchObject({project_release_build:newer,release_descriptor_sha256:digest2,grant_expires_at_ms:d2.expires_at_ms,
@@ -413,7 +436,7 @@ it.each(["ios","ipados","watchos","macos"] as const)
  expect((await register(await makeAssertion(approvedChallenge,build))).status).toBe(403);
  const wrongRealm=await start(await pub("realm"));
  expect(wrongRealm.status).toBe(200);
- expect((await register(await makeAssertion(await wrongRealm.json() as Record<string,unknown>,newer,mac?2:3))).status).toBe(403);
+ expect((await register(await makeAssertion(await wrongRealm.json() as Record<string,unknown>,newer,sandbox?2:3))).status).toBe(403);
  // Introduce independently conflicting release bytes after the challenge.
  // Even a correct same-key/realm/build proof must not pass the final catalogue fence.
  const racingResponse=await start(await pub("ambiguous"));
@@ -451,7 +474,7 @@ it.each(["ios","ipados","watchos","macos"] as const)
  expect(accepted.status,JSON.stringify(ack)).toBe(200);
  expect(ack).toMatchObject({success:true,delegation_id:renew.delegation_id});
  expect((await register(winning)).status).toBe(403);
- if(mac){
+ if(mac||mobile){
   const linked=String(winning.challenge.publication_operation_id);
   expect((await roleStatus(await statusBody(newer,initialPublication))).status).toBe(403); // superseded published pair
   expect((await roleStatus(await statusBody(newer,linked))).status).toBe(200);

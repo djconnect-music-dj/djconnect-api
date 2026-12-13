@@ -258,6 +258,61 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
                        "extension_bundle_id": "dev.djconnect.ios.track-insight-widget",
                        "extension_executable_sha256": "3" * 64} | changes
 
+    def test_mobile_internal_widget_requires_reviewed_exact_host_pair(self):
+        pin = replace(self.pin, profiles=("ios_internal", "ios_widget_internal"))
+        def verify(*args):
+            return replace(self.verify(*args), profiles=pin.profiles)
+        for build in ("7800019", "8800031"):
+            self.descriptor = self.descriptor | {"build": build, "platform": "ios"}
+            ipad = self.descriptor | {"platform": "ipados"}
+            widget = self.widget(self.descriptor, profile="ios_widget_internal")
+            ipad_widget = widget | {"platform": "ipados"}
+            self.package(extra_descriptors=(ipad, widget, ipad_widget))
+            self.assertEqual(len(check_transport(self.read, 79, 2, pin, verify)[2]), 4)
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, self.pin, self.verify)
+            for extra in ((), (ipad, widget), (widget | {"app_attest_environment": "production"},),
+                          (widget | {"apns_environment": "production"},), (widget | {"roles": ["moments"]},),
+                          (widget | {"signed_executable_sha256": "9"*64},),
+                          (ipad, widget, ipad_widget | {"extension_executable_sha256": "8"*64})):
+                self.package(extra_descriptors=extra)
+                with self.assertRaises(ReleaseRejected):
+                    check_transport(self.read, 79, 2, pin, verify)
+
+    def test_internal_watch_stack_requires_own_review_and_one_signed_companion_tree(self):
+        pin = replace(self.pin, profiles=("ios_internal", "ios_widget_internal", "watch_widget_internal"))
+
+        def verify(*args):
+            return replace(self.verify(*args), profiles=pin.profiles)
+
+        for build in ("7800019", "8800031"):
+            self.descriptor = host = self.descriptor | {"build": build, "platform": "ios"}
+            widget = self.widget(host, profile="ios_widget_internal")
+            stack = self._watch_stack(host, profile="watch_widget_internal")
+            ipad = host | {"platform": "ipados"}
+            for extra in ((widget, stack), (widget, stack, ipad, widget | {"platform": "ipados"})):
+                self.package(extra_descriptors=extra)
+                self.assertIn(canonical(stack).decode("ascii"), check_transport(self.read, 79, 2, pin, verify)[2])
+                with self.assertRaises(ReleaseRejected):
+                    check_transport(self.read, 79, 2, pin, self.verify)
+            for extra in ((widget,), (stack,), (widget, self._watch_stack(host))):
+                self.package(extra_descriptors=extra)
+                with self.assertRaises(ReleaseRejected):
+                    check_transport(self.read, 79, 2, pin, verify)
+            for change in ({"apns_environment": "production"}, {"app_attest_environment": "production"},
+                           {"app_attest_signing_shape": "production"}, {"roles": ["watch_moments"]},
+                           {"signed_artifact_sha256": "9"*64}, {"build": "7411099"},
+                           {"extension_executable_sha256": widget["extension_executable_sha256"]},
+                           {"signed_executable_sha256": host["signed_executable_sha256"]},
+                           {"extension_bundle_id": widget["extension_bundle_id"]}):
+                self.package(extra_descriptors=(widget, stack | change))
+                with self.subTest(changed=change), self.assertRaises(ReleaseRejected):
+                    check_transport(self.read, 79, 2, pin, verify)
+            self.descriptor = ipad
+            self.package(extra_descriptors=(widget | {"platform": "ipados"}, stack))
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, verify)
+
     def _testflight_pin(self):
         return replace(self.pin, profiles=("ios_testflight", "ios_widget_testflight"))
 
