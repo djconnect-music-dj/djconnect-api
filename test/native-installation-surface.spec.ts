@@ -163,10 +163,10 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
-it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as const)
+it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watchos_internal"] as const)
 ("uses actual native first-key, protected project role and final Widget APNs fence (%s)",async lane=>{
- const internal=lane==="ios_internal"||lane==="ipados_internal";
- const platform=lane==="ios_internal"?"ios":lane==="ipados_internal"?"ipados":lane;
+ const internal=lane==="ios_internal"||lane==="ipados_internal"||lane==="watchos_internal";
+ const platform=lane==="ios_internal"?"ios":lane==="ipados_internal"?"ipados":lane==="watchos_internal"?"watchos":lane;
  const role=projectWidgetRole(platform,internal?"sandbox":undefined)!;
  const sandbox=role.apnsEnvironment==="sandbox";
  const build={ios:"7612391",ipados:"7843219",watchos:"9947821",macos:"8725831"}[platform];
@@ -256,7 +256,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as c
  if(!mac)expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
  if(!mac)await write(raw,Uint8Array.of(127),new AbortController().signal);
  const initialPublication=String(receipt.operation_id);
- const mobile=platform==="ios"||platform==="ipados";
+ const mobile=platform!=="macos";
  const statusBody=async(selectedBuild=build,publication=initialPublication,native=receipt,selectedMobile=mobile)=>{
   const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const proof=await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,
@@ -277,7 +277,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal"] as c
   const response=await roleStatus(input);
   const observed=await response.json<Record<string,unknown>>();
   expect(response.status,JSON.stringify(observed)).toBe(200);
-  expect(observed).toEqual({contract_version:1,role:"widgetkit",platform,project_release_build:build,apns_environment:realm,
+  expect(observed).toEqual({contract_version:1,role:platform==="watchos"?"watch_smart_stack":"widgetkit",platform,project_release_build:build,apns_environment:realm,
    app_attest_environment:role.appAttestEnvironment,first_key_receipt_sha256:await sha256Hex(canonical(receipt)),release_descriptor_sha256:digest,
    expires_at_ms:expect.any(Number),grant_expires_at_ms:d.expires_at_ms,publication_operation_id:initialPublication,nonce:input.nonce,
    prior_grant_binding:null,prior_source_binding:null});
