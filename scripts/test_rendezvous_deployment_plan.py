@@ -505,8 +505,7 @@ class PreparationTests(unittest.TestCase):
                     pinned[name] = change['after']
                     broker_files.append(name)
             for name, value in widget['reference_additions'].items():
-                self.assertNotIn(name, pinned)
-                pinned[name] = value
+                self.assertEqual(pinned[name], value)
                 broker_files.append(name)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],

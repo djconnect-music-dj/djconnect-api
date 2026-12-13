@@ -267,7 +267,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "1d53387c833b1559813269aee4e20d7756127c1722603bf07b9f3fcf04c1b06a",
+    "scripts/test_rendezvous_deployment_plan.py": "9d6158e24cf1efc99e26376f7def03d00f86b95849ee9a4381c3531f49989bd5",
     "src/native-push/project-release-catalog.ts": "f59fd61fb682ae32138c8af5c0368a1c4b7ddcd40851143dead54898545a4348",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -301,7 +301,7 @@
     "qualification/cross-runtime/check-compiled-edge-mount.mjs": "4187825ba8a6f3259aa1e2ec0bc910dba3bc64670ecfeb2ade2d779ff045f286",
     "docs/rendezvous/ask-recipient-source-delta-v1.json": "0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5",
     "migrations/0046_native_project_mobile_widget_internal.sql": "3aeb5dbe7bd0fb9d920e04a9c73ea634be0d1dd4b192bb088814db8faddaa286",
-    "docs/rendezvous/mobile-widget-source-delta-v1.json": "cf8e828df86b5f6042d06148a25a58ded45e5a7949cbb7607a3d7813d81ee296"
+    "docs/rendezvous/mobile-widget-source-delta-v1.json": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9"
   },
   "schema_version": 1,
   "secret_names": [
@@ -701,7 +701,7 @@
     "device_test_push_source_map_sha256": "edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10",
     "watch_broker_custody_delta_sha256": "59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b",
     "ask_recipient_delta_sha256": "0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5",
-    "mobile_widget_delta_sha256": "cf8e828df86b5f6042d06148a25a58ded45e5a7949cbb7607a3d7813d81ee296"
+    "mobile_widget_delta_sha256": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

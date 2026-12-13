@@ -1090,7 +1090,7 @@ async function askRecipientLayer(){
       sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
  return delta;
 }
-const mobileWidgetPath='docs/rendezvous/mobile-widget-source-delta-v1.json',mobileWidgetPin='cf8e828df86b5f6042d06148a25a58ded45e5a7949cbb7607a3d7813d81ee296';
+const mobileWidgetPath='docs/rendezvous/mobile-widget-source-delta-v1.json',mobileWidgetPin='4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9';
 const mobileWidgetChanged=[
  'src/native-push/installation-surface-enrol.ts',
  'src/native-push/project-mac-widget-role-status.ts',
