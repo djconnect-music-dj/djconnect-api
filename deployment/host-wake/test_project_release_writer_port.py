@@ -1,4 +1,6 @@
 import json
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -48,6 +50,37 @@ class WriterPort(unittest.TestCase):
             with self.assertRaises(ReleaseRejected):
                 port(_READBACK,["1"*64,'["' + "2"*64 + '"]'])
             receive.assert_not_called()
+
+    def test_production_gate_stays_separate_from_existing_reader(self):
+        path = Path(__file__).resolve().parents[2] / ".github/workflows/ingest-project-release.yml"
+        authorize, publish = path.read_text().split("  publish:\n", 1)
+        self.assertIn("environment: project-release-catalog-production", authorize)
+        self.assertNotIn("id-token", authorize)
+        self.assertIn("needs.authorize.outputs.enabled == 'true'", publish)
+        self.assertIn("environment: host-wake-distribution-catalog-production", publish)
+        self.assertIn("permission-actions: read", publish)
+        self.assertNotIn("D1_API_TOKEN", publish)
+        self.assertIn("HOST_WAKE_DISTRIBUTION_GITHUB_APP_PRIVATE_KEY", publish)
+        script = "\n".join(line[10:] for line in authorize.split("        run: |\n", 1)[1].splitlines())
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            for event, gate, digest, expected_status, expected_enabled in (
+                ("schedule", "0", "a" * 64, 0, False),
+                ("workflow_dispatch", "0", "a" * 64, 1, False),
+                ("schedule", "1", "invalid", 1, False),
+                ("schedule", "1", "a" * 64, 0, True),
+            ):
+                output.write_text("")
+                result = subprocess.run(["bash", "-c", script], env={
+                    "PATH": "/usr/bin:/bin",
+                    "GITHUB_EVENT_NAME": event,
+                    "GITHUB_OUTPUT": str(output),
+                    "PROJECT_RELEASE_CATALOG_WRITE_ENABLED": gate,
+                    "PROJECT_RELEASE_CATALOG_POLICY_SHA256": digest,
+                    "PROJECT_RELEASE_CATALOG_AUTHORITY": "b" * 64,
+                }, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, expected_status)
+                self.assertEqual("enabled=true" in output.read_text(), expected_enabled)
 
     def test_python_and_worker_use_identical_fixed_statements(self):
         source = (Path(__file__).resolve().parents[2] /

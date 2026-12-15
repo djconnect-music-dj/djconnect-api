@@ -14,9 +14,9 @@ describe("project release catalog publisher identity", () => {
   const when = now / 1000;
   const claims = {
    iss:"https://token.actions.githubusercontent.com",aud:await projectCatalogAudience(body),
-   sub:"repo:djconnect-music-dj/djconnect-api:environment:project-release-catalog-production",
+   sub:"repo:djconnect-music-dj/djconnect-api:environment:host-wake-distribution-catalog-production",
    repository:"djconnect-music-dj/djconnect-api",repository_id:"1275206655",repository_owner_id:"354616622",
-   environment:"project-release-catalog-production",workflow_ref:"djconnect-music-dj/djconnect-api/.github/workflows/ingest-project-release.yml@refs/heads/main",
+   environment:"host-wake-distribution-catalog-production",workflow_ref:"djconnect-music-dj/djconnect-api/.github/workflows/ingest-project-release.yml@refs/heads/main",
    ref:"refs/heads/main",ref_type:"branch",ref_protected:"true",runner_environment:"github-hosted",
    event_name:"schedule",workflow_sha:"a".repeat(40),sha:"a".repeat(40),run_id:"1234567",
    iat:when-1,nbf:when-1,exp:when+90,

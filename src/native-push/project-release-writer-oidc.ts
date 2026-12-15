@@ -4,7 +4,7 @@ import {parseStrictJson} from "../surface-push/wire";
 const issuer = "https://token.actions.githubusercontent.com";
 const endpoint = issuer + "/.well-known/jwks";
 const repository = "djconnect-music-dj/djconnect-api";
-const environment = "project-release-catalog-production";
+const environment = "host-wake-distribution-catalog-production";
 const branch = "refs/heads/main";
 const workflow = repository + "/.github/workflows/ingest-project-release.yml@" + branch;
 const id = /^[1-9][0-9]{0,19}$/;

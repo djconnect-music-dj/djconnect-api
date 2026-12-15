@@ -66,19 +66,19 @@
   },
   "effective_source_map_sha256": "dfa73a4225a8fac35313e4d490604394e73add916ac98f376e2218fb5cadbbba",
   "reference_additions": {
-    ".github/workflows/ingest-project-release.yml": "2fa1833fd3f8add263834fa181a2b03dd08240fea5de67c6a474f90a71bd0521",
+    ".github/workflows/ingest-project-release.yml": "91bedd88e0982c2051c86045518311760041d81b18ddfba5fb9b36685f5789e2",
     "deployment/host-wake/catch_up_project_releases.py": "cf0f8992d7d7665a717025e3fdd1360009688ba058a5470e375147df3a7e1830",
     "deployment/host-wake/ingest_project_release.py": "bdafc58b25bfc4744b1ddba9002fd7df8daf3d787346f5365277b62295f1243f",
     "deployment/host-wake/test_catch_up_project_releases.py": "d17786b11af10db61bf1438b2e576ee75cfda2d4c75447296603d715efba73bf",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7",
     "deployment/host-wake/approved-project-release-controllers.json": "51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5",
     "deployment/host-wake/project_release_writer_port.py": "666ff7d8c08eee75d8e63eb5f13b3719ae493427ad73432b2c7199c8ae942777",
-    "deployment/host-wake/test_project_release_writer_port.py": "250876c49272df9fc840d535ac0fdc2ee43dd66e62d88371a1059b0b091d9b89",
+    "deployment/host-wake/test_project_release_writer_port.py": "3b3d382909d9992e4a778441206f8797371fcf411e234b88ba77829fa14e0d1b",
     "src/native-push/project-release-writer-http.ts": "dc2105ca4d69a4a814392b7af2e6ac8a5534044a732a22f2d5e0e35625bea5ac",
-    "src/native-push/project-release-writer-oidc.ts": "812c0b4f09d7e0dd404864243c0023e8ff4e42a2e2c75c090d30288b983fbfac",
+    "src/native-push/project-release-writer-oidc.ts": "0f375800dc3969dda145a9e51c814c193b85c65aadc85edea2de9734f07f1e99",
     "src/native-push/project-release-writer-storage.ts": "5aaff21231fa87e6fe6c3c9552bfee045510196b32278d1185891d8e4721d75b",
     "test/project-release-writer-http.spec.ts": "ebfb6b77e8b9f48841bd4ea68c02ac96c82d6ce498a06446e285bfc8f1cb7542",
-    "test/project-release-writer-oidc.spec.ts": "5013c694353959636b048d57928215459b4ac5e2ea9da4294020973cd0f9542f"
+    "test/project-release-writer-oidc.spec.ts": "cf3508aaac929fd99be9150c5c67dfe8933bf126c864a70e58e9f0ca3c02de7d"
   },
   "reference_changes": {
     "deployment/host-wake/project_release_actions_evidence.py": {
