@@ -770,7 +770,7 @@ class PreparationTests(unittest.TestCase):
             self.assertEqual(v.digest(v.read_before_mobile_widget(name)), pin)
         for name, change in forward['changes'].items():
             self.assertEqual(current[name], change['after'])
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_intake_history_retention(name)), change['after'])
             self.assertEqual(v.digest(v.read_before_apple_project_intake(name)), change['before'])
             current[name] = change['before']
         self.assertEqual(v.source_map_digest(current), forward['baseline_source_map_sha256'])

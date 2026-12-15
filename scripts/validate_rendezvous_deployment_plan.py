@@ -3499,7 +3499,7 @@ def ask_recipient_delta():
 
 
 MOBILE_PROJECT_RELEASE_PATH = 'docs/rendezvous/mobile-project-release-source-delta-v1.json'
-MOBILE_PROJECT_RELEASE_PIN = 'd77d0aa3403185cb6f0e0f5e4f322a7aafff96d2bfe47e022449cdbe6e36efd5'
+MOBILE_PROJECT_RELEASE_PIN = 'dce03b45f05df0c58c47c5c43bb7e06dcb9e8d9655e8963cc88793c9bd2a8442'
 MOBILE_PROJECT_RELEASE_SOURCES = ('src/host-wake-receiving/ordinary-distribution.ts', 'src/live-activity/ordinary-dispatch-support.ts', 'src/live-activity/ordinary-end.ts', 'src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-target.ts', 'src/live-activity/ordinary-update.ts', 'src/native-push/paired-transport.ts', 'src/native-push/project-release-runtime.ts', 'src/ordinary-alerts/delivery.ts', 'src/ordinary-alerts/paired-authority.ts', 'src/watch-moment/outbound-proof.ts')
 MOBILE_PROJECT_RELEASE_REFS = ('scripts/test_rendezvous_deployment_plan.py', 'src/native-push/project-release-catalog.ts', 'test/apple-project-release-catalog.spec.ts', 'test/ordinary-activitykit-target.spec.ts')
 MOBILE_PROJECT_RELEASE_ADDITIONS = ('.github/workflows/ingest-project-release.yml', 'deployment/host-wake/ingest_project_release.py', 'deployment/host-wake/test_ingest_project_release.py')
