@@ -1,24 +1,45 @@
+import io
 import json
 import subprocess
 import tempfile
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from urllib.request import Request
 from urllib.parse import parse_qs, urlsplit
 
 from ingest_project_release import _READBACK
 from project_release_catalog_writer import _WRITE
-from project_release_writer_port import catalog_writer_port
+from project_release_writer_port import _get_json, catalog_writer_port
 from verified_iphone_release import ReleaseRejected, canonical, sha256
 
 
 class WriterPort(unittest.TestCase):
+    def test_http_rejection_reports_only_fixed_category(self):
+        for destination, status, expected in (
+            ("issuer", 401, "project_catalog_issuer_rejected"),
+            ("relay", 403, "project_catalog_relay_forbidden"),
+            ("relay", 503, "project_catalog_relay_rejected"),
+        ):
+            with self.subTest(destination=destination, status=status):
+                request = Request("https://example.test")
+                body = io.BytesIO(b"private response data")
+                error = HTTPError(request.full_url, status, "private reason", {}, body)
+                opener = Mock()
+                opener.open.side_effect = error
+                with self.assertRaisesRegex(ReleaseRejected, "^" + expected + "$"):
+                    _get_json(opener, request, 1024, destination)
+                self.assertTrue(body.closed)
+
     def test_exact_body_uses_a_fresh_audience_and_sends_only_supported_operations(self):
         requests = []
         authority = "1" * 64
         digest = "2" * 64
 
-        def receive(_opener, request, _limit):
+        def receive(opener, request, _limit, destination):
+            self.assertEqual(opener.addheaders, [("User-Agent", "DJConnect-Project-Release-Catalog/1.0")])
+            self.assertEqual(destination, "issuer" if request.get_method() == "GET" else "relay")
             requests.append(request)
             if request.get_method() == "GET":
                 self.assertEqual(request.headers["Authorization"], "Bearer " + "T" * 20)

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import sys
 
-from project_release_writer_port import catalog_writer_port
+from project_release_writer_port import TRANSPORT_REJECTION_CATEGORIES, catalog_writer_port
 from project_release_actions_evidence import (INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES,
                                               INTERNAL_WATCH_STACK_PROFILES,
                                               MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
@@ -102,7 +102,13 @@ def main():
             digests = publish_attempt(approved[args.scope], args.run, args.attempt, read=project_release_github_read, query=query)
             result = {"run": args.run, "attempt": args.attempt, "descriptor_digests": digests,
                       "production_readback": True}
-    except (ReleaseRejected, OSError):
+    except ReleaseRejected as error:
+        # Keep server responses, download metadata and credentials out of Actions logs.
+        category = str(error)
+        if category in TRANSPORT_REJECTION_CATEGORIES:
+            sys.exit(f"Protected project release publication did not confirm ({category})")
+        sys.exit("Protected project release publication did not confirm")
+    except OSError:
         sys.exit("Protected project release publication did not confirm")
     print(canonical(result).decode("ascii"))
 
