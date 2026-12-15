@@ -240,9 +240,9 @@
     ".github/workflows/local-native-qualification.yml": "e19720ea4a416ef1e0370594eaedad17bc4bdb931e0d1f96b5191f53dd750624",
     ".github/workflows/watch-machine-assembly-artifact.yml": "65788f8ce35178a2007a639c9fc7842e8c10eb277fc7ba236fac41a5442c1fd9",
     "deployment/host-wake/PROJECT_RELEASE_ACTIONS_BRIDGE.md": "478c504f25598b20832a35e7312fbaeabccddcf7966b86005752418e993b5b46",
-    "deployment/host-wake/project_release_actions_evidence.py": "e041791dca77f0c5158fdf10b99ef70778e6c602a9437b15666beefe988b513e",
+    "deployment/host-wake/project_release_actions_evidence.py": "1173e4fa6deda2dbc34540e7708402307dd2a5e0de9f891a88b7b9335d6f408d",
     "deployment/host-wake/test_ordinary_signed_distribution.py": "f241b14e0b74e0f3cf92258912ccbe08952bbe8e8fb521bd53a3059ad56954c5",
-    "deployment/host-wake/test_project_release_actions_evidence.py": "c7a60e3eddd3d04b3d288e8d0541f74b9b79acd9259eb3d05d80616d16ca6a59",
+    "deployment/host-wake/test_project_release_actions_evidence.py": "5e728d8f26e3d18741086bffc546bfc8f9254157f3cfbfc6680214261cc42e07",
     "deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md": "4e78b7f30f27c560484e8ebea28048948eb4d2065f4b9e6e798801c046f7d088",
     "deployment/watch-lifecycle/package-watch-machine.mjs": "b9395c5913d0027b8a68ead4bd638cecf86ba4ab9f73f444a30275999f133f85",
     "deployment/watch-lifecycle/watch-machine-assembly-plan-v1.json": "0b16149d711c0a3cd230247a2477bb8bbb4b8e59cc2a004e494486d7256ce1bb",
@@ -307,7 +307,7 @@
     ".github/workflows/ingest-project-release.yml": "48fb782454b89b9a3016e7260f4926255b5efd9a27fa58b692ecceb9c783d21f",
     "deployment/host-wake/ingest_project_release.py": "b60b8b1d2c565256627d1cf24481529509a61b0696559c0f0d430dfa93e31bf6",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7",
-    "docs/rendezvous/mobile-project-release-source-delta-v1.json": "43068b1143c8f6279f81b3218e00b1e9797e81bdf2b2988ff0d9644b16ec4278"
+    "docs/rendezvous/mobile-project-release-source-delta-v1.json": "337354942301fb27dac8b9fc3c7e92c4546ee7eb70f9469f21b6cf052f406bb1"
   },
   "schema_version": 1,
   "secret_names": [
@@ -709,7 +709,7 @@
     "ask_recipient_delta_sha256": "0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5",
     "mobile_widget_delta_sha256": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9",
     "internal_watch_delta_sha256": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
-    "mobile_project_release_delta_sha256": "43068b1143c8f6279f81b3218e00b1e9797e81bdf2b2988ff0d9644b16ec4278"
+    "mobile_project_release_delta_sha256": "337354942301fb27dac8b9fc3c7e92c4546ee7eb70f9469f21b6cf052f406bb1"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

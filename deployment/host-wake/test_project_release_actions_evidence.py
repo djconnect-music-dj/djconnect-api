@@ -462,6 +462,11 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
             self.package(extra_descriptors=(widget, stack, moment | changes))
             with self.subTest(changes=changes), self.assertRaises(ReleaseRejected):
                 check_transport(self.read, 79, 2, pin, verify)
+        ipad_host = host | {"platform": "ipados"}
+        ipad_widget = widget | {"platform": "ipados"}
+        self.package(extra_descriptors=(widget, stack, moment, ipad_host, ipad_widget))
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, pin, verify)
         for incomplete in ((widget, stack), (widget, moment), (stack, moment)):
             self.package(extra_descriptors=incomplete)
             with self.assertRaises(ReleaseRejected):

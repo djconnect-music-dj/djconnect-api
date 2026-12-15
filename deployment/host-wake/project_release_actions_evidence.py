@@ -210,7 +210,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     raw = evidence["descriptors"]
     scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
                  TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4,
-                 INTERNAL_WATCH_STACK_PROFILES: 5, INTERNAL_NATIVE_WATCH_PROFILES: 1, INTERNAL_PAIRED_WATCH_PROFILES: 6}
+                 INTERNAL_WATCH_STACK_PROFILES: 5, INTERNAL_NATIVE_WATCH_PROFILES: 1, INTERNAL_PAIRED_WATCH_PROFILES: 4}
     require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
@@ -284,7 +284,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
                 "unbound_watch_smart_stack_companion")
     if policy.profiles == INTERNAL_PAIRED_WATCH_PROFILES:
         stack = watch["watchos"]
-        require(native_watch is not None
+        require(set(hosts) == {"ios"} and native_watch is not None
                 and all(native_watch[key] == stack[key] for key in ("build", "source_sha", "expires_at_ms", "signed_executable_sha256"))
                 and native_watch["signed_artifact_sha256"] != stack["signed_artifact_sha256"],
                 "unbound_native_watch_moments_companion")
