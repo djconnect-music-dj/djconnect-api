@@ -38,6 +38,9 @@ jobs:
       github.repository_id == '1275206655' &&
       github.ref == 'refs/heads/main' && github.ref_protected
     environment: project-release-catalog-production
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -93,8 +96,6 @@ jobs:
         if: steps.activation.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
-          PROJECT_RELEASE_CATALOG_D1_API_TOKEN: ${{ secrets.PROJECT_RELEASE_CATALOG_D1_API_TOKEN }}
-          PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID: ${{ vars.PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           args=(--approved-policies "$POLICY")
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then

@@ -106,6 +106,8 @@ function decode(raw: string, now: number): Descriptor {
   source_sha:d.source_sha,signed_artifact_sha256:d.signed_artifact_sha256,signed_executable_sha256:d.signed_executable_sha256,extension_executable_sha256:typeof extension==="string"?extension:null,
   apns_environment:p.apns,app_attest_environment:p.attest,roles:Object.freeze([...roles]),activitykit_playback_update_scope:hasPlayback?PROJECT_ACTIVITY_PLAYBACK_SCOPE:null,expires_at_ms:expires});
 }
+export {decode as decodeProjectReleaseDescriptor};
+
 export function projectReleaseProvenanceBytes(rawDescriptor: string): Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([domain,rawDescriptor])));
 }

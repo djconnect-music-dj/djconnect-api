@@ -886,6 +886,12 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(v.digest(historical), v.ordinary_apple_push_production_delta()['reference_additions'][name])
         self.assertNotIn('ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED', profile['vars'])
         profile['vars']['ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED'] = '1'
+        self.assertEqual(v.decode(v.read_before_mobile_project_release(name)), profile)
+        policies = v.decode(v.safe_path('deployment/host-wake/approved-project-release-controllers.json').read_bytes())
+        self.assertEqual(set(policies['scopes']), {'mobile', 'paired-watch-moments', 'mac'})
+        authority, = {entry['authority'] for entry in policies['scopes'].values()}
+        self.assertRegex(authority, r'^[0-9a-f]{64}$')
+        profile['vars']['PROJECT_RELEASE_CATALOG_AUTHORITY'] = authority
         self.assertEqual(v.decode(v.safe_path(name).read_bytes()), profile)
         self.assertEqual(self.plan['reference_hashes'][name], v.digest(v.safe_path(name).read_bytes()))
         self.assertIs(v.validate(self.plan)['activation_allowed'], False)
