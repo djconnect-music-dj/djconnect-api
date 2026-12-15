@@ -65,3 +65,70 @@ export function projectMacRenewalExpirySQL(authority:string|undefined) {
  THEN (SELECT q.expires_at ${scoped(authority)} AND q.descriptor_digest=p.distribution_receipt_sha256 LIMIT 1)
  ELSE p.evidence_expires_at_ms END` : "p.evidence_expires_at_ms";
 }
+
+const mobileBundle = "dev.djconnect.ios";
+const mobileUnavailable = "ordinary_mobile_development_distribution_unavailable";
+
+function mobileScope(authority: string) {
+ need(digest.test(authority), mobileUnavailable, 503);
+ return `FROM apple_project_push_releases q
+ WHERE q.authority='${authority}' AND q.profile='ios_internal'
+ AND q.platform IN ('ios','ipados') AND q.bundle='${mobileBundle}'
+ AND q.retired=0 AND q.expires_at>${nowSQL}
+ AND json_extract(q.descriptor,'$.apns_environment')='sandbox'
+ AND json_extract(q.descriptor,'$.app_attest_environment')='development'
+ AND json_extract(q.descriptor,'$.roles') IN ('["ask_dj","moments"]','["ask_dj","live_activity","moments"]')
+ AND NOT EXISTS(SELECT 1 FROM apple_project_push_release_revoked_authorities r WHERE r.authority=q.authority)
+ AND NOT EXISTS(SELECT 1 FROM apple_project_push_releases o
+  WHERE o.authority=q.authority AND o.profile=q.profile AND o.bundle=q.bundle AND o.build=q.build
+   AND o.platform IN ('ios','ipados') AND o.retired=0 AND o.expires_at>${nowSQL}
+   AND (o.source<>q.source OR (o.platform=q.platform AND o.family<>q.family)))`;
+}
+
+export function projectMobileRowsSQL(authority: string) {
+ return `SELECT q.descriptor_digest AS signed_receipt_sha256,q.build,'sandbox' AS apns_environment
+ ${mobileScope(authority)}`;
+}
+
+/** Catalog membership is common to the neutral mobile bundle. Channel readers
+ * still independently qualify the actual platform, session and recipient. */
+export function projectMobileCatalogSQL(authority: string) {
+ return `FROM (SELECT q.descriptor_digest AS signed_receipt_sha256,q.build
+     ${mobileScope(authority)}) d WHERE ?='sandbox'`;
+}
+
+export function projectMobilePairedSQL(authority: string) {
+ return `(json_extract(p.original_json,'$.client_type')='ios'
+ AND json_extract(p.original_json,'$.apns_environment')='sandbox'
+ AND EXISTS(SELECT 1 ${mobileScope(authority)} AND q.descriptor_digest=p.distribution_receipt_sha256))`;
+}
+
+export function projectMobilePairedExpirySQL(authority: string) {
+ return `(SELECT q.expires_at ${mobileScope(authority)}
+ AND q.descriptor_digest=p.distribution_receipt_sha256 LIMIT 1)`;
+}
+
+export async function selectProjectMobileDistribution(
+ db: D1Database, authority: string, signedBuild: string, signal: AbortSignal,
+ retainedDigest?: string,
+) {
+ need(/^[1-9][0-9]{0,19}$/.test(signedBuild) && !signal.aborted &&
+   (retainedDigest === undefined || digest.test(retainedDigest)), mobileUnavailable, 503);
+ const rows = await db.prepare(`SELECT q.platform,q.descriptor_digest,q.expires_at
+  ${mobileScope(authority)} AND q.build=? AND (? IS NULL OR q.descriptor_digest=?)
+  ORDER BY q.platform,q.descriptor_digest LIMIT 2`)
+  .bind(signedBuild, retainedDigest ?? null, retainedDigest ?? null)
+  .all<{platform: "ios" | "ipados"; descriptor_digest: string; expires_at: number}>();
+ const row = rows.results[0];
+ need(!signal.aborted && row && (!rows.results[1] || rows.results[1].platform !== row.platform),
+      mobileUnavailable, 503);
+ const scope = {profile:"ios_internal", platform:row.platform, bundleId:mobileBundle, signedBuild,
+                apnsEnvironment:"sandbox", appAttestEnvironment:"development"} as const;
+ for (const role of ["ask_dj", "moments"] as const) {
+  const membership = await readProjectReleaseMembership(db, {...scope, role}, signal, authority);
+  need(membership.descriptorDigest === row.descriptor_digest && membership.expiresAtMs === row.expires_at,
+       mobileUnavailable, 503);
+ }
+ need(!signal.aborted && Date.now() < row.expires_at, mobileUnavailable, 503);
+ return {signedEnvironmentReceiptSha256: row.descriptor_digest, projectExpiry: row.expires_at};
+}

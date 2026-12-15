@@ -1,3 +1,4 @@
+import {projectMobileCatalogSQL, selectProjectMobileDistribution} from "../src/native-push/project-release-runtime";
 import {env} from "cloudflare:test";
 import {beforeAll,beforeEach,describe,expect,it} from "vitest";
 import labSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
@@ -87,6 +88,34 @@ describe("Unmounted generic Apple project-release receiver using real Worker D1"
    expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject(result);
   }
   expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:2});
+ });
+ it("binds neutral mobile enrollment to an admitted application build in sandbox",async()=>{
+  const authority = "e".repeat(64);
+  const base={...descriptor("ios_internal","9876506"),roles:["ask_dj","moments"]};
+  const intake=fixturePort(base.profile,undefined,authority);
+  const raw=canonical(base);
+  const result=await intake(raw,await sign(raw),signal());
+  const selected=await selectProjectMobileDistribution(env.DB,authority,base.build,signal());
+  expect(selected.signedEnvironmentReceiptSha256).toBe(result.descriptorDigest);
+  expect(selected.projectExpiry).toBe(base.expires_at_ms);
+  const catalog=projectMobileCatalogSQL(authority);
+  expect(await env.DB.prepare(`SELECT d.build ${catalog} AND d.signed_receipt_sha256=?`)
+   .bind("sandbox",result.descriptorDigest).first()).toEqual({build:base.build});
+  expect(await env.DB.prepare(`SELECT d.build ${catalog} AND d.signed_receipt_sha256=?`)
+   .bind("production",result.descriptorDigest).first()).toBeNull();
+  await expect(selectProjectMobileDistribution(env.DB,authority,base.build,signal(),"f".repeat(64))).rejects.toThrow();
+  await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities(authority) VALUES (?)")
+   .bind(authority).run();
+  await expect(selectProjectMobileDistribution(env.DB,authority,base.build,signal())).rejects.toThrow();
+ });
+ it("refuses a neutral match when iPhone and iPad rows disagree about the source",async()=>{
+  const base={...descriptor("ios_internal","9876507"),roles:["ask_dj","moments"]};
+  const intake=fixturePort(base.profile);
+  for(const entry of [base,{...base,platform:"ios",source_sha:"d".repeat(40)}]) {
+   const raw=canonical(entry);
+   await intake(raw,await sign(raw),signal());
+  }
+  await expect(selectProjectMobileDistribution(env.DB,labAuthority,base.build,signal())).rejects.toThrow();
  });
  it("keeps the development Watch complication separate from TestFlight, mobile and Watch alerts",async()=>{
   const base=descriptor("watch_widget_internal","9876501"), intake=fixturePort(base.profile);
