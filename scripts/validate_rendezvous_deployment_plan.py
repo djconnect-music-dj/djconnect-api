@@ -3498,6 +3498,37 @@ def ask_recipient_delta():
     return delta
 
 
+MOBILE_PROJECT_RELEASE_PATH = 'docs/rendezvous/mobile-project-release-source-delta-v1.json'
+MOBILE_PROJECT_RELEASE_PIN = '337354942301fb27dac8b9fc3c7e92c4546ee7eb70f9469f21b6cf052f406bb1'
+MOBILE_PROJECT_RELEASE_SOURCES = ('src/host-wake-receiving/ordinary-distribution.ts', 'src/live-activity/ordinary-dispatch-support.ts', 'src/live-activity/ordinary-end.ts', 'src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-target.ts', 'src/live-activity/ordinary-update.ts', 'src/native-push/paired-transport.ts', 'src/native-push/project-release-runtime.ts', 'src/ordinary-alerts/delivery.ts', 'src/ordinary-alerts/paired-authority.ts', 'src/watch-moment/outbound-proof.ts')
+MOBILE_PROJECT_RELEASE_REFS = ('deployment/host-wake/project_release_actions_evidence.py', 'deployment/host-wake/test_project_release_actions_evidence.py', 'scripts/test_rendezvous_deployment_plan.py', 'src/native-push/project-release-catalog.ts', 'test/apple-project-release-catalog.spec.ts', 'test/ordinary-activitykit-target.spec.ts')
+MOBILE_PROJECT_RELEASE_ADDITIONS = ('.github/workflows/ingest-project-release.yml', 'deployment/host-wake/ingest_project_release.py', 'deployment/host-wake/test_ingest_project_release.py')
+SOURCE_PROVENANCE['mobile_project_release_delta_sha256'] = MOBILE_PROJECT_RELEASE_PIN
+
+
+def mobile_project_release_delta():
+    delta = pinned_working_proof(MOBILE_PROJECT_RELEASE_PATH, MOBILE_PROJECT_RELEASE_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == '01e80a352addf2ff5da7e5a2590853fe9426c260'
+            and set(delta['changes']) == set(MOBILE_PROJECT_RELEASE_SOURCES)
+            and set(delta['reference_changes']) == set(MOBILE_PROJECT_RELEASE_REFS)
+            and set(delta['reference_additions']) == set(MOBILE_PROJECT_RELEASE_ADDITIONS))
+    return delta
+
+
+def read_before_mobile_project_release(name):
+    raw = safe_path(name).read_bytes()
+    if name not in MOBILE_PROJECT_RELEASE_SOURCES + MOBILE_PROJECT_RELEASE_REFS:
+        return raw
+    delta = mobile_project_release_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
 INTERNAL_WATCH_PATH = 'docs/rendezvous/internal-watch-source-delta-v1.json'
 INTERNAL_WATCH_PIN = '858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a'
 INTERNAL_WATCH_CHANGED = (
@@ -3523,7 +3554,7 @@ def internal_watch_delta():
 
 
 def read_before_internal_watch(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_mobile_project_release(name)
     if name not in INTERNAL_WATCH_CHANGED:
         return raw
     delta = internal_watch_delta()
@@ -4514,6 +4545,17 @@ def baseline():
     require(source_map_digest(sources) == native_watch['effective_source_map_sha256'])
     refs[INTERNAL_WATCH_PATH] = INTERNAL_WATCH_PIN
     for name, value in native_watch['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    project = mobile_project_release_delta()
+    require(source_map_digest(sources) == project['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in project[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mobile_project_release(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == project['effective_source_map_sha256'])
+    refs[MOBILE_PROJECT_RELEASE_PATH] = MOBILE_PROJECT_RELEASE_PIN
+    for name, value in project['reference_additions'].items():
         require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
         refs[name] = value
     return sources, refs

@@ -435,6 +435,43 @@ class ProjectReleaseActionsEvidence(unittest.TestCase):
             with self.assertRaises(ReleaseRejected):
                 check_transport(self.read, 79, 2, pin, verifier)
 
+    def test_paired_watch_proves_moments_and_smart_stack_independently(self):
+        from project_release_actions_evidence import INTERNAL_PAIRED_WATCH_PROFILES, INTERNAL_WATCH_STACK_PROFILES
+
+        pin = replace(self.pin, profiles=INTERNAL_PAIRED_WATCH_PROFILES)
+        def verify(*coordinates):
+            return replace(self.verify(*coordinates), profiles=pin.profiles)
+
+        self.descriptor = host = self.descriptor | {"platform": "ios", "build": "9170932"}
+        widget = self.widget(host, profile="ios_widget_internal")
+        stack = self._watch_stack(host, profile="watch_widget_internal")
+        moment = self._watch_moments(host, profile="watch_moments_internal",
+                                     signed_app_attest_environment_marker="development",
+                                     signed_artifact_sha256="9" * 64)
+        self.package(extra_descriptors=(widget, stack, moment))
+        self.assertIn(canonical(moment).decode("ascii"), check_transport(self.read, 79, 2, pin, verify)[2])
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, pin, self.verify)
+        stack_pin = replace(pin, profiles=INTERNAL_WATCH_STACK_PROFILES)
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, stack_pin, lambda *args: replace(verify(*args), profiles=stack_pin.profiles))
+        for changes in ({"signed_executable_sha256": "6" * 64}, {"build": "9170933"},
+                        {"expires_at_ms": moment["expires_at_ms"] + 1}, {"roles": ["watch_smart_stack"]},
+                        {"signed_artifact_sha256": stack["signed_artifact_sha256"]},
+                        {"signed_app_attest_environment_marker": "production"}):
+            self.package(extra_descriptors=(widget, stack, moment | changes))
+            with self.subTest(changes=changes), self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, verify)
+        ipad_host = host | {"platform": "ipados"}
+        ipad_widget = widget | {"platform": "ipados"}
+        self.package(extra_descriptors=(widget, stack, moment, ipad_host, ipad_widget))
+        with self.assertRaises(ReleaseRejected):
+            check_transport(self.read, 79, 2, pin, verify)
+        for incomplete in ((widget, stack), (widget, moment), (stack, moment)):
+            self.package(extra_descriptors=incomplete)
+            with self.assertRaises(ReleaseRejected):
+                check_transport(self.read, 79, 2, pin, verify)
+
     def test_watch_moments_exact_sealed_evidence_only_with_distinct_authority(self):
         from project_release_actions_evidence import TESTFLIGHT_NATIVE_WATCH_PROFILES
 

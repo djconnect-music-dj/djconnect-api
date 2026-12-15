@@ -1,0 +1,93 @@
+"""Publish one approved Apple signing attempt and independently read back its rows."""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+from ingest_ordinary_distributions import catalog_query_port
+from project_release_actions_evidence import (INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES,
+                                              INTERNAL_WATCH_STACK_PROFILES,
+                                              MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
+from project_release_catalog_canary import load_approved_policy
+from project_release_catalog_writer import ingest_exact_project_release
+from verified_iphone_release import ReleaseRejected, canonical, decode, fits, project_release_github_read, require, sha256
+
+APPROVED_PROFILES_BY_SCOPE = {
+    "mobile": MOBILE_WIDGET_PROFILES,
+    "paired-watch": INTERNAL_WATCH_STACK_PROFILES,
+    "paired-watch-moments": INTERNAL_PAIRED_WATCH_PROFILES,
+    "mac": MAC_WIDGET_PROFILES,
+    "watch-moments": INTERNAL_NATIVE_WATCH_PROFILES,
+}
+
+
+def load_approved_scope(raw, trusted_digest, scope, expected_authority):
+    require(fits(trusted_digest, r"[a-f0-9]{64}") and len(raw) <= 131072 and sha256(raw) == trusted_digest,
+            "project_release_catalog_registry_digest_mismatch")
+    registry = decode(raw)
+    require(set(registry) == {"version", "scopes"} and type(registry["version"]) is int
+            and registry["version"] == 1 and isinstance(registry["scopes"], dict),
+            "project_release_catalog_registry_invalid")
+    entries = registry["scopes"]
+    require(set(entries) <= APPROVED_PROFILES_BY_SCOPE.keys() and scope in entries
+            and fits(expected_authority, r"[a-f0-9]{64}"), "project_release_catalog_scope_unapproved")
+    approved = {}
+    for name, entry in entries.items():
+        data = canonical(entry)
+        candidate = load_approved_policy(data, sha256(data))
+        require(candidate.authority == expected_authority
+                and candidate.controller.release_policy.profiles == APPROVED_PROFILES_BY_SCOPE[name],
+                "project_release_catalog_scope_policy_mismatch")
+        approved[name] = candidate
+    return approved[scope]
+
+
+_READBACK = """
+SELECT descriptor_digest FROM apple_project_push_releases
+WHERE authority=?1 AND retired=0
+ AND expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+ AND descriptor_digest IN (SELECT value FROM json_each(?2))
+ AND NOT EXISTS (
+   SELECT 1 FROM apple_project_push_release_revoked_authorities WHERE authority=?1
+ )
+ORDER BY descriptor_digest
+"""
+
+
+def publish_attempt(approved, run, attempt, *, read, query):
+    require(type(run) is int and run > 0 and type(attempt) is int and attempt > 0,
+            "project_release_catalog_invalid_attempt")
+    digests = ingest_exact_project_release(approved, run, attempt, read=read, query=query)
+    actual = query(_READBACK, [approved.authority, canonical(digests).decode("ascii")])
+    require(actual == [{"descriptor_digest": digest} for digest in digests],
+            "project_release_catalog_readback_mismatch")
+    return digests
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--approved-policies", required=True, type=Path)
+    parser.add_argument("--scope", required=True, choices=APPROVED_PROFILES_BY_SCOPE)
+    parser.add_argument("--run", required=True, type=int)
+    parser.add_argument("--attempt", required=True, type=int)
+    args = parser.parse_args()
+    try:
+        # Keep the D1 write credential out of the GitHub subprocess environment.
+        token = os.environ.pop("PROJECT_RELEASE_CATALOG_D1_API_TOKEN", None)
+        require(os.environ.get("PROJECT_RELEASE_CATALOG_WRITE_ENABLED") == "1"
+                and bool(os.environ.get("GH_TOKEN")), "project_release_catalog_write_disabled")
+        with args.approved_policies.open("rb") as source:
+            approved = load_approved_scope(source.read(131073),
+                os.environ.get("PROJECT_RELEASE_CATALOG_POLICY_SHA256"), args.scope,
+                os.environ.get("PROJECT_RELEASE_CATALOG_AUTHORITY"))
+        query = catalog_query_port(os.environ.get("PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID"), token)
+        digests = publish_attempt(approved, args.run, args.attempt, read=project_release_github_read, query=query)
+    except (ReleaseRejected, OSError):
+        sys.exit("Protected project release publication did not confirm")
+    print(canonical({"run": args.run, "attempt": args.attempt, "descriptor_digests": digests,
+                     "production_readback": True}).decode("ascii"))
+
+
+if __name__ == "__main__":
+    main()

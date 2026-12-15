@@ -1,6 +1,8 @@
+import {projectMobileActivityRowsSQL, projectReleaseAuthority} from "../native-push/project-release-runtime";
+import {readProjectMobileActivityDistribution} from "../native-push/project-release-catalog";
 import {base64Decode,base64Encode} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
-import {ordinaryPairedMobileDistributionSQL,selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
+import {pairedMobileReleaseEligibilitySQL,selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
 import {openRealmProvider} from "../surface-push/realm-provider";
 import {need} from "../surface-push/wire";
 import type {ApnsEnvironment,AppEnv} from "../types";
@@ -54,6 +56,7 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
   if (!current()) return unavailable();
   try {
    const db=snapshot.DB;
+   const authority=projectReleaseAuthority(snapshot);
    const providers=Object.freeze({
     sandbox:selectedProvider("sandbox",snapshot.ORDINARY_ACTIVITYKIT_SANDBOX_APNS_KEY_ID,snapshot.ORDINARY_ACTIVITYKIT_SANDBOX_APNS_PRIVATE_KEY),
     production:selectedProvider("production",snapshot.ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_KEY_ID,snapshot.ORDINARY_ACTIVITYKIT_PRODUCTION_APNS_PRIVATE_KEY),
@@ -75,9 +78,18 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
     const candidate=await window.run(()=>db.prepare(`SELECT build FROM ordinary_host_wake_distributions
      WHERE bundle_id=? AND team_id=? AND apns_environment=? AND ${family}=1 AND retired=0
      ORDER BY length(run_id) DESC, run_id DESC LIMIT 1`).bind(bundle,team,realm).first<{build:string}>());
-    need(candidate && current());
-    await window.run(()=>selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:realm},
-     assertedBundleVersion:candidate.build,expiresAt:window.expiresAt}));
+    need(current());
+    if (candidate) {
+     await window.run(()=>selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:realm},
+      assertedBundleVersion:candidate.build,expiresAt:window.expiresAt}));
+    } else {
+     need(realm==="sandbox" && authority);
+     const project=await window.run(()=>db.prepare(`SELECT build FROM (${projectMobileActivityRowsSQL(authority)})
+      WHERE project_platform=? ORDER BY length(build) DESC, build DESC LIMIT 1`).bind(platform).first<{build:string}>());
+     need(project);
+     await window.run(()=>readProjectMobileActivityDistribution(db,platform,project.build,authority,
+      window.expiresAt,window.signal));
+    }
     const provider=openRealmProvider(realm, configuration, () => window.check());
     try {await window.run(()=>provider.authorizeProvider());}
     finally {provider.close();}
@@ -104,7 +116,7 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
       AND json_extract(p.receipt_json,'$.pairing_generation')=p.pairing_generation
       AND json_extract(p.receipt_json,'$.evidence_expires_at_ms')=p.evidence_expires_at_ms
       AND json_extract(p.receipt_json,'$.client_type')='ios' AND json_extract(p.receipt_json,'$.apns_environment')=?
-      AND ${ordinaryPairedMobileDistributionSQL}`)
+      AND ${pairedMobileReleaseEligibilitySQL(authority)}`)
       .bind(credential.id,credential.token_hash,credential.ha_install_id,transport,realm).first());
      need(await ownPair());
      await admitRealm(platform,realm,window);
@@ -123,14 +135,14 @@ export function dispatchOrdinaryActivityKitRequest(request:Request,environment:u
     } finally {window.close();}
    }
    if (path.startsWith(ACTIVITY_TARGET_PREFIX)) {
-    return await createOrdinaryActivityTargetHttp(db,encryptionKey,current,admitRealm)(request) ?? unavailable();
+    return await createOrdinaryActivityTargetHttp(db,encryptionKey,current,admitRealm,Date.now,authority)(request) ?? unavailable();
    }
    if (path===ACTIVITY_UPDATE_PATH || path===ACTIVITY_UPDATE_PATH+"/challenge" ||
        path===ACTIVITY_PLAYBACK_UPDATE_PATH || path===ACTIVITY_PLAYBACK_UPDATE_PATH+"/challenge") {
     return await createOrdinaryActivityUpdateHttp(db,providers,encryptionKey,current,fetch,Date.now,snapshot.PROJECT_RELEASE_CATALOG_AUTHORITY)(request) ?? unavailable();
    }
    if (path===ACTIVITY_END_PATH || path.startsWith(ACTIVITY_END_PATH+"/")) {
-    return await createOrdinaryActivityEndHttp(db,providers,encryptionKey,current)(request) ?? unavailable();
+    return await createOrdinaryActivityEndHttp(db,providers,encryptionKey,current,fetch,Date.now,authority)(request) ?? unavailable();
    }
    return unavailable();
   } catch {return unavailable();}

@@ -1,5 +1,5 @@
 import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distribution";
-import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
+import {pairedMobileReleaseEligibilitySQL} from "../host-wake-receiving/ordinary-distribution";
 import {sha256Hex} from "../crypto";
 import {canonical} from "../surface-push/wire";
 import type {Registration} from "../types";
@@ -26,7 +26,7 @@ const activePair=`p.retired=0 AND p.evidence_expires_at_ms>${nowSQL} AND p.recei
 const admittedRecipient=(platform:"ios"|"macos",authority?:string)=>{
  const [kind,bundle,catalog]=platform==="macos"
   ? ["macos","dev.djconnect.mac",ordinaryMacPairedEligibilitySQL(authority)]
-  : ["ios","dev.djconnect.ios",ordinaryPairedMobileDistributionSQL];
+  : ["ios","dev.djconnect.ios",pairedMobileReleaseEligibilitySQL(authority)];
  return `
  FROM ordinary_alert_profile_bindings b
  JOIN registrations current_recipient ON current_recipient.id=b.registration_id

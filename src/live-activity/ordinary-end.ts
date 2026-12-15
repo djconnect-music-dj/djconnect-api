@@ -2,7 +2,6 @@ import { rejectRedirect } from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
 import {readFirstKeyBody} from "../native-push/first-key-service";
-import {selectOrdinarySignedDistribution} from "../host-wake-receiving/ordinary-distribution";
 import {unseal} from "../surface-push/crypto";
 import {closed,hex,id} from "../surface-push/issuer-wire";
 import {openRealmProvider} from "../surface-push/realm-provider";
@@ -12,7 +11,7 @@ import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-w
 import {activityTargetTokenAAD} from "./ordinary-target";
 import type {ActivityTargetOriginal} from "./ordinary-target-wire";
 
-import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,prove,retained,scope,sqlNow,targetScope,uuid,
+import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,prove,retained,selectActivityDistribution,scope,sqlNow,targetScope,uuid,
  type ActivityProvider,type Attempt,type Realm,type Target} from "./ordinary-dispatch-support";
 export {ACTIVITY_APNS_TOPIC,type ActivityProvider} from "./ordinary-dispatch-support";
 
@@ -42,7 +41,7 @@ function endBody(attributes:string,observed:number,expires:number,at:number):str
  * exact existing ActivityKit target; its minimal content contains no product
  * metadata or rich fields. Must be called from deliberately composed private runtime. */
 export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<Partial<Record<Realm,ActivityProvider>>>,
- encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {
+ encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now,authority?:string) {
  return async (request:Request):Promise<Response|undefined> => {
   const path=new URL(request.url).pathname;
   if (![ACTIVITY_END_PATH,ACTIVITY_END_PATH+"/challenge",ACTIVITY_END_PATH+"/withdraw"].includes(path)) return undefined;
@@ -97,7 +96,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    const identity=[...target,value.registration_operation_id,value.consent_generation,value.session_binding_sha256,
     credential.token_hash,credential.ha_install_id];
    const retainedTarget=await w.run(()=>db.prepare(`SELECT a.original_json,a.attributes_utf8_b64u,a.distribution_receipt_sha256,a.expires_at_ms,
-    a.token_ciphertext,a.token_nonce,r.role_core_public_key_spki_b64,r.role_core_key_thumbprint,p.evidence_expires_at_ms,d.build ${retained}`)
+    a.token_ciphertext,a.token_nonce,r.role_core_public_key_spki_b64,r.role_core_key_thumbprint,p.evidence_expires_at_ms,d.build ${retained(authority)}`)
     .bind(...identity).first<Target>());
    need(retainedTarget && live());
    const original=JSON.parse(retainedTarget.original_json) as ActivityTargetOriginal;
@@ -115,7 +114,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
      db.prepare(`DELETE FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state='pending' AND deadline_ms<=${sqlNow}`).bind(...target),
      db.prepare(`INSERT INTO ordinary_activity_end_attempts
       (credential_id,transport_operation_id,activity_id,operation_id,request_json,challenge_json,deadline_ms,state)
-      SELECT ?,?,?,?,?,?,?,'pending' WHERE EXISTS(SELECT 1 ${retained} AND a.original_json=?)
+      SELECT ?,?,?,?,?,?,?,'pending' WHERE EXISTS(SELECT 1 ${retained(authority)} AND a.original_json=?)
       AND ${once} AND ?>${sqlNow} AND (SELECT count(*) FROM ordinary_activity_end_attempts WHERE ${targetScope})<4
       ON CONFLICT DO NOTHING`).bind(...attempt,requestJSON,canonical(challenge),deadline,...identity,retainedTarget.original_json,...target,deadline,...target),
     ]));
@@ -129,7 +128,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    const challenge=JSON.parse(pending.challenge_json);
    need(challenge.challenge_id===input.challenge_id && challenge.request_sha256===digest && challenge.deadline_ms===pending.deadline_ms);
    await prove(retainedTarget.role_core_public_key_spki_b64,input.role_core_signature_b64url,activityEndSigningBytes(challenge,value),w);
-   const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:retainedTarget.build,expiresAt:pending.deadline_ms},now));
+   const release=await w.run(()=>selectActivityDistribution(db,original,retainedTarget.build,pending.deadline_ms,w.signal,now,authority,retainedTarget.distribution_receipt_sha256));
    need(release.signedEnvironmentReceiptSha256===retainedTarget.distribution_receipt_sha256);
    const selected=providers[release.environment];
    need(selected?.environment===release.environment && selected.topic===ACTIVITY_APNS_TOPIC && selected.APNS_TEAM_ID===release.team);
@@ -157,7 +156,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
     WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow} AND ${once}
     AND NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${targetScope} AND consent_generation=?
      AND state<>'pending' AND (source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))
-    AND EXISTS(SELECT 1 ${retained} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
+    AND EXISTS(SELECT 1 ${retained(authority)} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
      AND a.token_nonce=? AND r.role_core_public_key_spki_b64=?)`)
     .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...target,value.consent_generation,terminalSecond,
      ...identity,retainedTarget.original_json,retainedTarget.distribution_receipt_sha256,

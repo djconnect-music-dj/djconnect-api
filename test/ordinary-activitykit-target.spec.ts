@@ -1,3 +1,4 @@
+import projectSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import cbor from "cbor";
 import * as pki from "pkijs";
 import {createExecutionContext,env} from "cloudflare:test";
@@ -46,20 +47,22 @@ async function assertion(key:CryptoKey,transcript:Uint8Array<ArrayBuffer>,counte
 }
 
 beforeAll(async ()=>{
- for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema,updateSchema])
+ for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema,updateSchema,projectSchema])
   for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(statement).run();
 });
-it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"],["sandbox","playback"],["production","playback"]] as const)(
+it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"],["sandbox","playback"],["production","playback"],["sandbox","project"]] as const)(
  "validates the ordinary Activity target in %s with initial consent case %s", async (environment,mode)=>{
  const entitlement = environment==="sandbox" ? "development" : "production";
  const distribution = environment==="sandbox" ? "development" : "testflight";
- const playbackMode=mode==="playback";
+ const projectMode=mode==="project";
+ const authority="a".repeat(64);
+ const playbackMode=mode==="playback" || projectMode;
  const hasUpdates=playbackMode || mode==="update";
  const scope=playbackMode ? ACTIVITY_PLAYBACK_SCOPE : ACTIVITY_UPDATE_SCOPE;
  const path=playbackMode ? ACTIVITY_PLAYBACK_UPDATE_PATH : ACTIVITY_UPDATE_PATH;
  const signingBytes=playbackMode ? activityPlaybackSigningBytes : activityUpdateSigningBytes;
- const [firstBuild,nextBuild] = playbackMode ? ["93001","93002"] : mode==="update" ? ["92001","92002"] : ["91001","91002"];
+ const [firstBuild,nextBuild] = projectMode ? ["94001","94002"] : playbackMode ? ["93001","93002"] : mode==="update" ? ["92001","92002"] : ["91001","91002"];
  const [core,role,apple] = await Promise.all([issueKey(),issueKey(),issueKey()]);
  const credential=await issueInstallToken(env.DB,{ha_install_id:"selected-ha"});
  const pair = {owner_binding:"a".repeat(64),device_binding:"b".repeat(64),client_type:"ios",apns_environment:environment,
@@ -75,6 +78,23 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   .bind(credential.id,credential.tokenHash,"selected-ha",transport,pair.pairing_generation,"c".repeat(64),canonical(pair),
    "{}",evidenceExpires,await spki(core.publicKey),await sha256Hex(appleID),canonical(receipt),evidenceExpires).run();
  for (const build of [firstBuild,nextBuild]) {
+  if (projectMode) {
+   const d={schema_version:1,kind:"apple_project_push_release_v1",profile:"ios_internal",platform:"ipados",
+    bundle_id:"dev.djconnect.ios",team_id:"ZEML4LPXH4",build,source_sha:"d".repeat(40),
+    signed_artifact_sha256:"e".repeat(64),signed_executable_sha256:"f".repeat(64),artifact_format:"djconnect-signed-app-tree-v1",
+    distribution:"development",apns_environment:"sandbox",app_attest_environment:"development",
+    app_attest_signing_shape:"development",roles:["ask_dj","live_activity","moments"],
+    expires_at_ms:evidenceExpires,activitykit_playback_update_scope:ACTIVITY_PLAYBACK_SCOPE};
+   const raw=canonical(d),releaseDigest=await sha256Hex(raw);
+   await env.DB.prepare(`INSERT INTO apple_project_push_releases
+    (authority,family,descriptor_digest,profile,platform,bundle,build,source,artifact,executable,expires_at,descriptor,provenance_digest)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(authority,releaseDigest,releaseDigest,d.profile,d.platform,d.bundle_id,build,d.source_sha,d.signed_artifact_sha256,
+     d.signed_executable_sha256,d.expires_at_ms,raw,"1".repeat(64)).run();
+   if (build===firstBuild) await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
+    .bind(releaseDigest,credential.id).run();
+   continue;
+  }
   const evidence={schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
    signed_bundle_build:build,signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
    distribution,aps_environment_entitlement:entitlement,app_attest_environment_entitlement:entitlement,device_families:[1,2],
@@ -108,7 +128,8 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   [`ORDINARY_ACTIVITYKIT_${selectedRealm}_APNS_PRIVATE_KEY`]:`-----BEGIN PRIVATE KEY-----\n${encodedProvider}\n-----END PRIVATE KEY-----`,
  };
  const api={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_ACTIVITYKIT_ENABLED:"1",
-  ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY:encryption,...credentials};
+  ORDINARY_ACTIVITYKIT_TOKEN_ENCRYPTION_KEY:encryption,...credentials,
+  ...(projectMode?{PROJECT_RELEASE_CATALOG_AUTHORITY:authority}:{})};
  const send=(route:string,input:unknown,bindings:Env=api)=>worker.fetch(new Request("https://api.djconnect.dev"+ACTIVITY_TARGET_PREFIX+route,
   {method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(input)}),
   bindings,createExecutionContext());
@@ -118,9 +139,11 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect((await readiness(env)).status).toBe(503);
  expect((await readiness(api,"other-operation")).status).toBe(503);
  expect((await readiness(api,transport,environment==="sandbox"?"production":"sandbox")).status).toBe(503);
- const retirePairedRelease=(retired:boolean)=>env.DB.prepare(
-  "UPDATE ordinary_host_wake_distributions SET retired=? WHERE apns_environment=? AND build=?")
-  .bind(retired?1:0,environment,firstBuild).run();
+ const retirePairedRelease=(retired:boolean)=>projectMode
+  ? env.DB.prepare("UPDATE apple_project_push_releases SET retired=? WHERE authority=? AND build=?")
+   .bind(retired?1:0,authority,firstBuild).run()
+  : env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=? WHERE apns_environment=? AND build=?")
+   .bind(retired?1:0,environment,firstBuild).run();
  await retirePairedRelease(true);
  expect((await readiness()).status).toBe(503);
  expect((await send("challenge",original))?.status).toBe(503);

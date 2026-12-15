@@ -1,8 +1,9 @@
+import {activityDistributions,selectActivityDistribution} from "./ordinary-dispatch-support";
 import { base64Url, sha256Hex } from "../crypto";
 import { authenticateInstallation } from "../native-push/installation-publisher";
 import { readFirstKeyBody } from "../native-push/first-key-service";
 import { widgetInstallationTarget } from "../native-push/installation-policy";
-import { ACTIVITY_PLAYBACK_SCOPE, ordinaryPairedMobileDistributionSQL, selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
+import { ACTIVITY_PLAYBACK_SCOPE, pairedMobileReleaseEligibilitySQL } from "../host-wake-receiving/ordinary-distribution";
 import { seal } from "../surface-push/crypto";
 import { bytes, closed } from "../surface-push/issuer-wire";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
@@ -19,13 +20,15 @@ const pairedScope = "p.credential_id=? AND p.credential_hash=? AND p.ha_install_
 const livePair = `p.retired=0 AND p.receipt_json IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0 AND p.distribution_receipt_sha256 IS NOT NULL`;
 const pairJoin = `FROM native_paired_transport_originals p JOIN install_tokens t
  ON t.id=p.credential_id AND t.token_hash=p.credential_hash AND t.ha_install_id=p.ha_install_id`;
-const samePair = (requireCurrentDistribution: boolean) => `EXISTS(SELECT 1 ${pairJoin} WHERE ${pairedScope} AND ${livePair}
- ${requireCurrentDistribution ? "AND " + ordinaryPairedMobileDistributionSQL : ""}
+const samePair = (requireCurrentDistribution: boolean, authority?:string) => `EXISTS(SELECT 1 ${pairJoin} WHERE ${pairedScope} AND ${livePair}
+ ${requireCurrentDistribution ? "AND " + pairedMobileReleaseEligibilitySQL(authority) : ""}
  AND p.original_json=? AND p.receipt_json=? AND p.core_public_spki=? AND p.apple_key_sha256=?)`;
 const roleScope = "credential_id=? AND transport_operation_id=?";
 const targetScope = roleScope+" AND activity_id=?";
 const attemptScope = roleScope+" AND operation_id=?";
-const eligibleDistribution = "EXISTS(SELECT 1 FROM ordinary_host_wake_distributions WHERE signed_receipt_sha256=? AND receipt_json=? AND retired=0)";
+const eligibleDistribution = (authority?:string) => `EXISTS(SELECT 1 FROM ${activityDistributions(authority)} d
+ WHERE d.signed_receipt_sha256=? AND d.receipt_json=? AND d.retired=0 AND
+ (d.project_platform IS NULL OR d.project_expires_at>=?))`;
 const openAttempt = `EXISTS(SELECT 1 FROM ordinary_activity_target_attempts WHERE ${attemptScope}
  AND original_json=? AND challenge_json=? AND deadline_ms>${sqlNow})`;
 const notClosed = `NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals WHERE ${roleScope} AND consent_generation=?)
@@ -78,7 +81,7 @@ function decodeAttributes(value:unknown,expectedPresentation:string):Uint8Array<
 /** Binds one real per-ActivityKit token to the exact active ordinary pair and
  * its separately signed Activity/Session/consent. No APNs send occurs here. */
 export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=>string,current:()=>boolean,
- admitRealm:(platform:"ios"|"ipados",environment:"sandbox"|"production",window:RequestWindow)=>Promise<void>,now=Date.now) {
+ admitRealm:(platform:"ios"|"ipados",environment:"sandbox"|"production",window:RequestWindow)=>Promise<void>,now=Date.now,authority?:string) {
  return async (request:Request):Promise<Response|undefined> => {
   const path = new URL(request.url).pathname;
   if (!path.startsWith(ACTIVITY_TARGET_PREFIX)) return undefined;
@@ -103,7 +106,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
    const pairIdentity = [credential.id,credential.token_hash,credential.ha_install_id,original.transport_operation_id];
    const pair = await w.run(()=>db.prepare(`SELECT p.original_json,p.receipt_json,p.core_public_spki,p.apple_key_sha256,
     p.pairing_generation,p.evidence_expires_at_ms ${pairJoin} WHERE ${pairedScope} AND ${livePair}
-    ${action!=="withdraw-first" ? "AND " + ordinaryPairedMobileDistributionSQL : ""}`)
+    ${action!=="withdraw-first" ? "AND " + pairedMobileReleaseEligibilitySQL(authority) : ""}`)
     .bind(...pairIdentity).first<PairRow>());
    need(pair && live());
    const paired = JSON.parse(pair.original_json);
@@ -156,11 +159,11 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
      nonce_b64url:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),first_role:!role,original_sha256:originalHash,
      deadline_ms:Math.min(w.check()+5000,original.expires_at_ms,pair.evidence_expires_at_ms)};
     const [,created] = await w.run(()=>db.batch([
-     db.prepare(`DELETE FROM ordinary_activity_target_attempts WHERE ${roleScope} AND deadline_ms<=${sqlNow} AND ${samePair(true)}`)
+     db.prepare(`DELETE FROM ordinary_activity_target_attempts WHERE ${roleScope} AND deadline_ms<=${sqlNow} AND ${samePair(true,authority)}`)
       .bind(...identity,...pairGuard),
      db.prepare(`INSERT INTO ordinary_activity_target_attempts
      (credential_id,transport_operation_id,operation_id,original_json,challenge_json,deadline_ms)
-     SELECT ?,?,?,?,?,? WHERE ${samePair(true)} AND ?>${sqlNow} AND ${replaceableTarget} AND ${notClosed}
+     SELECT ?,?,?,?,?,? WHERE ${samePair(true,authority)} AND ?>${sqlNow} AND ${replaceableTarget} AND ${notClosed}
      AND (SELECT count(*) FROM ordinary_activity_target_attempts WHERE ${roleScope} AND deadline_ms>${sqlNow})<8
      ON CONFLICT DO NOTHING`)
      .bind(...attempt,originalJSON,canonical(challenge),challenge.deadline_ms,...pairGuard,challenge.deadline_ms,...targetState,...closure,...identity),
@@ -200,7 +203,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
     {profile:"host_wake_apple_assertion_properties_v2",app_identifier:appPolicy.app_identifier,bundle_version:build,
      launch_validation_category_b64:appPolicy.launch_validation_category_b64},w);
    need(counter!==null && live());
-   const release = await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:build,expiresAt:challenge.deadline_ms},now));
+   const release = await w.run(()=>selectActivityDistribution(db,original,build,original.original_activity_expires_at_ms,w.signal,now,authority));
    need(original.update_scope===undefined || (original.update_scope===ACTIVITY_PLAYBACK_SCOPE
     ? release.activitykitPlaybackUpdateScope===original.update_scope : release.activitykitUpdateScope===original.update_scope));
    const attributes = decodeAttributes(input.attributes_utf8_b64u,original.presentation_id);
@@ -225,17 +228,17 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
    const [,write] = await w.run(()=>db.batch([
     db.prepare(`INSERT INTO ordinary_activity_roles(credential_id,transport_operation_id,role_core_public_key_spki_b64,
      role_core_key_thumbprint,apple_key_sha256,apple_counter,claim_id)
-     SELECT ?,?,?,?,?,?,? WHERE ${samePair(true)} AND ${openAttempt} AND ${eligibleDistribution} AND ${replaceableTarget} AND ${notClosed}
+     SELECT ?,?,?,?,?,?,? WHERE ${samePair(true,authority)} AND ${openAttempt} AND ${eligibleDistribution(authority)} AND ${replaceableTarget} AND ${notClosed}
       AND ${roleAdmission}
      ON CONFLICT(credential_id,transport_operation_id) DO UPDATE SET apple_counter=excluded.apple_counter,claim_id=excluded.claim_id
      WHERE ?=0 AND apple_counter=? AND apple_counter<excluded.apple_counter AND apple_key_sha256=excluded.apple_key_sha256
       AND role_core_public_key_spki_b64=excluded.role_core_public_key_spki_b64 AND role_core_key_thumbprint=excluded.role_core_key_thumbprint`)
      .bind(...identity,input.role_core_public_key_spki_b64,original.role_core_key_thumbprint,pair.apple_key_sha256,counter,claim,
-      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,...targetState,...closure,...roleArguments,challenge.first_role ? 1 : 0,role?.apple_counter??0),
+      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,original.original_activity_expires_at_ms,...targetState,...closure,...roleArguments,challenge.first_role ? 1 : 0,role?.apple_counter??0),
     db.prepare(`INSERT INTO ordinary_activity_targets(credential_id,transport_operation_id,activity_id,registration_operation_id,
      consent_generation,session_binding_sha256,immutable_scope_json,original_json,attributes_utf8_b64u,distribution_receipt_sha256,
      expires_at_ms,token_ciphertext,token_nonce)
-     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${samePair(true)} AND ${openAttempt} AND ${eligibleDistribution} AND ${replaceableTarget} AND ${notClosed}
+     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ${samePair(true,authority)} AND ${openAttempt} AND ${eligibleDistribution(authority)} AND ${replaceableTarget} AND ${notClosed}
      AND EXISTS(SELECT 1 FROM ordinary_activity_roles WHERE ${roleScope} AND claim_id=? AND apple_counter=?)
      ON CONFLICT(credential_id,transport_operation_id,activity_id) DO UPDATE SET registration_operation_id=excluded.registration_operation_id,
       original_json=excluded.original_json,distribution_receipt_sha256=excluded.distribution_receipt_sha256,
@@ -243,7 +246,7 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
      WHERE registration_operation_id=? AND immutable_scope_json=excluded.immutable_scope_json`)
      .bind(...target,original.operation_id,original.consent_generation,original.session_binding_sha256,persistentScope,originalJSON,
       input.attributes_utf8_b64u,distributionDigest,original.original_activity_expires_at_ms,encrypted.ciphertext,encrypted.nonce,
-      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,...targetState,...closure,...identity,claim,counter,original.expected_registration_operation_id),
+      ...pairGuard,...attemptGuard,distributionDigest,release.canonicalReceiptJSON,original.original_activity_expires_at_ms,...targetState,...closure,...identity,claim,counter,original.expected_registration_operation_id),
    ]));
    need(write.meta.changes===1 && live() && w.check()<challenge.deadline_ms);
    return Response.json({version:1,state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,
