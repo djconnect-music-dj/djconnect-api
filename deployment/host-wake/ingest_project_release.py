@@ -6,7 +6,8 @@ from pathlib import Path
 import sys
 
 from ingest_ordinary_distributions import catalog_query_port
-from project_release_actions_evidence import (INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_WATCH_STACK_PROFILES,
+from project_release_actions_evidence import (INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES,
+                                              INTERNAL_WATCH_STACK_PROFILES,
                                               MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
 from project_release_catalog_canary import load_approved_policy
 from project_release_catalog_writer import ingest_exact_project_release
@@ -15,6 +16,7 @@ from verified_iphone_release import ReleaseRejected, canonical, decode, fits, pr
 APPROVED_PROFILES_BY_SCOPE = {
     "mobile": MOBILE_WIDGET_PROFILES,
     "paired-watch": INTERNAL_WATCH_STACK_PROFILES,
+    "paired-watch-moments": INTERNAL_PAIRED_WATCH_PROFILES,
     "mac": MAC_WIDGET_PROFILES,
     "watch-moments": INTERNAL_NATIVE_WATCH_PROFILES,
 }

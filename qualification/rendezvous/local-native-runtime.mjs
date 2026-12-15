@@ -1090,9 +1090,9 @@ async function askRecipientLayer(){
       sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
  return delta;
 }
-const mobileProjectReleasePath='docs/rendezvous/mobile-project-release-source-delta-v1.json',mobileProjectReleasePin='195d91c17c92d2cb17faca002fe791b40ce17e2dd23694c2ba7ad8ae3336b0bc';
+const mobileProjectReleasePath='docs/rendezvous/mobile-project-release-source-delta-v1.json',mobileProjectReleasePin='43068b1143c8f6279f81b3218e00b1e9797e81bdf2b2988ff0d9644b16ec4278';
 const mobileProjectReleaseSources=["src/host-wake-receiving/ordinary-distribution.ts", "src/live-activity/ordinary-dispatch-support.ts", "src/live-activity/ordinary-end.ts", "src/live-activity/ordinary-runtime.ts", "src/live-activity/ordinary-target.ts", "src/live-activity/ordinary-update.ts", "src/native-push/paired-transport.ts", "src/native-push/project-release-runtime.ts", "src/ordinary-alerts/delivery.ts", "src/ordinary-alerts/paired-authority.ts", "src/watch-moment/outbound-proof.ts"];
-const mobileProjectReleaseRefs=["scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/ordinary-activitykit-target.spec.ts"];
+const mobileProjectReleaseRefs=["deployment/host-wake/project_release_actions_evidence.py", "deployment/host-wake/test_project_release_actions_evidence.py", "scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/ordinary-activitykit-target.spec.ts"];
 const mobileProjectReleaseAdditions=[".github/workflows/ingest-project-release.yml", "deployment/host-wake/ingest_project_release.py", "deployment/host-wake/test_ingest_project_release.py"];
 async function mobileProjectReleaseLayer(){
  const bytes=await readFile(join(repo,mobileProjectReleasePath));

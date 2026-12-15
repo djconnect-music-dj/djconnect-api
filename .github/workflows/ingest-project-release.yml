@@ -10,6 +10,7 @@ on:
         options:
           - mobile
           - paired-watch
+          - paired-watch-moments
           - mac
           - watch-moments
       apple_run:
@@ -56,7 +57,7 @@ jobs:
           set -euo pipefail
           test "$PROJECT_RELEASE_CATALOG_WRITE_ENABLED" = 1
           case "$RELEASE_SCOPE" in
-            mobile|paired-watch|mac|watch-moments) ;;
+            mobile|paired-watch|paired-watch-moments|mac|watch-moments) ;;
             *) exit 1 ;;
           esac
           [[ "$APPLE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$APPLE_ATTEMPT" =~ ^[1-9][0-9]{0,8}$ ]]

@@ -31,10 +31,11 @@ INTERNAL_NATIVE_WATCH_PROFILES = ("watch_moments_internal",)
 TESTFLIGHT_NATIVE_WATCH_PROFILES = ("watch_moments_testflight",)
 MOBILE_WIDGET_PROFILES = ("ios_internal", "ios_widget_internal")
 INTERNAL_WATCH_STACK_PROFILES = (*MOBILE_WIDGET_PROFILES, "watch_widget_internal")
+INTERNAL_PAIRED_WATCH_PROFILES = (*INTERNAL_WATCH_STACK_PROFILES, *INTERNAL_NATIVE_WATCH_PROFILES)
 MAC_WIDGET_PROFILES = ("macos_internal", "macos_widget_internal")
 CONTROLLER_SCOPES = (INTERNAL_PROFILES, TESTFLIGHT_PROFILES, TESTFLIGHT_WATCH_PROFILES,
                      TESTFLIGHT_NATIVE_WATCH_PROFILES, MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES,
-                     INTERNAL_WATCH_STACK_PROFILES, INTERNAL_NATIVE_WATCH_PROFILES)
+                     INTERNAL_WATCH_STACK_PROFILES, INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES)
 PROFILE_RULES = {
     # platforms, bundle, distribution, format, APNs realm, App Attest realm,
     # separate signing-evidence shape, allowed role set.
@@ -209,7 +210,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     raw = evidence["descriptors"]
     scope_max = {INTERNAL_PROFILES: 2, TESTFLIGHT_PROFILES: 4, TESTFLIGHT_WATCH_PROFILES: 5,
                  TESTFLIGHT_NATIVE_WATCH_PROFILES: 1, MAC_WIDGET_PROFILES: 2, MOBILE_WIDGET_PROFILES: 4,
-                 INTERNAL_WATCH_STACK_PROFILES: 5, INTERNAL_NATIVE_WATCH_PROFILES: 1}
+                 INTERNAL_WATCH_STACK_PROFILES: 5, INTERNAL_NATIVE_WATCH_PROFILES: 1, INTERNAL_PAIRED_WATCH_PROFILES: 6}
     require(isinstance(raw, list) and 1 <= len(raw) <= scope_max[policy.profiles]
             and all(isinstance(item, str) and 1 <= len(item) <= 4096 for item in raw)
             and raw == sorted(set(raw)), "invalid_project_release_descriptors")
@@ -221,10 +222,16 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
         return (VerifiedProjectReleaseArtifacts(report_id, roles_id, role_meta["digest"][7:], tuple(raw))
                 if writer_evidence else (report_id, roles_id, tuple(raw)))
     hosts, widgets, watch = {}, {}, {}
+    native_watch = None
     for item in raw:
         descriptor = decode(item.encode("utf-8"))
         platform, profile = descriptor.get("platform"), descriptor.get("profile")
         require(isinstance(profile, str) and profile in policy.profiles, "unsupported_project_release_projection")
+        if profile == "watch_moments_internal":
+            require(native_watch is None, "duplicate_project_release_platform")
+            validate_watch_moments_projection(item, report["source_sha"], profiles=INTERNAL_NATIVE_WATCH_PROFILES, now_ms=now_ms)
+            native_watch = descriptor
+            continue
         extension_bundle = {"ios_widget_internal": WIDGET_BUNDLE, "ios_widget_testflight": WIDGET_BUNDLE, "watch_widget_testflight": WATCH_WIDGET_BUNDLE,
                             "watch_widget_internal": WATCH_WIDGET_BUNDLE, "macos_widget_internal": MAC_WIDGET_BUNDLE}.get(profile)
         target = watch if extension_bundle == WATCH_WIDGET_BUNDLE else widgets if extension_bundle else hosts
@@ -251,7 +258,7 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
     if len(hosts) == 2:
         require(all(hosts["ios"].get(key) == hosts["ipados"].get(key) for key in mobile_digest + (PLAYBACK_SCOPE,)),
                 "mixed_project_release_family")
-    if policy.profiles == INTERNAL_WATCH_STACK_PROFILES:
+    if policy.profiles in (INTERNAL_WATCH_STACK_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES):
         # The Watch is embedded in the signed iPhone tree. An iPad descriptor
         # alone, or a separately qualified mobile widget, cannot attest it.
         require("ios" in hosts and "ios" in widgets and set(watch) == {"watchos"},
@@ -275,10 +282,19 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
                 and companion["signed_executable_sha256"] not in unique_digests
                 and all(w["extension_executable_sha256"] not in unique_digests for w in widgets.values()),
                 "unbound_watch_smart_stack_companion")
+    if policy.profiles == INTERNAL_PAIRED_WATCH_PROFILES:
+        stack = watch["watchos"]
+        require(native_watch is not None
+                and all(native_watch[key] == stack[key] for key in ("build", "source_sha", "expires_at_ms", "signed_executable_sha256"))
+                and native_watch["signed_artifact_sha256"] != stack["signed_artifact_sha256"],
+                "unbound_native_watch_moments_companion")
     require(report["descriptor_digests"] == sorted(sha256(item.encode("ascii")) for item in raw),
             "unbound_project_release_descriptors")
     _require_unchanged_run(read, run_base, run)
-    require(all(now_ms() < item["expires_at_ms"] for item in (*hosts.values(), *widgets.values(), *watch.values())), "stale_project_release_descriptor")
+    descriptors = (*hosts.values(), *widgets.values(), *watch.values())
+    if native_watch is not None:
+        descriptors += (native_watch,)
+    require(all(now_ms() < item["expires_at_ms"] for item in descriptors), "stale_project_release_descriptor")
     return (VerifiedProjectReleaseArtifacts(report_id, roles_id, role_meta["digest"][7:], tuple(raw))
                 if writer_evidence else (report_id, roles_id, tuple(raw)))
 
