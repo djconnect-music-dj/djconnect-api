@@ -61,9 +61,9 @@
   },
   "effective_source_map_sha256": "1d286edce8e458356d127cb0bfaa0b249e09b85e2f87daa643946e384243eac9",
   "reference_additions": {
-    ".github/workflows/ingest-project-release.yml": "ec0a921fcd2995581fdac87a992424fcbb8a8a0a6f7337bc36b001142515580c",
-    "deployment/host-wake/ingest_project_release.py": "b79389313298ea5a266a7cdf34bf2852e0330f0246246651d9161b241b0dd7cc",
-    "deployment/host-wake/test_ingest_project_release.py": "290a5e1d2ed497653eebc45cc3bfcd66911553fe9710f6b9693e5eda185f159d"
+    ".github/workflows/ingest-project-release.yml": "bd09d035e8f389e9184a73ae642447d0be62684721667ebb2d001b05f66bcc5b",
+    "deployment/host-wake/ingest_project_release.py": "b1799f36f59a8af411ee5c8351432ff50c2ea32ca4bfc5abaccfe5ef1a780864",
+    "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7"
   },
   "reference_changes": {
     "scripts/test_rendezvous_deployment_plan.py": {
