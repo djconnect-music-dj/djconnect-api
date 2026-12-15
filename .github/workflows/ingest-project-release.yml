@@ -73,7 +73,6 @@ jobs:
           owner: djconnect-music-dj
           repositories: djconnect-app
           permission-actions: read
-          permission-environments: read
       - name: Authenticate, publish and read back the approved catalog rows
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}

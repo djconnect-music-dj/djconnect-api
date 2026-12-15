@@ -61,7 +61,7 @@
   },
   "effective_source_map_sha256": "1d286edce8e458356d127cb0bfaa0b249e09b85e2f87daa643946e384243eac9",
   "reference_additions": {
-    ".github/workflows/ingest-project-release.yml": "48fb782454b89b9a3016e7260f4926255b5efd9a27fa58b692ecceb9c783d21f",
+    ".github/workflows/ingest-project-release.yml": "d6443305f1345c264c1bb5cfac0a3b3cda7e129fd1d5a9fa04660af561affb00",
     "deployment/host-wake/ingest_project_release.py": "b60b8b1d2c565256627d1cf24481529509a61b0696559c0f0d430dfa93e31bf6",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7"
   },
