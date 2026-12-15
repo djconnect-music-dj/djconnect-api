@@ -22,7 +22,7 @@ APPROVED_PROFILES_BY_SCOPE = {
 }
 
 
-def load_approved_scope(raw, trusted_digest, scope, expected_authority):
+def load_approved_registry(raw, trusted_digest, expected_authority):
     require(fits(trusted_digest, r"[a-f0-9]{64}") and len(raw) <= 131072 and sha256(raw) == trusted_digest,
             "project_release_catalog_registry_digest_mismatch")
     registry = decode(raw)
@@ -30,7 +30,7 @@ def load_approved_scope(raw, trusted_digest, scope, expected_authority):
             and registry["version"] == 1 and isinstance(registry["scopes"], dict),
             "project_release_catalog_registry_invalid")
     entries = registry["scopes"]
-    require(set(entries) <= APPROVED_PROFILES_BY_SCOPE.keys() and scope in entries
+    require(bool(entries) and set(entries) <= APPROVED_PROFILES_BY_SCOPE.keys()
             and fits(expected_authority, r"[a-f0-9]{64}"), "project_release_catalog_scope_unapproved")
     approved = {}
     for name, entry in entries.items():
@@ -40,6 +40,12 @@ def load_approved_scope(raw, trusted_digest, scope, expected_authority):
                 and candidate.controller.release_policy.profiles == APPROVED_PROFILES_BY_SCOPE[name],
                 "project_release_catalog_scope_policy_mismatch")
         approved[name] = candidate
+    return approved
+
+
+def load_approved_scope(raw, trusted_digest, scope, expected_authority):
+    approved = load_approved_registry(raw, trusted_digest, expected_authority)
+    require(scope in approved, "project_release_catalog_scope_unapproved")
     return approved[scope]
 
 
@@ -68,25 +74,36 @@ def publish_attempt(approved, run, attempt, *, read, query):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-policies", required=True, type=Path)
-    parser.add_argument("--scope", required=True, choices=APPROVED_PROFILES_BY_SCOPE)
-    parser.add_argument("--run", required=True, type=int)
-    parser.add_argument("--attempt", required=True, type=int)
+    parser.add_argument("--scope", choices=APPROVED_PROFILES_BY_SCOPE)
+    parser.add_argument("--catch-up", action="store_true")
+    parser.add_argument("--run", type=int)
+    parser.add_argument("--attempt", type=int)
     args = parser.parse_args()
+    explicit = (args.scope, args.run, args.attempt)
+    if not (args.catch_up and all(value is None for value in explicit)
+            or not args.catch_up and all(value is not None for value in explicit)):
+        parser.error("Provide either --catch-up or all exact attempt coordinates")
     try:
         # Keep the D1 write credential out of the GitHub subprocess environment.
         token = os.environ.pop("PROJECT_RELEASE_CATALOG_D1_API_TOKEN", None)
         require(os.environ.get("PROJECT_RELEASE_CATALOG_WRITE_ENABLED") == "1"
                 and bool(os.environ.get("GH_TOKEN")), "project_release_catalog_write_disabled")
         with args.approved_policies.open("rb") as source:
-            approved = load_approved_scope(source.read(131073),
-                os.environ.get("PROJECT_RELEASE_CATALOG_POLICY_SHA256"), args.scope,
+            approved = load_approved_registry(source.read(131073),
+                os.environ.get("PROJECT_RELEASE_CATALOG_POLICY_SHA256"),
                 os.environ.get("PROJECT_RELEASE_CATALOG_AUTHORITY"))
         query = catalog_query_port(os.environ.get("PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID"), token)
-        digests = publish_attempt(approved, args.run, args.attempt, read=project_release_github_read, query=query)
+        if args.catch_up:
+            from catch_up_project_releases import catch_up_project_releases
+            result = catch_up_project_releases(approved, read=project_release_github_read, query=query)
+        else:
+            require(args.scope in approved, "project_release_catalog_scope_unapproved")
+            digests = publish_attempt(approved[args.scope], args.run, args.attempt, read=project_release_github_read, query=query)
+            result = {"run": args.run, "attempt": args.attempt, "descriptor_digests": digests,
+                      "production_readback": True}
     except (ReleaseRejected, OSError):
         sys.exit("Protected project release publication did not confirm")
-    print(canonical({"run": args.run, "attempt": args.attempt, "descriptor_digests": digests,
-                     "production_readback": True}).decode("ascii"))
+    print(canonical(result).decode("ascii"))
 
 
 if __name__ == "__main__":

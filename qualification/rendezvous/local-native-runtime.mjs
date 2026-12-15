@@ -1090,10 +1090,10 @@ async function askRecipientLayer(){
       sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
  return delta;
 }
-const mobileProjectReleasePath='docs/rendezvous/mobile-project-release-source-delta-v1.json',mobileProjectReleasePin='79ba3f7ecd5f585a3cbd073cec4d3fd0abc9b5e034c1ed1ac78133ef5e285c9d';
+const mobileProjectReleasePath='docs/rendezvous/mobile-project-release-source-delta-v1.json',mobileProjectReleasePin='28ef63f7d93ea4cc63837e3cc8f621555789f48a7decbdff72cfa88f6668bacf';
 const mobileProjectReleaseSources=["src/host-wake-receiving/ordinary-distribution.ts", "src/live-activity/ordinary-dispatch-support.ts", "src/live-activity/ordinary-end.ts", "src/live-activity/ordinary-runtime.ts", "src/live-activity/ordinary-target.ts", "src/live-activity/ordinary-update.ts", "src/native-push/paired-transport.ts", "src/native-push/project-release-runtime.ts", "src/ordinary-alerts/delivery.ts", "src/ordinary-alerts/paired-authority.ts", "src/watch-moment/outbound-proof.ts"];
 const mobileProjectReleaseRefs=["deployment/host-wake/project_release_actions_evidence.py", "deployment/host-wake/test_project_release_actions_evidence.py", "scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/ordinary-activitykit-target.spec.ts"];
-const mobileProjectReleaseAdditions=[".github/workflows/ingest-project-release.yml", "deployment/host-wake/ingest_project_release.py", "deployment/host-wake/test_ingest_project_release.py"];
+const mobileProjectReleaseAdditions=[".github/workflows/ingest-project-release.yml", "deployment/host-wake/catch_up_project_releases.py", "deployment/host-wake/ingest_project_release.py", "deployment/host-wake/test_catch_up_project_releases.py", "deployment/host-wake/test_ingest_project_release.py"];
 async function mobileProjectReleaseLayer(){
  const bytes=await readFile(join(repo,mobileProjectReleasePath));
  need(sha(bytes)===mobileProjectReleasePin);

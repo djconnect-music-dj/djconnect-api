@@ -1,6 +1,8 @@
 name: Publish an approved Apple push release
 
 on:
+  schedule:
+    - cron: '4,19,34,49 * * * *'
   workflow_dispatch:
     inputs:
       release_scope:
@@ -47,24 +49,38 @@ jobs:
       PROJECT_RELEASE_CATALOG_AUTHORITY: ${{ vars.PROJECT_RELEASE_CATALOG_AUTHORITY }}
       PROJECT_RELEASE_CATALOG_WRITE_ENABLED: ${{ vars.PROJECT_RELEASE_CATALOG_WRITE_ENABLED }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check protected writer activation
+        id: activation
+        shell: bash
+        run: |
+          if [[ "$PROJECT_RELEASE_CATALOG_WRITE_ENABLED" == 1 ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
+            exit 1
+          fi
+      - if: steps.activation.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Require exact inputs and a protected policy
+        if: steps.activation.outputs.enabled == 'true'
         shell: bash
         run: |
           set -euo pipefail
           test "$PROJECT_RELEASE_CATALOG_WRITE_ENABLED" = 1
-          case "$RELEASE_SCOPE" in
-            mobile|paired-watch|paired-watch-moments|mac|watch-moments) ;;
-            *) exit 1 ;;
-          esac
-          [[ "$APPLE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$APPLE_ATTEMPT" =~ ^[1-9][0-9]{0,8}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
+            case "$RELEASE_SCOPE" in
+              mobile|paired-watch|paired-watch-moments|mac|watch-moments) ;;
+              *) exit 1 ;;
+            esac
+            [[ "$APPLE_RUN" =~ ^[1-9][0-9]{0,18}$ && "$APPLE_ATTEMPT" =~ ^[1-9][0-9]{0,8}$ ]]
+          fi
           [[ "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" =~ ^[a-f0-9]{64}$ ]]
           [[ "$PROJECT_RELEASE_CATALOG_AUTHORITY" =~ ^[a-f0-9]{64}$ ]]
           printf '%s  %s\n' "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" "$POLICY" | sha256sum --check --status
       - name: Read protected signing evidence from the Apple repository
+        if: steps.activation.outputs.enabled == 'true'
         id: reader
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
@@ -74,10 +90,16 @@ jobs:
           repositories: djconnect-app
           permission-actions: read
       - name: Authenticate, publish and read back the approved catalog rows
+        if: steps.activation.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
           PROJECT_RELEASE_CATALOG_D1_API_TOKEN: ${{ secrets.PROJECT_RELEASE_CATALOG_D1_API_TOKEN }}
           PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID: ${{ vars.PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          python3 -B deployment/host-wake/ingest_project_release.py \
-            --approved-policies "$POLICY" --scope "$RELEASE_SCOPE" --run "$APPLE_RUN" --attempt "$APPLE_ATTEMPT"
+          args=(--approved-policies "$POLICY")
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            args+=(--catch-up)
+          else
+            args+=(--scope "$RELEASE_SCOPE" --run "$APPLE_RUN" --attempt "$APPLE_ATTEMPT")
+          fi
+          python3 -B deployment/host-wake/ingest_project_release.py "${args[@]}"
