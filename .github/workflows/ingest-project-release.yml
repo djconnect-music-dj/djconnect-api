@@ -32,19 +32,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  authorize:
     if: >-
       github.repository == 'djconnect-music-dj/djconnect-api' &&
       github.repository_id == '1275206655' &&
       github.ref == 'refs/heads/main' && github.ref_protected
     environment: project-release-catalog-production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    permissions: {}
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.activation.outputs.enabled }}
+      policy_digest: ${{ steps.activation.outputs.policy_digest }}
+      authority: ${{ steps.activation.outputs.authority }}
     env:
-      POLICY: deployment/host-wake/approved-project-release-controllers.json
-      RELEASE_SCOPE: ${{ inputs.release_scope }}
-      APPLE_RUN: ${{ inputs.apple_run }}
-      APPLE_ATTEMPT: ${{ inputs.apple_attempt }}
       PROJECT_RELEASE_CATALOG_POLICY_SHA256: ${{ vars.PROJECT_RELEASE_CATALOG_POLICY_SHA256 }}
       PROJECT_RELEASE_CATALOG_AUTHORITY: ${{ vars.PROJECT_RELEASE_CATALOG_AUTHORITY }}
       PROJECT_RELEASE_CATALOG_WRITE_ENABLED: ${{ vars.PROJECT_RELEASE_CATALOG_WRITE_ENABLED }}
@@ -53,18 +54,44 @@ jobs:
         id: activation
         shell: bash
         run: |
+          set -euo pipefail
           if [[ "$PROJECT_RELEASE_CATALOG_WRITE_ENABLED" == 1 ]]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            [[ "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+            [[ "$PROJECT_RELEASE_CATALOG_AUTHORITY" =~ ^[a-f0-9]{64}$ ]] || exit 1
+            printf 'enabled=true\npolicy_digest=%s\nauthority=%s\n' \
+              "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" "$PROJECT_RELEASE_CATALOG_AUTHORITY" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_EVENT_NAME" != schedule ]]; then
             exit 1
           fi
-      - if: steps.activation.outputs.enabled == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+  publish:
+    needs: authorize
+    if: >-
+      needs.authorize.outputs.enabled == 'true' &&
+      github.repository == 'djconnect-music-dj/djconnect-api' &&
+      github.repository_id == '1275206655' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    # The existing evidence reader is reused with exactly its Apple Actions-read
+    # scope. Catalog writes use OIDC and the separate production gate above.
+    environment: host-wake-distribution-catalog-production
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      POLICY: deployment/host-wake/approved-project-release-controllers.json
+      RELEASE_SCOPE: ${{ inputs.release_scope }}
+      APPLE_RUN: ${{ inputs.apple_run }}
+      APPLE_ATTEMPT: ${{ inputs.apple_attempt }}
+      PROJECT_RELEASE_CATALOG_POLICY_SHA256: ${{ needs.authorize.outputs.policy_digest }}
+      PROJECT_RELEASE_CATALOG_AUTHORITY: ${{ needs.authorize.outputs.authority }}
+      PROJECT_RELEASE_CATALOG_WRITE_ENABLED: ${{ needs.authorize.outputs.enabled == 'true' && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Require exact inputs and a protected policy
-        if: steps.activation.outputs.enabled == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -80,21 +107,17 @@ jobs:
           [[ "$PROJECT_RELEASE_CATALOG_AUTHORITY" =~ ^[a-f0-9]{64}$ ]]
           printf '%s  %s\n' "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" "$POLICY" | sha256sum --check --status
       - name: Read protected signing evidence from the Apple repository
-        if: steps.activation.outputs.enabled == 'true'
         id: reader
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
         with:
-          app-id: ${{ vars.PROJECT_RELEASE_CATALOG_GITHUB_APP_ID }}
-          private-key: ${{ secrets.PROJECT_RELEASE_CATALOG_GITHUB_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.HOST_WAKE_DISTRIBUTION_GITHUB_APP_ID }}
+          private-key: ${{ secrets.HOST_WAKE_DISTRIBUTION_GITHUB_APP_PRIVATE_KEY }}
           owner: djconnect-music-dj
           repositories: djconnect-app
           permission-actions: read
       - name: Authenticate, publish and read back the approved catalog rows
-        if: steps.activation.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
-          PROJECT_RELEASE_CATALOG_D1_API_TOKEN: ${{ secrets.PROJECT_RELEASE_CATALOG_D1_API_TOKEN }}
-          PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID: ${{ vars.PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID }}
         run: |
           args=(--approved-policies "$POLICY")
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then

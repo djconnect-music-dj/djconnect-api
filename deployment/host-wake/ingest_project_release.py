@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import sys
 
-from ingest_ordinary_distributions import catalog_query_port
+from project_release_writer_port import catalog_writer_port
 from project_release_actions_evidence import (INTERNAL_NATIVE_WATCH_PROFILES, INTERNAL_PAIRED_WATCH_PROFILES,
                                               INTERNAL_WATCH_STACK_PROFILES,
                                               MAC_WIDGET_PROFILES, MOBILE_WIDGET_PROFILES)
@@ -84,15 +84,16 @@ def main():
             or not args.catch_up and all(value is not None for value in explicit)):
         parser.error("Provide either --catch-up or all exact attempt coordinates")
     try:
-        # Keep the D1 write credential out of the GitHub subprocess environment.
-        token = os.environ.pop("PROJECT_RELEASE_CATALOG_D1_API_TOKEN", None)
+        # Keep the GitHub workload assertion credential out of Apple metadata subprocesses.
+        issuer_url = os.environ.pop("ACTIONS_ID_TOKEN_REQUEST_URL", None)
+        request_token = os.environ.pop("ACTIONS_ID_TOKEN_REQUEST_TOKEN", None)
         require(os.environ.get("PROJECT_RELEASE_CATALOG_WRITE_ENABLED") == "1"
                 and bool(os.environ.get("GH_TOKEN")), "project_release_catalog_write_disabled")
         with args.approved_policies.open("rb") as source:
             approved = load_approved_registry(source.read(131073),
                 os.environ.get("PROJECT_RELEASE_CATALOG_POLICY_SHA256"),
                 os.environ.get("PROJECT_RELEASE_CATALOG_AUTHORITY"))
-        query = catalog_query_port(os.environ.get("PROJECT_RELEASE_CATALOG_CLOUDFLARE_ACCOUNT_ID"), token)
+        query = catalog_writer_port(issuer_url, request_token)
         if args.catch_up:
             from catch_up_project_releases import catch_up_project_releases
             result = catch_up_project_releases(approved, read=project_release_github_read, query=query)
