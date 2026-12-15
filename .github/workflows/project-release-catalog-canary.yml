@@ -72,7 +72,6 @@ jobs:
           owner: djconnect-music-dj
           repositories: djconnect-app
           permission-actions: read
-          permission-environments: read
       - name: Verify the exact attempt against the runtime catalog reader
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
