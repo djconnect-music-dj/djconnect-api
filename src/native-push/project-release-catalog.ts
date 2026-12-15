@@ -184,13 +184,25 @@ async function readVerifiedProjectRelease(db: D1Database, lookup: VerifiedProjec
  need(!signal.aborted&&d.profile===l.profile&&d.platform===l.platform&&d.bundle_id===l.bundleId&&d.build===l.signedBuild
   &&d.apns_environment===l.apnsEnvironment&&d.app_attest_environment===l.appAttestEnvironment
   &&d.roles.includes(l.role),unavailable,403);
- return Object.freeze({descriptorDigest:row.descriptor_digest,descriptor:d});
+ return Object.freeze({descriptorDigest:row.descriptor_digest,descriptor:d,canonicalDescriptor:row.descriptor});
 }
 
 export async function readProjectReleaseMembership(db:D1Database, lookup:VerifiedProjectReleaseLookup, signal:AbortSignal,
  authority:string, now=Date.now) {
  const row=await readVerifiedProjectRelease(db,lookup,signal,authority,now);
  return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms});
+}
+
+export async function readProjectMobileActivityDistribution(db:D1Database, platform:"ios"|"ipados", build:string,
+ authority:string, deadline:number, signal:AbortSignal, now=Date.now) {
+ const row=await readVerifiedProjectRelease(db,{platform,signedBuild:build,profile:"ios_internal",role:"live_activity",
+  bundleId:"dev.djconnect.ios",apnsEnvironment:"sandbox",appAttestEnvironment:"development"},signal,authority,now);
+ const d=row.descriptor;
+ need(d.activitykit_playback_update_scope===PROJECT_ACTIVITY_PLAYBACK_SCOPE&&now()<deadline&&deadline<=d.expires_at_ms,
+  unavailable,403);
+ return Object.freeze({team,environment:"sandbox" as const, signedArtifactSha256:d.signed_artifact_sha256,
+  signedEnvironmentReceiptSha256:row.descriptorDigest,canonicalReceiptJSON:row.canonicalDescriptor,
+  activitykitUpdateScope:null,activitykitPlaybackUpdateScope:PROJECT_ACTIVITY_PLAYBACK_SCOPE,project:true as const});
 }
 
 export async function readProjectPrivateActivityPlayback(db:D1Database, scope:Pick<VerifiedProjectReleaseLookup,"platform"|"signedBuild"|"apnsEnvironment">,

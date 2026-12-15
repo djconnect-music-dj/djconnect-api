@@ -3,7 +3,7 @@ import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
 import {readProjectPrivateActivityPlayback} from "../native-push/project-release-catalog";
 import {readFirstKeyBody} from "../native-push/first-key-service";
-import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE,selectOrdinarySignedDistribution,type ActivityUpdateScope} from "../host-wake-receiving/ordinary-distribution";
+import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE,type ActivityUpdateScope} from "../host-wake-receiving/ordinary-distribution";
 import {unseal} from "../surface-push/crypto";
 import {closed,hex,id} from "../surface-push/issuer-wire";
 import {openRealmProvider} from "../surface-push/realm-provider";
@@ -11,14 +11,14 @@ import {createSurfaceProvider} from "../surface-push/provider";
 import {encodeRichActivityUpdate,RICH_ACTIVITY_PROFILE} from "../surface-push/rich-activity-fragments";
 import {canonical,need} from "../surface-push/wire";
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
-import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,prove,retained,scope,sqlNow,targetScope,uuid,
+import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,prove,retained,selectActivityDistribution,scope,sqlNow,targetScope,uuid,
  type ActivityProvider,type Attempt,type Realm,type Target} from "./ordinary-dispatch-support";
 import {activityTargetTokenAAD} from "./ordinary-target";
 import {isPrivateActivityPresentationUUID,type ActivityTargetOriginal} from "./ordinary-target-wire";
 
 export const ACTIVITY_UPDATE_PATH="/v1/push/live-activity/ordinary/update";
 export const ACTIVITY_PLAYBACK_UPDATE_PATH="/v1/push/live-activity/ordinary/playback-update";
-const targetGrant=(update:ActivityUpdateScope)=>retained+` AND json_extract(a.original_json,'$.update_scope')='${update}'
+const targetGrant=(update:ActivityUpdateScope,authority?:string)=>retained(authority)+` AND json_extract(a.original_json,'$.update_scope')='${update}'
  AND json_extract(d.receipt_json,'$.${update===ACTIVITY_PLAYBACK_SCOPE ? 'activitykit_playback_update_scope' : 'activitykit_update_scope'}')='${update}'`;
 const noTerminal=`NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
 const updateScope=targetScope+" AND consent_generation=?";
@@ -82,7 +82,7 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
   const privatePlayback=path===ACTIVITY_PLAYBACK_UPDATE_PATH || path===ACTIVITY_PLAYBACK_UPDATE_PATH+"/challenge";
   if (!privatePlayback && path!==ACTIVITY_UPDATE_PATH && path!==ACTIVITY_UPDATE_PATH+"/challenge") return undefined;
   const selectedScope=privatePlayback ? ACTIVITY_PLAYBACK_SCOPE : ACTIVITY_UPDATE_SCOPE;
-  const foundGrant=targetGrant(selectedScope);
+  const foundGrant=targetGrant(selectedScope,projectAuthority);
   const isChallenge=path.endsWith("/challenge");
   let window:RequestWindow|undefined;
   let claimed:{attempt:string[];claimID:string}|undefined;
@@ -142,13 +142,14 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     AND NOT EXISTS(SELECT 1 FROM apple_project_push_releases y WHERE y.authority=q.authority AND y.profile=q.profile
      AND y.platform=q.platform AND y.bundle=q.bundle AND y.build=q.build AND y.retired=0 AND y.expires_at>${sqlNow} AND y.family<>q.family))`;
    const qualifiedProvider=async(expiry:number)=>{
-    const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:exact.build,
-     expiresAt:expiry},now));
+    const release=await w.run(()=>selectActivityDistribution(db,original,exact.build,expiry,w.signal,now,projectAuthority,exact.distribution_receipt_sha256));
     need(release.signedEnvironmentReceiptSha256===exact.distribution_receipt_sha256 &&
      release.canonicalReceiptJSON===exact.distribution_receipt_json &&
      (privatePlayback ? release.activitykitPlaybackUpdateScope : release.activitykitUpdateScope)===selectedScope);
     let projectDigest:string|undefined;
-    if(privatePlayback && projectAuthority!==undefined){
+    if(release.project) {
+     projectDigest=release.signedEnvironmentReceiptSha256;
+    } else if(privatePlayback && projectAuthority!==undefined){
      need(/^[a-f0-9]{64}$/.test(projectAuthority));
      const signed=JSON.parse(release.canonicalReceiptJSON);
      projectDigest=await w.run(()=>readProjectPrivateActivityPlayback(db,{

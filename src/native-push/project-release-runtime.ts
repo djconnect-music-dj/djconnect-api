@@ -85,6 +85,13 @@ function mobileScope(authority: string) {
    AND (o.source<>q.source OR (o.platform=q.platform AND o.family<>q.family)))`;
 }
 
+export function projectMobileActivityRowsSQL(authority: string) {
+ return `SELECT q.descriptor_digest AS signed_receipt_sha256,q.build,q.descriptor AS receipt_json,
+  q.retired,q.platform AS project_platform,q.expires_at AS project_expires_at ${mobileScope(authority)}
+  AND json_extract(q.descriptor,'$.activitykit_playback_update_scope')='private_existing_activity_playback_v1'
+  AND json_extract(q.descriptor,'$.roles')='["ask_dj","live_activity","moments"]'`;
+}
+
 export function projectMobileRowsSQL(authority: string) {
  return `SELECT q.descriptor_digest AS signed_receipt_sha256,q.build,'sandbox' AS apns_environment
  ${mobileScope(authority)}`;

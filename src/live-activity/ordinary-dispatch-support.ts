@@ -1,4 +1,6 @@
-import { ordinaryPairedMobileDistributionSQL } from "../host-wake-receiving/ordinary-distribution";
+import {readProjectMobileActivityDistribution} from "../native-push/project-release-catalog";
+import {projectMobileActivityRowsSQL} from "../native-push/project-release-runtime";
+import { ACTIVITY_PLAYBACK_SCOPE, pairedMobileReleaseEligibilitySQL, selectOrdinarySignedDistribution } from "../host-wake-receiving/ordinary-distribution";
 import { bytes } from "../surface-push/issuer-wire";
 import type { ProviderConfiguration } from "../surface-push/provider";
 import { need } from "../surface-push/wire";
@@ -10,15 +12,45 @@ export const sqlNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
 export const scope = "credential_id=? AND transport_operation_id=?";
 export const targetScope = scope+" AND activity_id=?";
 export const attemptScope = scope+" AND activity_id=? AND operation_id=?";
-export const retained = `FROM ordinary_activity_targets a
+const legacyDistribution = "SELECT signed_receipt_sha256,build,receipt_json,retired,NULL AS project_platform," +
+ "NULL AS project_expires_at FROM ordinary_host_wake_distributions";
+
+export function activityDistributions(authority?:string) {
+ return authority ? `(${legacyDistribution} UNION ALL ${projectMobileActivityRowsSQL(authority)})`
+  : `(${legacyDistribution})`;
+}
+
+export async function selectActivityDistribution(
+ db:D1Database,original:{platform:"ios"|"ipados";apns_environment:Realm;update_scope?:string},build:string,
+ deadline:number,signal:AbortSignal,now:()=>number,authority?:string,expectedDigest?:string,
+) {
+ if (authority&&original.apns_environment==="sandbox"&&original.update_scope===ACTIVITY_PLAYBACK_SCOPE) {
+  const match=await db.prepare(`SELECT signed_receipt_sha256 FROM (${projectMobileActivityRowsSQL(authority)})
+   WHERE build=? AND project_platform=? AND (? IS NULL OR signed_receipt_sha256=?) LIMIT 1`)
+   .bind(build,original.platform,expectedDigest??null,expectedDigest??null).first<{signed_receipt_sha256:string}>();
+  if (match) {
+   const release=await readProjectMobileActivityDistribution(db,original.platform,build,authority,deadline,signal,now);
+   need(release.signedEnvironmentReceiptSha256===match.signed_receipt_sha256);
+   return release;
+  }
+ }
+ const release=await selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:build,expiresAt:deadline},now);
+ need(expectedDigest===undefined||release.signedEnvironmentReceiptSha256===expectedDigest);
+ return {...release,project:false as const};
+}
+
+export const retained = (authority?:string) => `FROM ordinary_activity_targets a
  JOIN ordinary_activity_roles r ON r.credential_id=a.credential_id AND r.transport_operation_id=a.transport_operation_id
  JOIN native_paired_transport_originals p ON p.credential_id=a.credential_id AND p.operation_id=a.transport_operation_id
  JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
- JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
+ JOIN ${activityDistributions(authority)} d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
  WHERE a.credential_id=? AND a.transport_operation_id=? AND a.activity_id=? AND a.registration_operation_id=?
  AND a.consent_generation=? AND a.session_binding_sha256=? AND a.expires_at_ms>${sqlNow} AND p.credential_hash=? AND p.ha_install_id=?
  AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0
- AND r.apple_key_sha256=p.apple_key_sha256 AND d.retired=0 AND ${ordinaryPairedMobileDistributionSQL}
+ AND r.apple_key_sha256=p.apple_key_sha256 AND d.retired=0 AND ${pairedMobileReleaseEligibilitySQL(authority)}
+ AND (d.project_platform IS NULL OR (d.project_platform=json_extract(a.original_json,'$.platform')
+  AND json_extract(a.original_json,'$.update_scope')='${ACTIVITY_PLAYBACK_SCOPE}'
+  AND json_extract(a.original_json,'$.apns_environment')='sandbox' AND d.project_expires_at>=a.expires_at_ms))
  AND NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals w WHERE w.credential_id=a.credential_id
   AND w.transport_operation_id=a.transport_operation_id AND w.consent_generation=a.consent_generation)`;
 export const ACTIVITY_APNS_TOPIC = "dev.djconnect.ios.push-type.liveactivity";
