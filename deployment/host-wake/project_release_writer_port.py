@@ -1,7 +1,7 @@
 """Use body-bound GitHub workflow identity for the exact Relay catalog writer."""
 
 import re
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -10,6 +10,13 @@ from verified_iphone_release import ReleaseRejected, canonical, decode, fits, re
 
 _ENDPOINT = "https://api.djconnect.dev/v1/internal/apple-project-release-catalog"
 _AUDIENCE = "urn:djconnect:project-release-catalog:v1:"
+_USER_AGENT = "DJConnect-Project-Release-Catalog/1.0"
+
+TRANSPORT_REJECTION_CATEGORIES = frozenset({
+    "project_catalog_issuer_unavailable", "project_catalog_issuer_rejected",
+    "project_catalog_workflow_token_unavailable", "project_catalog_transport_redirect",
+    "project_catalog_relay_forbidden", "project_catalog_relay_rejected",
+})
 
 
 class _DenyRedirect(HTTPRedirectHandler):
@@ -29,13 +36,19 @@ def _issuer_url(url, audience):
     return urlunsplit(parsed._replace(query=urlencode([*fields, ("audience", audience)])))
 
 
-def _get_json(opener, request, limit):
+def _get_json(opener, request, limit, destination):
     try:
         with opener.open(request, timeout=12) as result:
             require(result.status == 200 and result.url == request.full_url, "project_catalog_transport_rejected")
             return decode(result.read(limit))
+    except HTTPError as error:
+        with error:
+            category = f"project_catalog_{destination}_rejected"
+            if destination == "relay" and error.code == 403:
+                category = "project_catalog_relay_forbidden"
+        raise ReleaseRejected(category) from None
     except (URLError, OSError):
-        raise ReleaseRejected("project_catalog_transport_unavailable") from None
+        raise ReleaseRejected(f"project_catalog_{destination}_rejected") from None
 
 
 def catalog_writer_port(issuer_url, request_token):
@@ -43,6 +56,7 @@ def catalog_writer_port(issuer_url, request_token):
     # nor minted token is passed to the subprocess used for Apple metadata reads.
     require(fits(request_token, r"[A-Za-z0-9_.-]{20,8192}"), "project_catalog_issuer_unavailable")
     opener = build_opener(_DenyRedirect())
+    opener.addheaders = [("User-Agent", _USER_AGENT)]
 
     def query(statement, params):
         from ingest_project_release import _READBACK
@@ -66,12 +80,13 @@ def catalog_writer_port(issuer_url, request_token):
         except ValueError:
             raise ReleaseRejected("project_catalog_issuer_unavailable") from None
         identity = _get_json(opener, Request(url, headers={"Authorization": "Bearer " + request_token,
-                                                          "Accept": "application/json"}), 32768)
+                                                          "Accept": "application/json"}), 32768, "issuer")
         token = identity.get("value")
         require(fits(token, r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
                 and len(token) <= 8192, "project_catalog_workflow_token_unavailable")
         result = _get_json(opener, Request(_ENDPOINT, method="POST", data=payload,
-            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"}), 16384)
+            headers={"Authorization": "Bearer " + token, "Content-Type": "application/json",
+                     "Accept": "application/json"}), 16384, "relay")
         require(set(result) == {"results"} and isinstance(result["results"], list),
                 "project_catalog_transport_rejected")
         return result["results"]
