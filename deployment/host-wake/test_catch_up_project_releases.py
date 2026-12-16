@@ -57,6 +57,31 @@ class ScheduledProjectCatalog(unittest.TestCase):
             self.publish()
         self.assertEqual(self.writer.queries, [])
 
+    def test_full_github_page_can_exceed_the_evidence_document_limit(self):
+        metadata = {"head_commit": {"message": "a" * 13_500}}
+        historical = [
+            self.row | metadata | {"id": 80 + offset, "head_sha": "e" * 40}
+            for offset in range(9)
+        ]
+        self.rows = [self.row | metadata, *historical]
+        self.assertGreater(len(canonical({"workflow_runs": self.rows})), 131_072)
+
+        def read(path):
+            if path.endswith("&page=2"):
+                return canonical({"workflow_runs": []})
+            return self.read(path)
+
+        self.assertEqual(
+            catch_up_project_releases({"mac": self.mac}, read=read, query=self.writer.query),
+            {"retained": 1, "already_retained": 0, "unqualified": 0},
+        )
+
+    def test_oversized_github_page_stops_before_storage(self):
+        self.rows = [self.row | {"head_commit": {"message": "a" * 262_144}}]
+        with self.assertRaisesRegex(ReleaseRejected, "invalid_document_size"):
+            self.publish()
+        self.assertEqual(self.writer.queries, [])
+
     def test_partial_readback_never_attempts_an_insert(self):
         self.publish()
         self.writer.db.execute("DELETE FROM apple_project_push_releases WHERE profile='macos_internal'")

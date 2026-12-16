@@ -6,6 +6,8 @@ from verified_iphone_release import REPOSITORY, REPOSITORY_ID, ReleaseRejected, 
 
 _PAGE_SIZE = 10
 _MAX_PAGES = 2
+# GitHub includes full repository and commit metadata in each run row.
+_MAX_INDEX_BYTES = 262_144
 
 
 def _recent_attempts(policies, read):
@@ -15,7 +17,7 @@ def _recent_attempts(policies, read):
     for page in range(1, _MAX_PAGES + 1):
         path = (f"repos/{REPOSITORY}/actions/workflows/{filename}/runs?branch={CONTROLLER_BRANCH}"
                 f"&status=success&event=workflow_dispatch&per_page={_PAGE_SIZE}&page={page}")
-        rows = decode(read(path)).get("workflow_runs")
+        rows = decode(read(path), max_bytes=_MAX_INDEX_BYTES).get("workflow_runs")
         require(isinstance(rows, list) and len(rows) <= _PAGE_SIZE, "project_release_run_index_invalid")
         for row in rows:
             require(isinstance(row, dict)
