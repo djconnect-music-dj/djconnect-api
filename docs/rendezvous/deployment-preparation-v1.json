@@ -305,11 +305,11 @@
     "deployment/host-wake/test_project_release_catalog_canary.py": "d0b2b1da87303cb1325043f28c916d66c55ff182eec55a73b41bce618c163a04",
     "docs/rendezvous/internal-watch-source-delta-v1.json": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
     ".github/workflows/ingest-project-release.yml": "91bedd88e0982c2051c86045518311760041d81b18ddfba5fb9b36685f5789e2",
-    "deployment/host-wake/catch_up_project_releases.py": "cf0f8992d7d7665a717025e3fdd1360009688ba058a5470e375147df3a7e1830",
+    "deployment/host-wake/catch_up_project_releases.py": "9434e91974155751ce7f1a756d0ad159949fa2ef45815c86083a9d6fd16ba5e9",
     "deployment/host-wake/ingest_project_release.py": "98eda654e9fc39931a5d76c251fba15213c6c13411070994321b116e3b19e4f7",
-    "deployment/host-wake/test_catch_up_project_releases.py": "d17786b11af10db61bf1438b2e576ee75cfda2d4c75447296603d715efba73bf",
+    "deployment/host-wake/test_catch_up_project_releases.py": "aaa9c11fdebd7972b4ddea709d7fa242aa2109de102024ef1039120d7e8662a6",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7",
-    "docs/rendezvous/mobile-project-release-source-delta-v1.json": "76323ab639b5c10ca3ec472cf87fbd9d2609a3d6b1834f524afc893a85c98f04",
+    "docs/rendezvous/mobile-project-release-source-delta-v1.json": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26",
     "deployment/host-wake/approved-project-release-controllers.json": "51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5",
     "deployment/host-wake/project_release_writer_port.py": "43d7ee5a5d23f9159c61e9bba04fe01e647959cf533cbefca6cf151b4114acf6",
     "deployment/host-wake/test_project_release_writer_port.py": "ead776cf5130195b0bd2831d33a3890d5a7370401a8995b8fedb9c1489244e95",
@@ -719,7 +719,7 @@
     "ask_recipient_delta_sha256": "0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5",
     "mobile_widget_delta_sha256": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9",
     "internal_watch_delta_sha256": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
-    "mobile_project_release_delta_sha256": "76323ab639b5c10ca3ec472cf87fbd9d2609a3d6b1834f524afc893a85c98f04"
+    "mobile_project_release_delta_sha256": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

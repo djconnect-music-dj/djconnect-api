@@ -67,9 +67,9 @@
   "effective_source_map_sha256": "dfa73a4225a8fac35313e4d490604394e73add916ac98f376e2218fb5cadbbba",
   "reference_additions": {
     ".github/workflows/ingest-project-release.yml": "91bedd88e0982c2051c86045518311760041d81b18ddfba5fb9b36685f5789e2",
-    "deployment/host-wake/catch_up_project_releases.py": "cf0f8992d7d7665a717025e3fdd1360009688ba058a5470e375147df3a7e1830",
+    "deployment/host-wake/catch_up_project_releases.py": "9434e91974155751ce7f1a756d0ad159949fa2ef45815c86083a9d6fd16ba5e9",
     "deployment/host-wake/ingest_project_release.py": "98eda654e9fc39931a5d76c251fba15213c6c13411070994321b116e3b19e4f7",
-    "deployment/host-wake/test_catch_up_project_releases.py": "d17786b11af10db61bf1438b2e576ee75cfda2d4c75447296603d715efba73bf",
+    "deployment/host-wake/test_catch_up_project_releases.py": "aaa9c11fdebd7972b4ddea709d7fa242aa2109de102024ef1039120d7e8662a6",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7",
     "deployment/host-wake/approved-project-release-controllers.json": "51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5",
     "deployment/host-wake/project_release_writer_port.py": "43d7ee5a5d23f9159c61e9bba04fe01e647959cf533cbefca6cf151b4114acf6",
