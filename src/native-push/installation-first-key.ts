@@ -6,6 +6,7 @@ import { createWidgetFirstKeyAppleVerifier,readVerifiedFirstKeyApplePolicy } fro
 import { createWidgetFirstKeyHandler, createWidgetFirstKeyRetirementHandler, type WidgetFirstKeyPolicy } from "./first-key-service";
 import type { FirstKeyPairBinding } from "./first-key-wire";
 import { authenticateInstallation } from "./installation-publisher";
+import { logRegistrationFailure } from "./registration-diagnostics";
 import { SurfaceError } from "../surface-push/wire";
 
 interface SelectedApplePolicy {
@@ -23,8 +24,12 @@ const nowSQL = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 export function createInstallationFirstKey(db: D1Database, origin: string, current: () => boolean,
  selected?: Readonly<SelectedApplePolicy>, projectAuthority?:string) {
  return async (request: Request) => {
+  let registering = false;
+  let phase = "select_apple_policy";
   try {
-   const retiring = new URL(request.url).pathname === "/v1/push/native/key/retire";
+   const path = new URL(request.url).pathname;
+   registering = path === "/v1/push/native/key/register" && request.method === "POST";
+   const retiring = path === "/v1/push/native/key/retire";
    if (retiring) {
     // Closing an exact historical original is independent of positive signed-app
     // policy expiry. Credential and original publication checks remain mandatory.
@@ -48,7 +53,9 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
        canonical(selected.apple) !== canonical(installationNativePolicy.apple) ||
        !current())
     throw new SurfaceError(503, "native_first_key_policy_unavailable");
+   phase = "installation_authentication";
    const credential = await authenticateInstallation(request, db, current);
+   phase = "initialize_registration";
    const live = () => current() && !request.signal.aborted;
    const query = (original: Original, retirementDeadline?: number) => ({
     sql: `EXISTS (SELECT 1 FROM native_installation_pair_publications p
@@ -105,6 +112,7 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
     return !!await db.prepare(`SELECT 1 WHERE ${guard.sql}`).bind(...guard.values).first() && live();
    }, "installation")(request);
   } catch (error) {
+   if (registering) logRegistrationFailure("widget_first_key", phase, error, request);
    return Response.json({ error: error instanceof SurfaceError ? error.code : "native_first_key_unavailable" }, {
     status: error instanceof SurfaceError ? error.status : 503,
     headers: { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" },
