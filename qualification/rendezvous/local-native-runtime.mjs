@@ -1148,7 +1148,7 @@ async function viteToolchainLayer(){
  return delta;
 }
 const wranglerToolchainPath='docs/rendezvous/wrangler-41721-toolchain-source-delta-v1.json';
-const wranglerToolchainPin='91a0d6ff98d531a2b0317c5a001da1dc441d79ca31d031665cbda985b0f0045a';
+const wranglerToolchainPin='ffc356fd24f10dfb3d205aada46a568e0359809a0b02258b092194f7bbdfa6be';
 const wranglerToolchainProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v13.json';
 async function wranglerToolchainLayer(){
  const bytes=await readFile(join(repo,wranglerToolchainPath));

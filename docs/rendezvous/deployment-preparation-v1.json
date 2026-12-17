@@ -90,11 +90,11 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "bc561c4add66139702e5e5aa86e5f15437ce69f131550b743b468b4b15220d3d",
-    "coordinator/installation-principal/source-manifest.json": "5b198401f70b584191e67a34e76d5b73b4dbe45c70db1ba3e460044a57a1673a",
-    "coordinator/host-app-wake/source-manifest.json": "df8d0c876f62a80b9be4799e9da72e0e3b9417a670ed94ee5bdb9a4f7791554d",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "887e0455ab8af2fe938793bc44003ae43ac48796374665ec52ca5ce11a2966ff",
+    "coordinator/installation-principal/source-manifest.json": "fba78939b63ef0b2e13bf0bcd3172049b14c4b4365c4953749bb2ef36dfd0383",
+    "coordinator/host-app-wake/source-manifest.json": "d0b82dd5d1e25ab855cbd42280a63e0036815218054ab2a9fe6763202e37e714",
     "coordinator/principal-possession/source-manifest.json": "fa31a20e3f83374b39012708aa9c2eafde16e37bff95ec3509974f9b676f7591",
-    "coordinator/rich-delivery/source-manifest.json": "e41b6adfca97d246219a1d482ac350455052ef8c4cfb89dc7acbe1107f208239",
+    "coordinator/rich-delivery/source-manifest.json": "02bd6819540a901141dabf1bf73e0cfe4eddf54ad26d86ab33e81ffeb35744d6",
     "coordinator/rich-session/source-manifest.json": "af7185e0a5857948f0892559ad6293bcbe3e8fa71fcb237f370e3aaa99f06008",
     "coordinator/worker-do/source-manifest.json": "c62c1658bf1e80bfd04fd05d14fb499f163489f49102f51ea9a59d74f1183090",
     "docs/rendezvous/pkijs-wrangler-dependency-refresh-source-delta-v1.json": "d72223211a34f4556515499ffa4ea6e77ba931cba5b6febf9121d3748f6aeca2",
@@ -105,7 +105,7 @@
     "coordinator/installation-registry/source-manifest.json": "07575ae5dfa6bd03d2c4e9e6532966611c9842a173d881b1bee4e732ca9e6fc9",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "54492a4caabdbcc8b6503dbbab57a5aef5796a7ea9f656fda5dcd890a2091f8a",
+    "qualification/watch-moment/source-manifest.json": "9bb31f9832a3e5f776248c4b139ddf325a4116c8865b35bdc360e2ee5503a083",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -323,7 +323,7 @@
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v12.json": "36271ed46c20a73c433f89fb5d1678ec237ba57dbfd25ab86ae8b0c8bd84e3b8",
     "docs/rendezvous/vite-844-toolchain-source-delta-v1.json": "ce8045393532f5ba0613d94f3c8b94ebe399ff185024925ebea8fa0b583d33f4",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v13.json": "fd40c7970a961df502502596acb6a264cca2b389b74bc2666d024b4f99bc17dd",
-    "docs/rendezvous/wrangler-41721-toolchain-source-delta-v1.json": "91a0d6ff98d531a2b0317c5a001da1dc441d79ca31d031665cbda985b0f0045a"
+    "docs/rendezvous/wrangler-41721-toolchain-source-delta-v1.json": "ffc356fd24f10dfb3d205aada46a568e0359809a0b02258b092194f7bbdfa6be"
   },
   "schema_version": 1,
   "secret_names": [
@@ -730,7 +730,7 @@
     "native_push_registration_diagnostics_delta_sha256": "285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2",
     "relay_registration_reason_delta_sha256": "034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922",
     "vite_toolchain_delta_sha256": "ce8045393532f5ba0613d94f3c8b94ebe399ff185024925ebea8fa0b583d33f4",
-    "wrangler_toolchain_delta_sha256": "91a0d6ff98d531a2b0317c5a001da1dc441d79ca31d031665cbda985b0f0045a"
+    "wrangler_toolchain_delta_sha256": "ffc356fd24f10dfb3d205aada46a568e0359809a0b02258b092194f7bbdfa6be"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

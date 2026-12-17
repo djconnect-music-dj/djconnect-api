@@ -3588,7 +3588,7 @@ def vite_toolchain_delta():
 
 
 WRANGLER_TOOLCHAIN_PATH = 'docs/rendezvous/wrangler-41721-toolchain-source-delta-v1.json'
-WRANGLER_TOOLCHAIN_PIN = '91a0d6ff98d531a2b0317c5a001da1dc441d79ca31d031665cbda985b0f0045a'
+WRANGLER_TOOLCHAIN_PIN = 'ffc356fd24f10dfb3d205aada46a568e0359809a0b02258b092194f7bbdfa6be'
 WRANGLER_TOOLCHAIN_SCOPE = 'EXACT_WRANGLER_41721_TOOLCHAIN_REFRESH_NOT_ACTIVATION'
 WRANGLER_TOOLCHAIN_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v13.json'
 WRANGLER_TOOLCHAIN_SOURCES = ('package.json', 'package-lock.json', 'scripts/qualify_rendezvous_product_build.mjs')

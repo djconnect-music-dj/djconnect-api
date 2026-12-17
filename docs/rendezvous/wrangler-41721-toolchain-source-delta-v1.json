@@ -143,34 +143,34 @@
   "reference_changes": {
     "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
       "before": "c6a56f1325fc1f99604d93b7a6a85cae24e2fa9fcb9d0b16d4b89995cd2174df",
-      "after": "bc561c4add66139702e5e5aa86e5f15437ce69f131550b743b468b4b15220d3d",
+      "after": "887e0455ab8af2fe938793bc44003ae43ac48796374665ec52ca5ce11a2966ff",
       "revert": [
         {
-          "offset": 24114,
-          "remove": 93,
-          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n"
+          "offset": 23886,
+          "remove": 409,
+          "restore": "    \"node_modules/wrangler/package.json\": \"9da84faf47b042cfd198fa899c3f138d56f0361573f6cc3558778b9fd5c3d7ed\",\n    \"node_modules/wrangler/wrangler-dist/cli.js\": \"83d56ed57fc2843ad04bd375e91904d08bdb21dabf5604adf471bf9c74f499fd\",\n    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n    \"package.json\": \"5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c\",\n"
         }
       ]
     },
     "coordinator/installation-principal/source-manifest.json": {
       "before": "3a019e84eee9b5284931519070371ed4083ae19263fa08a731a1552539f6b12b",
-      "after": "5b198401f70b584191e67a34e76d5b73b4dbe45c70db1ba3e460044a57a1673a",
+      "after": "fba78939b63ef0b2e13bf0bcd3172049b14c4b4365c4953749bb2ef36dfd0383",
       "revert": [
         {
           "offset": 2800,
-          "remove": 93,
-          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n"
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n    \"package.json\": \"5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c\",\n"
         }
       ]
     },
     "coordinator/host-app-wake/source-manifest.json": {
       "before": "d449f761eb1cbda609ee5930d409b04a8d68c3aa9615abd943abc140226cb0f6",
-      "after": "df8d0c876f62a80b9be4799e9da72e0e3b9417a670ed94ee5bdb9a4f7791554d",
+      "after": "d0b82dd5d1e25ab855cbd42280a63e0036815218054ab2a9fe6763202e37e714",
       "revert": [
         {
           "offset": 1977,
-          "remove": 93,
-          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n"
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n    \"package.json\": \"5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c\",\n"
         }
       ]
     },
@@ -187,12 +187,12 @@
     },
     "coordinator/rich-delivery/source-manifest.json": {
       "before": "174992ea8cf886cf8bc7c076073289b9726b7593201cc41298203580504bbda3",
-      "after": "e41b6adfca97d246219a1d482ac350455052ef8c4cfb89dc7acbe1107f208239",
+      "after": "02bd6819540a901141dabf1bf73e0cfe4eddf54ad26d86ab33e81ffeb35744d6",
       "revert": [
         {
           "offset": 1956,
-          "remove": 93,
-          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n"
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n    \"package.json\": \"5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c\",\n"
         }
       ]
     },
@@ -241,12 +241,12 @@
     },
     "qualification/watch-moment/source-manifest.json": {
       "before": "f09e281e032cd7d1175841d03b9ae7d9d4d8ec73f00b0e8ee533dda8a5f1ac46",
-      "after": "54492a4caabdbcc8b6503dbbab57a5aef5796a7ea9f656fda5dcd890a2091f8a",
+      "after": "9bb31f9832a3e5f776248c4b139ddf325a4116c8865b35bdc360e2ee5503a083",
       "revert": [
         {
           "offset": 1432,
-          "remove": 93,
-          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n"
+          "remove": 181,
+          "restore": "    \"package-lock.json\": \"7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847\",\n    \"package.json\": \"5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c\",\n"
         }
       ]
     },
