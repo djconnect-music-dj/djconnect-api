@@ -30,7 +30,7 @@
     "docs/push/WATCH_MOMENT_ALERT_TRANSPORT_V1.md": "0f88dc4b70e622ba46679255596128e2fb3b2c5d06485244c4586d6b6a3471dc",
     "docs/push/watch-moment-alert-proposal-v1.json": "236f9a840015463e8d2f6962c7f759bb6bc24999c373ec697a076b9632da982c",
     "migrations/0020_watch_moment_operations.sql": "fe8552b6446d49c543710f943cec50f8eaabbdeef4bc249d695b2f5daa3b2d6a",
-    "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
+    "package-lock.json": "0ef1b24f4b054437fd2455b77bd79b8806ad1b191f58a94d673e719d43d2b4b4",
     "package.json": "5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c",
     "qualification/watch-moment/build-source.mjs": "aea682510b1d45bf736258775c7255e30ec6aab6db8c9d71311047d1211d4620",
     "qualification/watch-moment/check-package.mjs": "6a332571cc0424973903f9e32ddec23d5a52393c311cb91f5819668d4580a812",
