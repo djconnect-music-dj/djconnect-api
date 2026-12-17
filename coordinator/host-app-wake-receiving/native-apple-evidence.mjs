@@ -227,11 +227,20 @@ async function commonStatus(kind,cert,issuer,root,window,fetcher){
  const expected=kind==='crl'?{role:'issuer-crl',url:'http://crl.apple.com/applerootcag3.crl',mime:'application/pkix-crl',method:'GET'}:{role:'signer-ocsp',url:'http://ocsp.apple.com/ocsp03-aaica5g101',mime:'application/ocsp-response',method:'POST'};
  if(!request||request.role!==expected.role||request.url!==expected.url||request.accept!==expected.mime||request.method!==expected.method)throw new NativeReceiptStatusUnavailable();
  const stage=new AbortController(),timer=setTimeout(()=>stage.abort(),4000),signal=AbortSignal.any([window.signal,stage.signal]);
+ let phase='fetch',httpStatus=null;
  try{
   const response=await window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);
+  phase='response_headers';httpStatus=response.status;
   if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime)throw new NativeReceiptStatusUnavailable();
-  const raw=await readStatusResponse(response,window,signal),status=await window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
+  phase='response_body';
+  const raw=await readStatusResponse(response,window,signal);
+  phase='verify_signed_status';
+  const status=await window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
   if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil)throw new NativeReceiptStatusUnavailable();return {raw,status};
+ }catch(error){
+  const failure=stage.signal.aborted?'timeout':window.signal.aborted?'request_aborted':'unavailable';
+  console.warn({event:'native_push_apple_certificate_status_failed',kind,phase,failure,httpStatus});
+  throw error;
  }finally{clearTimeout(timer);stage.abort();}
 }
 async function checkReceiptCertificateStatus(root,inter,leaf,window,fetcher){

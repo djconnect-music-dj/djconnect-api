@@ -9,6 +9,7 @@ import { widgetInstallationTarget } from "./installation-policy";
 import {nativeMacAttestationProfile,ordinaryMacCatalog,ordinaryMacPairedEligibilitySQL,selectOrdinaryMacSignedDistribution} from "./ordinary-mac-distribution";
 import {projectMacAttestationProfile,projectMacCatalogSQL,projectMacRenewalExpirySQL,projectMobilePairedExpirySQL,projectMobileRowsSQL,selectProjectMacDistribution,selectProjectMobileDistribution} from "./project-release-runtime";
 import { refreshAppleReceiptCertificateStatus } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
+import { logRegistrationCommitted, logRegistrationFailure } from "./registration-diagnostics";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 
 export const pairedTransportPrefix = "/v1/push/native/installation/transport/";
@@ -175,14 +176,19 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
  const activeCatalogPair=pairReleaseSQL(macEnabled,authority);
  return async (request: Request): Promise<Response> => {
   const live = () => current() && !request.signal.aborted;
+  let registering = false;
+  let phase = "request_validation";
   try {
    const path = new URL(request.url).pathname;
    const action = path.slice(pairedTransportPrefix.length);
+   registering = path === registerPath && request.method === "POST";
    const restore = action === "restore-evidence";
    need(request.method === "POST" && (restore || action === "challenge" || action === "register" || action === "retire" || action === "status" || action === "renew") &&
     request.url === "https://api.djconnect.dev" + pairedTransportPrefix + action &&
     !request.headers.has("origin") && !request.headers.has("cookie"), "native_transport_route", 404);
+   phase = "installation_authentication";
    const credential = await authenticateInstallation(request, db, live);
+   phase = "request_validation";
    const principal = [credential.id, credential.token_hash, credential.ha_install_id] as const;
    const input = await readFirstKeyBody(request, action === "register" || restore ? 16_384 : 4096, true);
    const hasProfile = typeof input === "object" && input !== null && Object.hasOwn(input,"attestation_profile");
@@ -282,6 +288,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     return Response.json({version: 1, state: "retired"}, {headers: responseHeaders});
    }
 
+   phase = "load_original";
    const row = await db.prepare(`SELECT original_json,challenge_json,challenge_expires_at_ms,receipt_json,evidence_expires_at_ms,
     apple_policy_sha256,apple_key_sha256,distribution_receipt_sha256
     FROM native_paired_transport_originals p WHERE ${originalGuard} AND ${active}
@@ -292,6 +299,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    need(row && deadline && live() && Date.now() < deadline, "native_transport_original_conflict", 409);
    const original = JSON.parse(row.original_json);
    const challenge = JSON.parse(row.challenge_json);
+   phase = "verify_core_signature";
    const transcript = pairedTransportSigningBytes(challenge, original);
    const spki = decodeBase64(input.core_public_key_spki_b64, 91);
    need(spki.length === 91 && await digestBytes(spki) === original.core_key_thumbprint,
@@ -309,6 +317,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    // Recover a lost reply from the exact retained original. The signed Core
    // request can read back the receipt only while that same evidence is live.
    if (row.receipt_json && !restore) {
+    phase = "read_registered_receipt";
     const recovered = await db.prepare(`SELECT receipt_json FROM native_paired_transport_originals p
      WHERE ${originalGuard} AND ${active} AND receipt_json=? AND apple_key_sha256=?
       AND evidence_expires_at_ms=? AND evidence_expires_at_ms>${nowSQL} AND ${activeCatalogPair}`)
@@ -318,6 +327,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    }
    need((original.client_type === "ios" && (original.apns_environment === "sandbox" || original.apns_environment === "production")
     || macEnabled && original.client_type === "macos" && original.apns_environment === "sandbox"), "native_transport_apple_proof_required", 403);
+   phase = "select_apple_policy";
    const releaseCatalog=catalogFor(original.client_type,original.attestation_profile,authority);
    const target = pairedTarget(original.client_type, original.apns_environment,original.attestation_profile,authority);
    need(target && await sha256Hex(canonical(target.apple)) === row.apple_policy_sha256 && live(),
@@ -384,10 +394,12 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    }
    const available = await db.prepare(`SELECT 1 ${releaseCatalog} LIMIT 1`).bind(original.apns_environment).first();
    need(available && live(), "native_transport_apple_policy_unavailable", 503);
+   phase = "verify_apple_attestation";
    const verify = createWidgetFirstKeyAppleVerifier(target.apple);
    const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
    const evidence = consumeFirstKeyApple(decision, transcript, proof.key_id_b64);
    need(evidence && live(), "native_transport_apple_proof_required", 403);
+   phase = "select_signed_release";
    let expires = Math.min(evidence.evidence_expires_at_ms, evidence.status_expires_at_ms);
    // The neutral app identifier covers both physical mobile families. Exact
    // iPhone/iPad and channel roles are checked by their independent consumers.
@@ -432,11 +444,16 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
       AND p.retired=0 AND p.receipt_json=? AND p.apple_key_sha256=?
      ON CONFLICT(credential_id,operation_id) DO NOTHING`)
     .bind(receipt,issuer_b64,signer_b64,evidence.evidence_expires_at_ms,...scope,receipt,appleKeyHash);
+   phase = "persist_registration";
    const [registration] = await db.batch<OriginalRow>([register,retain]);
    const registered = registration.results[0];
+   phase = registered ? "return_committed_receipt" : "registration_write_fence";
    need(registered && live() && Date.now() < Math.min(row.challenge_expires_at_ms, expires), "native_transport_original_conflict", 409);
-   return Response.json(JSON.parse(registered.receipt_json!), {headers: responseHeaders});
+   const response = Response.json(JSON.parse(registered.receipt_json!), {headers: responseHeaders});
+   logRegistrationCommitted("paired_transport", request);
+   return response;
   } catch (error) {
+   if (registering) logRegistrationFailure("paired_transport", phase, error, request);
    return Response.json({error: error instanceof SurfaceError ? error.code : "native_transport_unavailable"},
     {status: error instanceof SurfaceError ? error.status : 503, headers: responseHeaders});
   }
