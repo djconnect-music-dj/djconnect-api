@@ -1,6 +1,7 @@
 import { base64Encode, base64Url } from "../crypto";
 import { findInstallTokenByBearer } from "../repositories/installTokens";
 import { canonical, need, parseStrictJson, SurfaceError } from "../surface-push/wire";
+import { logRegistrationCommitted, logRegistrationFailure } from "./registration-diagnostics";
 import { consumeFirstKeyApple, type VerifiedFirstKeyApple } from "./first-key-apple";
 import {
 	firstKeyAudience, installationFirstKeyAudience, firstKeyRegisterBytes, firstKeyStatusBytes,
@@ -255,7 +256,9 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		return JSON.parse(saved.challenge) as FirstKeyChallenge;
 	}
 
-	async function register(input: Json, credential: Credential, proof: AppleProof, signal: AbortSignal, currentness: CheckCurrentness) {
+	async function register(input: Json, credential: Credential, proof: AppleProof, signal: AbortSignal,
+		currentness: CheckCurrentness, reportPhase: (phase: string) => void) {
+		reportPhase("load_original");
 		need(id(input.operation_id));
 		const saved = await load(credential, input.operation_id as string);
 		need(saved && !saved.receipt, conflict, 409);
@@ -263,6 +266,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		const challenge = JSON.parse(saved.challenge) as FirstKeyChallenge;
 		need(equal(select(input, challengeFields), challenge) &&
 			equal(select(input, bindingFields), select(original as unknown as Json, bindingFields)), conflict, 409);
+		reportPhase("verify_core_signature");
 		const bytes = firstKeyRegisterBytes(challenge, original, audience);
 		const spki = decode64(input.core_public_key_spki_b64, 160);
 		need(hex(await digest(spki)) === original.core_key_thumbprint, "widget_first_key_proof_rejected", 403);
@@ -270,13 +274,16 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		need(decode64(proof.key_id_b64, 32).length === 32);
 		const attestation = decode64(proof.proof_b64, appleProofLimit);
 		const hash = await digest(bytes);
+		reportPhase("verify_pair_currentness");
 		await checkPair(credential, original);
 		await currentness(original, challenge.expires_at_ms);
+		reportPhase("verify_apple_attestation");
 		const verifiedApple = await checkWorker().verifyApple(attestation, proof.key_id_b64, bytes, challenge.expires_at_ms, signal);
 		need(verifiedApple,
 			"widget_first_key_proof_rejected", 403);
 		const actualApple = production ? consumeFirstKeyApple(verifiedApple, bytes, proof.key_id_b64) : null;
 		need(!production || actualApple, "widget_first_key_proof_rejected", 403);
+		reportPhase("recheck_pair_currentness");
 		await checkPair(credential, original);
 		const decisionExpiry = await currentness(original, challenge.expires_at_ms);
 		const guard = pairSqlGuard(credential, original);
@@ -289,6 +296,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			...(production ? { apple_evidence_expires_at_ms: actualApple!.evidence_expires_at_ms,
 				apple_status_expires_at_ms: actualApple!.status_expires_at_ms } : {}),
 		};
+		reportPhase("persist_registration");
 		const result = await db.prepare(`UPDATE ${keysTable} SET key_spki = ?, transcript_sha256 = ?, receipt = ?
             ${production ? ",apple_key_id_b64=?,apple_public_key_spki_b64=?,apple_assertion_policy_json=?,apple_evidence_expires_at_ms=?,apple_status_expires_at_ms=?,apple_counter=0" : ""}
 			WHERE ${activeRow} AND challenge = ? AND receipt IS NULL AND ? > ${databaseNowMs}
@@ -304,6 +312,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			...guard.values, ...(production ? [actualApple!.evidence_expires_at_ms, actualApple!.status_expires_at_ms,
                 actualApple!.key_id_b64, actualApple!.public_key_spki_b64] : []))
             .first<{ receipt: string }>();
+		reportPhase(result ? "return_committed_receipt" : "registration_write_fence");
 		need(result, conflict, 409);
 		return JSON.parse(result.receipt) as typeof receipt;
 	}
@@ -372,8 +381,11 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 	}
 
 	return async (request: Request) => {
+		let registering = false;
+		let phase = "request_validation";
 		try {
 			const { pathname } = new URL(request.url);
+			registering = production && pathname === prefix + "register" && request.method === "POST";
 			need(request.method === "POST" && isWidgetFirstKeyRoute(pathname) && request.url === origin + pathname,
 				"widget_first_key_not_found", 404);
 			checkWorker();
@@ -397,7 +409,9 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 				need(input.apple_proof.kind === "attestation");
 				proof = input.apple_proof as unknown as AppleProof;
 			}
+			phase = "installation_authentication";
 			const credential = authenticated ?? await authenticate();
+			phase = "verify_core_currentness";
 			let checkFresh = () => {};
 			let currentness: CheckCurrentness = async () => Number.MAX_SAFE_INTEGER;
 			if (authorizeCore) {
@@ -448,7 +462,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			}
 			let result: unknown;
 			if (proof) {
-				result = await register(input as Json, credential, proof, request.signal, currentness);
+				result = await register(input as Json, credential, proof, request.signal, currentness, value => { phase = value; });
 			} else {
 				const handlers = { challenge: issueChallenge, "status/challenge": issueStatus, status: readStatus };
 				need(route !== "register");
@@ -456,8 +470,11 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			}
 			checkFresh();
 			checkWorker();
-			return json(result);
+			const response = json(result);
+			if (registering) logRegistrationCommitted("widget_first_key", request);
+			return response;
 		} catch (error) {
+			if (registering) logRegistrationFailure("widget_first_key", phase, error, request);
 			return error instanceof SurfaceError ? json({ error: error.code }, error.status) : json({ error: unavailable }, 503);
 		}
 	};

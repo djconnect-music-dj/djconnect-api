@@ -267,7 +267,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "45b502f3ff930a55b81fce0aea153a6546ddb7ff366172651409d593dabbc019",
+    "scripts/test_rendezvous_deployment_plan.py": "1b33ee6c3f8bbfa1e6f28e3244f07bb61e8d5d5a34d82b0f74a556d5d5fc5ad5",
     "src/native-push/project-release-catalog.ts": "b85136ddfb1d7cd469f8177efb05ab91a6c95679b37eb0b3df41badb1f5da0c1",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -317,7 +317,8 @@
     "src/native-push/project-release-writer-oidc.ts": "0f375800dc3969dda145a9e51c814c193b85c65aadc85edea2de9734f07f1e99",
     "src/native-push/project-release-writer-storage.ts": "5aaff21231fa87e6fe6c3c9552bfee045510196b32278d1185891d8e4721d75b",
     "test/project-release-writer-http.spec.ts": "ebfb6b77e8b9f48841bd4ea68c02ac96c82d6ce498a06446e285bfc8f1cb7542",
-    "test/project-release-writer-oidc.spec.ts": "cf3508aaac929fd99be9150c5c67dfe8933bf126c864a70e58e9f0ca3c02de7d"
+    "test/project-release-writer-oidc.spec.ts": "cf3508aaac929fd99be9150c5c67dfe8933bf126c864a70e58e9f0ca3c02de7d",
+    "docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json": "285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2"
   },
   "schema_version": 1,
   "secret_names": [
@@ -481,10 +482,10 @@
     "migrations/0016_native_installation_apple_key.sql": "58424fc807c75c7e91c41abb68e2cf5331c6e4b650c615474861d2eaa75dac5b",
     "migrations/0017_native_installation_role_challenges.sql": "9cba75a3c56b6d8d65c75f76315ca478651b10f43bffb95c1a42a449a48f439a",
     "src/native-push/first-key-apple.ts": "4692225e40de7a60d8f15168a4e8b54af30af4cd99ace4143ccb5a5986b4bb3e",
-    "src/native-push/first-key-service.ts": "67639ff3927f3f8ec37bf13168030a2c3c94826c90d3773d3a64ed8527f28545",
+    "src/native-push/first-key-service.ts": "c2a6024f3d091d8880bef39bbad804c3ff794b26fa3490c32b6c5a100ea1703c",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
     "src/native-push/installation-dispatch.ts": "425399b686d254cda97f2279dfc14436780f0a55142fc69e4a1caac8227534c4",
-    "src/native-push/installation-first-key.ts": "5c17e364e585106044b46932cfa6749a39e2401ec68a6c08323d041d4252285c",
+    "src/native-push/installation-first-key.ts": "4d4d0776c00de89ab735334c0a3c7607ae699f1d8f9289c74c5c111b57f46fed",
     "src/native-push/installation-policy.ts": "3ed5295ed112053d00af0a33304dc1d9b3212a3a249457b2ad8a15a93604b5b9",
     "src/native-push/installation-publisher.ts": "1ba6d1f0c14e2145abb32de473c45ec10a69e31ad80bc35eb092bc91f551e104",
     "src/native-push/installation-reauthorization.ts": "415cbb8d9852d3a574be22092598dc88ac55eaeff91a8ea9692142eab5518c78",
@@ -492,7 +493,7 @@
     "src/native-push/installation-surface-enrol.ts": "ca5895154bf5808446e098b424c7e1f660ed4f66e95ca454e0f62a709e28fb09",
     "migrations/0018_native_installation_unique_apple_identity.sql": "09d58084362f9697c91ac362273c99ccd336c4a04f9afc0ce4c8d8f2d833427d",
     "src/host-wake-receiving/ordinary-distribution.ts": "73711d9636082d8bd7ca992fab30404fd4040664451fb6a687a8dd2e005e5c0d",
-    "src/native-push/paired-transport.ts": "a58e01a397fdd814deffa64455aa46bfb8d778c39cc1ddfe1c15d19c3548e3f3",
+    "src/native-push/paired-transport.ts": "f47c54b3a566f4efb77289c6bd3533d10f03370eaaae4303f9ecf7b5f221b173",
     "src/live-activity/ordinary-runtime.ts": "ef984bf729409c7bbef8aaedd7b92e8e69c3ec19a1a068512eb93081c3a63717",
     "src/live-activity/ordinary-target.ts": "0cc09a7a1d2ad676aef4de8529eaf525e2266c6556131bf158c2aadd06901968",
     "src/live-activity/ordinary-end.ts": "654e783baa4bad89e0ae35f8daeffb4fdda8377e61c117a29bd287ac1d6b3e07",
@@ -546,7 +547,8 @@
     "src/watch-lifecycle/shared-watch-ordinary-ack-write.ts": "d4a76e859a42e40dbb09313d46d5041621f3cb573529ce20b7bb1f9c76c15c4f",
     "src/watch-lifecycle/shared-watch-ordinary-ack-reader.ts": "98fd0b4d734341a23861722fa6af1f786e3c73bd636433139c14f22a2b3cff38",
     "src/watch-lifecycle/shared-watch-ordinary-ack-row.ts": "0ab5f27a9fa8561cd18edb8e068199a09a7f2c9345f4503008eb18c96477c55b",
-    "src/watch-lifecycle/shared-watch-broker-bridge.ts": "dd99f90b7da9551c4531f38f89e5932c3c2f0285e9220d970136de8dc1860f4f"
+    "src/watch-lifecycle/shared-watch-broker-bridge.ts": "dd99f90b7da9551c4531f38f89e5932c3c2f0285e9220d970136de8dc1860f4f",
+    "src/native-push/registration-diagnostics.ts": "7076dd991d3aff88eb8ca6fec3c04a1f6f49a3c46e0d33ade6d61356dab3a005"
   },
   "source_provenance": {
     "composition_minute_fixture_delta_sha256": "403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68",
@@ -719,7 +721,8 @@
     "ask_recipient_delta_sha256": "0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5",
     "mobile_widget_delta_sha256": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9",
     "internal_watch_delta_sha256": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
-    "mobile_project_release_delta_sha256": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26"
+    "mobile_project_release_delta_sha256": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26",
+    "native_push_registration_diagnostics_delta_sha256": "285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
