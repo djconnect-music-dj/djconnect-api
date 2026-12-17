@@ -3536,8 +3536,42 @@ def native_push_diagnostics_delta():
     return delta
 
 
-def read_before_native_push_diagnostics(name):
+RELAY_REGISTRATION_REASON_PATH = 'docs/rendezvous/relay-registration-reason-source-delta-v1.json'
+RELAY_REGISTRATION_REASON_PIN = '034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922'
+RELAY_REGISTRATION_REASON_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/paired-transport.ts', 'src/native-push/registration-diagnostics.ts')
+RELAY_REGISTRATION_REASON_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['relay_registration_reason_delta_sha256'] = RELAY_REGISTRATION_REASON_PIN
+
+
+def relay_registration_reason_delta():
+    delta = pinned_working_proof(RELAY_REGISTRATION_REASON_PATH, RELAY_REGISTRATION_REASON_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'RELAY_REGISTRATION_REASON_SOURCE_ONLY'
+            and delta['base_source'] == 'abe0055c28b3afa6684e91b41c21dd17114a86e3'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(RELAY_REGISTRATION_REASON_SOURCES)
+            and set(delta['reference_changes']) == {RELAY_REGISTRATION_REASON_REFERENCE})
+    return delta
+
+
+def read_before_relay_registration_reason(name):
     raw = safe_path(name).read_bytes()
+    if name not in RELAY_REGISTRATION_REASON_SOURCES + (RELAY_REGISTRATION_REASON_REFERENCE,):
+        return raw
+    delta = relay_registration_reason_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_native_push_diagnostics(name):
+    raw = read_before_relay_registration_reason(name)
     if name not in NATIVE_PUSH_DIAGNOSTICS_SOURCES + ('scripts/test_rendezvous_deployment_plan.py',):
         return raw
     delta = native_push_diagnostics_delta()
@@ -4599,13 +4633,21 @@ def baseline():
         require(sources[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
         sources[name] = change['after']
     for name, value in diagnostics['source_additions'].items():
-        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == value)
+        require(name not in sources and name not in refs and digest(read_before_relay_registration_reason(name)) == value)
         sources[name] = value
     require(source_map_digest(sources) == diagnostics['effective_source_map_sha256'])
     for name, change in diagnostics['reference_changes'].items():
         require(refs[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
         refs[name] = change['after']
     refs[NATIVE_PUSH_DIAGNOSTICS_PATH] = NATIVE_PUSH_DIAGNOSTICS_PIN
+    reason = relay_registration_reason_delta()
+    require(source_map_digest(sources) == reason['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in reason[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_relay_registration_reason(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == reason['effective_source_map_sha256'])
+    refs[RELAY_REGISTRATION_REASON_PATH] = RELAY_REGISTRATION_REASON_PIN
     return sources, refs
 
 

@@ -9,7 +9,7 @@ import { widgetInstallationTarget } from "./installation-policy";
 import {nativeMacAttestationProfile,ordinaryMacCatalog,ordinaryMacPairedEligibilitySQL,selectOrdinaryMacSignedDistribution} from "./ordinary-mac-distribution";
 import {projectMacAttestationProfile,projectMacCatalogSQL,projectMacRenewalExpirySQL,projectMobilePairedExpirySQL,projectMobileRowsSQL,selectProjectMacDistribution,selectProjectMobileDistribution} from "./project-release-runtime";
 import { refreshAppleReceiptCertificateStatus } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
-import { logRegistrationCommitted, logRegistrationFailure } from "./registration-diagnostics";
+import { logRegistrationCommitted, logRegistrationFailure, registrationDiagnosticHeader } from "./registration-diagnostics";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 
 export const pairedTransportPrefix = "/v1/push/native/installation/transport/";
@@ -177,6 +177,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
  return async (request: Request): Promise<Response> => {
   const live = () => current() && !request.signal.aborted;
   let registering = false;
+  let registrationAuthenticated = false;
   let phase = "request_validation";
   try {
    const path = new URL(request.url).pathname;
@@ -188,6 +189,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     !request.headers.has("origin") && !request.headers.has("cookie"), "native_transport_route", 404);
    phase = "installation_authentication";
    const credential = await authenticateInstallation(request, db, live);
+   registrationAuthenticated = registering;
    phase = "request_validation";
    const principal = [credential.id, credential.token_hash, credential.ha_install_id] as const;
    const input = await readFirstKeyBody(request, action === "register" || restore ? 16_384 : 4096, true);
@@ -453,9 +455,11 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    logRegistrationCommitted("paired_transport", request);
    return response;
   } catch (error) {
-   if (registering) logRegistrationFailure("paired_transport", phase, error, request);
-   return Response.json({error: error instanceof SurfaceError ? error.code : "native_transport_unavailable"},
+   const diagnostic = registering ? logRegistrationFailure("paired_transport", phase, error, request) : undefined;
+   const response = Response.json({error: error instanceof SurfaceError ? error.code : "native_transport_unavailable"},
     {status: error instanceof SurfaceError ? error.status : 503, headers: responseHeaders});
+   if (registrationAuthenticated && diagnostic) response.headers.set(registrationDiagnosticHeader, diagnostic);
+   return response;
   }
  };
 }

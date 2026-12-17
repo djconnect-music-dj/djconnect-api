@@ -1,6 +1,16 @@
 import { NativeReceiptStatusUnavailable } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { SurfaceError } from "../surface-push/wire";
 
+export const registrationDiagnosticHeader = "X-DJConnect-Registration-Diagnostic";
+const diagnosticByPhase = new Map([
+ ["verify_apple_attestation", "apple_attestation"],
+ ["select_apple_policy", "release_policy"],
+ ["select_signed_release", "signed_release"],
+ ["persist_registration", "registration_store"],
+ ["registration_write_fence", "registration_outcome"],
+ ["return_committed_receipt", "registration_outcome"],
+]);
+
 type RegistrationLane = "paired_transport" | "widget_first_key";
 
 function relayRay(request: Request) {
@@ -21,4 +31,7 @@ export function logRegistrationFailure(lane: RegistrationLane, phase: string, er
   : request.signal.aborted ? "request_aborted"
   : error instanceof SurfaceError ? "rejected" : "internal";
  console.warn({event:"native_push_registration_failed", lane, phase, failure, httpStatus:status, ...relayRay(request)});
+ if (status < 500 || request.headers.get(registrationDiagnosticHeader) !== "1") return;
+ if (failure === "apple_certificate_status" || failure === "request_aborted") return failure;
+ return diagnosticByPhase.get(phase) ?? "relay_internal";
 }

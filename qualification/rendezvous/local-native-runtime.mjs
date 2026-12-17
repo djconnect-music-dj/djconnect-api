@@ -1119,8 +1119,32 @@ async function nativePushDiagnosticsLayer(){
   sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
  return delta;
 }
-async function readBeforeNativePushDiagnostics(name){
+const relayRegistrationReasonPath="docs/rendezvous/relay-registration-reason-source-delta-v1.json",relayRegistrationReasonPin="034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922";
+const relayRegistrationReasonSources=["src/native-push/first-key-service.ts", "src/native-push/paired-transport.ts", "src/native-push/registration-diagnostics.ts"];
+const relayRegistrationReasonReference="scripts/test_rendezvous_deployment_plan.py";
+async function relayRegistrationReasonLayer(){
+ const bytes=await readFile(join(repo,relayRegistrationReasonPath));
+ need(sha(bytes)===relayRegistrationReasonPin);
+ const delta=JSON.parse(bytes.toString('utf8'));
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256','changes','reference_changes'])&&delta.schema_version===1&&
+  delta.scope==='RELAY_REGISTRATION_REASON_SOURCE_ONLY'&&delta.base_source==="abe0055c28b3afa6684e91b41c21dd17114a86e3"&&
+  delta.activation_allowed===false&&sameKeys(delta.changes,relayRegistrationReasonSources)&&
+  sameKeys(delta.reference_changes,[relayRegistrationReasonReference]));
+ return delta;
+}
+async function readBeforeRelayRegistrationReason(name){
  const raw=await readFile(join(repo,name));
+ if(!relayRegistrationReasonSources.includes(name)&&name!==relayRegistrationReasonReference)return raw;
+ const delta=await relayRegistrationReasonLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeNativePushDiagnostics(name){
+ const raw=await readBeforeRelayRegistrationReason(name);
  if(!nativePushDiagnosticsSources.includes(name)&&name!=='scripts/test_rendezvous_deployment_plan.py')return raw;
  const delta=await nativePushDiagnosticsLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1632,6 +1656,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const reason=await relayRegistrationReasonLayer();
+ need(plan.reference_hashes[relayRegistrationReasonPath]===relayRegistrationReasonPin&&
+  plan.source_provenance.relay_registration_reason_delta_sha256===relayRegistrationReasonPin&&
+  mapHash(plan.source_hashes)===reason.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(reason[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeRelayRegistrationReason(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[relayRegistrationReasonPath];
+ need(mapHash(plan.source_hashes)===reason.baseline_source_map_sha256);
  const diagnostics=await nativePushDiagnosticsLayer();
  need(plan.reference_hashes[nativePushDiagnosticsPath]===nativePushDiagnosticsPin&&
   plan.source_provenance.native_push_registration_diagnostics_delta_sha256===nativePushDiagnosticsPin&&
@@ -1641,7 +1677,7 @@ export async function sourceSnapshot(){
   plan.source_hashes[name]=change.before;
  }
  for(const [name,pin] of Object.entries(diagnostics.source_additions)){
-  need(plan.source_hashes[name]===pin&&sha(await readFile(join(repo,name)))===pin);
+  need(plan.source_hashes[name]===pin&&sha(await readBeforeRelayRegistrationReason(name))===pin);
   delete plan.source_hashes[name];
  }
  for(const [name,change] of Object.entries(diagnostics.reference_changes)){

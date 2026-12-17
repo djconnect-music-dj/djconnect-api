@@ -1,7 +1,7 @@
 import { base64Encode, base64Url } from "../crypto";
 import { findInstallTokenByBearer } from "../repositories/installTokens";
 import { canonical, need, parseStrictJson, SurfaceError } from "../surface-push/wire";
-import { logRegistrationCommitted, logRegistrationFailure } from "./registration-diagnostics";
+import { logRegistrationCommitted, logRegistrationFailure, registrationDiagnosticHeader } from "./registration-diagnostics";
 import { consumeFirstKeyApple, type VerifiedFirstKeyApple } from "./first-key-apple";
 import {
 	firstKeyAudience, installationFirstKeyAudience, firstKeyRegisterBytes, firstKeyStatusBytes,
@@ -382,6 +382,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 
 	return async (request: Request) => {
 		let registering = false;
+		let registrationAuthenticated = false;
 		let phase = "request_validation";
 		try {
 			const { pathname } = new URL(request.url);
@@ -411,6 +412,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			}
 			phase = "installation_authentication";
 			const credential = authenticated ?? await authenticate();
+			registrationAuthenticated = registering;
 			phase = "verify_core_currentness";
 			let checkFresh = () => {};
 			let currentness: CheckCurrentness = async () => Number.MAX_SAFE_INTEGER;
@@ -474,8 +476,10 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			if (registering) logRegistrationCommitted("widget_first_key", request);
 			return response;
 		} catch (error) {
-			if (registering) logRegistrationFailure("widget_first_key", phase, error, request);
-			return error instanceof SurfaceError ? json({ error: error.code }, error.status) : json({ error: unavailable }, 503);
+			const diagnostic = registering ? logRegistrationFailure("widget_first_key", phase, error, request) : undefined;
+			const response = error instanceof SurfaceError ? json({ error: error.code }, error.status) : json({ error: unavailable }, 503);
+			if (registrationAuthenticated && diagnostic) response.headers.set(registrationDiagnosticHeader, diagnostic);
+			return response;
 		}
 	};
 }
