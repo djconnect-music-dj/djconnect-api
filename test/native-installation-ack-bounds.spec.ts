@@ -20,7 +20,8 @@ import {createInstallationPublisher,installationPrefix} from "../src/native-push
 import {installationNativePolicy} from "../src/native-push/installation-policy";
 import {firstKeyRegisterBytes,installationFirstKeyAudience,type FirstKeyChallenge} from "../src/native-push/first-key-wire";
 const kernel=vi.hoisted(()=>({expires:0,status:0,calls:0,issuanceWindows:[] as Array<number|undefined>,spki:"",keyId:"",after:undefined as undefined|(()=>Promise<void>)}));
-vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs",()=>({
+vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs",async original=>({
+ ...await original<typeof import("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs")>(),
  verifyAppleAttestationEvidence:async(...input: unknown[])=>{
   kernel.calls++;kernel.issuanceWindows.push(input[6] as number|undefined);await kernel.after?.();
   return {scope:"APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT",bundle_version:"40547",public_key_spki_b64:kernel.spki,
