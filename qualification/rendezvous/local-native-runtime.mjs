@@ -1133,8 +1133,25 @@ async function relayRegistrationReasonLayer(){
   sameKeys(delta.reference_changes,[relayRegistrationReasonReference]));
  return delta;
 }
+const viteToolchainPath='docs/rendezvous/vite-844-toolchain-source-delta-v1.json';
+const viteToolchainPin='ce8045393532f5ba0613d94f3c8b94ebe399ff185024925ebea8fa0b583d33f4';
+const viteToolchainProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v12.json';
+async function viteToolchainLayer(){
+ const bytes=await readFile(join(repo,viteToolchainPath));
+ need(sha(bytes)===viteToolchainPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='EXACT_VITE_844_TOOLCHAIN_REFRESH_NOT_ACTIVATION'&&
+  delta.base_source==='1373f97391935db3f22b233f794daf271d844e3d'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,["package-lock.json", "scripts/qualify_rendezvous_product_build.mjs"])&&
+  sameKeys(delta.reference_changes,["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "coordinator/installation-principal/source-manifest.json", "coordinator/host-app-wake/source-manifest.json", "coordinator/principal-possession/source-manifest.json", "coordinator/rich-delivery/source-manifest.json", "coordinator/rich-session/source-manifest.json", "coordinator/worker-do/source-manifest.json", "coordinator/installation-registry/source-manifest.json", "qualification/watch-moment/source-manifest.json", "scripts/test_rendezvous_deployment_plan.py"])&&
+  sameKeys(delta.reference_additions,[viteToolchainProvenance]));
+ return delta;
+}
+async function readBeforeViteToolchain(name,delta){
+ return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await viteToolchainLayer());
+}
 async function readBeforeRelayRegistrationReason(name){
- const raw=await readFile(join(repo,name));
+ const raw=await readBeforeViteToolchain(name);
  if(!relayRegistrationReasonSources.includes(name)&&name!==relayRegistrationReasonReference)return raw;
  const delta=await relayRegistrationReasonLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1656,6 +1673,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const vite=await viteToolchainLayer();
+ need(plan.reference_hashes[viteToolchainPath]===viteToolchainPin&&
+  plan.source_provenance.vite_toolchain_delta_sha256===viteToolchainPin&&
+  mapHash(plan.source_hashes)===vite.effective_source_map_sha256);
+ const provenancePin=vite.reference_additions[viteToolchainProvenance];
+ need(plan.reference_hashes[viteToolchainProvenance]===provenancePin&&
+  sha(await readFile(join(repo,viteToolchainProvenance)))===provenancePin);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(vite[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeViteToolchain(name,vite))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[viteToolchainProvenance];
+ delete plan.reference_hashes[viteToolchainPath];
+ need(mapHash(plan.source_hashes)===vite.baseline_source_map_sha256);
  const reason=await relayRegistrationReasonLayer();
  need(plan.reference_hashes[relayRegistrationReasonPath]===relayRegistrationReasonPin&&
   plan.source_provenance.relay_registration_reason_delta_sha256===relayRegistrationReasonPin&&
@@ -1989,7 +2022,7 @@ export async function sourceSnapshot(){
       plan.reference_hashes[currentDependencyPath]===workflow.provenance_sha256 &&
       currentDependency.previous_provenance_sha256===plan.reference_hashes[previousDependencyPath] &&
       currentDependency.scope===workflow.scope && currentDependency.real_native_or_production_effect===false &&
-      currentDependency.dependency_lock_sha256===publishedPlan.source_hashes['package-lock.json']);
+      currentDependency.dependency_lock_sha256===vite.changes['package-lock.json'].before);
  delete plan.reference_hashes[currentDependencyPath];
  delete plan.reference_hashes[runtimeDependencyLowerChainPath];
  const expiryChange=expiry.changes[pairedTransportExpirySource];

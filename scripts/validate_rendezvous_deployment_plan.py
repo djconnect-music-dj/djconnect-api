@@ -3556,8 +3556,47 @@ def relay_registration_reason_delta():
     return delta
 
 
-def read_before_relay_registration_reason(name):
+VITE_TOOLCHAIN_PATH = 'docs/rendezvous/vite-844-toolchain-source-delta-v1.json'
+VITE_TOOLCHAIN_PIN = 'ce8045393532f5ba0613d94f3c8b94ebe399ff185024925ebea8fa0b583d33f4'
+VITE_TOOLCHAIN_SCOPE = 'EXACT_VITE_844_TOOLCHAIN_REFRESH_NOT_ACTIVATION'
+VITE_TOOLCHAIN_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v12.json'
+VITE_TOOLCHAIN_SOURCES = ('package-lock.json', 'scripts/qualify_rendezvous_product_build.mjs')
+VITE_TOOLCHAIN_REFERENCES = ('coordinator/host-app-wake-receiving/runtime/source-inputs.json',
+    'coordinator/installation-principal/source-manifest.json',
+    'coordinator/host-app-wake/source-manifest.json',
+    'coordinator/principal-possession/source-manifest.json',
+    'coordinator/rich-delivery/source-manifest.json',
+    'coordinator/rich-session/source-manifest.json',
+    'coordinator/worker-do/source-manifest.json',
+    'coordinator/installation-registry/source-manifest.json',
+    'qualification/watch-moment/source-manifest.json',
+    'scripts/test_rendezvous_deployment_plan.py',)
+SOURCE_PROVENANCE['vite_toolchain_delta_sha256'] = VITE_TOOLCHAIN_PIN
+
+
+def vite_toolchain_delta():
+    delta = pinned_working_proof(VITE_TOOLCHAIN_PATH, VITE_TOOLCHAIN_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes', 'reference_additions'}
+            and delta['schema_version'] == 1 and delta['scope'] == VITE_TOOLCHAIN_SCOPE
+            and delta['base_source'] == '1373f97391935db3f22b233f794daf271d844e3d' and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(VITE_TOOLCHAIN_SOURCES)
+            and set(delta['reference_changes']) == set(VITE_TOOLCHAIN_REFERENCES)
+            and set(delta['reference_additions']) == {VITE_TOOLCHAIN_PROVENANCE})
+    return delta
+
+
+def read_before_vite_toolchain(name):
     raw = safe_path(name).read_bytes()
+    if name not in VITE_TOOLCHAIN_SOURCES + VITE_TOOLCHAIN_REFERENCES:
+        return raw
+    delta = vite_toolchain_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+def read_before_relay_registration_reason(name):
+    raw = read_before_vite_toolchain(name)
     if name not in RELAY_REGISTRATION_REASON_SOURCES + (RELAY_REGISTRATION_REASON_REFERENCE,):
         return raw
     delta = relay_registration_reason_delta()
@@ -4648,6 +4687,27 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == reason['effective_source_map_sha256'])
     refs[RELAY_REGISTRATION_REASON_PATH] = RELAY_REGISTRATION_REASON_PIN
+    vite = vite_toolchain_delta()
+    require(source_map_digest(sources) == vite['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in vite[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_vite_toolchain(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == vite['effective_source_map_sha256'])
+    previous_path = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'
+    previous = pinned_working_proof(previous_path, refs[previous_path])
+    provenance_pin = vite['reference_additions'][VITE_TOOLCHAIN_PROVENANCE]
+    current = pinned_working_proof(VITE_TOOLCHAIN_PROVENANCE, provenance_pin)
+    require(current['scope'] == VITE_TOOLCHAIN_SCOPE
+            and current['previous_provenance_sha256'] == refs[previous_path]
+            and current['previous_lock_sha256'] == previous['dependency_lock_sha256'] == vite['changes']['package-lock.json']['before']
+            and current['dependency_lock_sha256'] == sources['package-lock.json']
+            and current['packages'] == previous['packages']
+            and current['installed_inputs_sha256'] == previous['installed_inputs_sha256']
+            and current['installed_changes'] == {} and current['unchanged_installed_inputs'] == 50
+            and current['real_native_or_production_effect'] is False)
+    refs[VITE_TOOLCHAIN_PROVENANCE] = provenance_pin
+    refs[VITE_TOOLCHAIN_PATH] = VITE_TOOLCHAIN_PIN
     return sources, refs
 
 

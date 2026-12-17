@@ -553,6 +553,16 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_relay_registration_reason(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
+            vite = v.vite_toolchain_delta()
+            pinned[v.VITE_TOOLCHAIN_PATH] = v.VITE_TOOLCHAIN_PIN
+            broker_files.extend((v.VITE_TOOLCHAIN_PATH, v.VITE_TOOLCHAIN_PROVENANCE))
+            pinned.update(vite['reference_additions'])
+            for group in ('changes', 'reference_changes'):
+                for name, change in vite[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_vite_toolchain(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -710,6 +720,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        vite = v.vite_toolchain_delta()
+        self.assertIs(vite['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), vite['effective_source_map_sha256'])
+        for name, change in vite['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), vite['baseline_source_map_sha256'])
         reason = v.relay_registration_reason_delta()
         self.assertIs(reason['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), reason['effective_source_map_sha256'])

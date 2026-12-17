@@ -1,0 +1,302 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_VITE_844_TOOLCHAIN_REFRESH_NOT_ACTIVATION",
+  "base_source": "1373f97391935db3f22b233f794daf271d844e3d",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "cf4bdda3ddd1e9f2aa6e2443a098d662d08a76dd963582f33c28e4c3f76d90ae",
+  "effective_source_map_sha256": "b489ac76116a67a39e899d70ee5bd6e982b7d2dbf1cf83a115135e5eb0c9530f",
+  "changes": {
+    "package-lock.json": {
+      "before": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
+      "after": "7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847",
+      "revert": [
+        {
+          "offset": 51468,
+          "remove": 233,
+          "restore": "      \"version\": \"0.155.0\",\n      \"resolved\": \"https://registry.npmjs.org/@oxc-project/types/-/types-0.155.0.tgz\",\n      \"integrity\": \"sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==\",\n"
+        },
+        {
+          "offset": 53415,
+          "remove": 264,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.15.tgz\",\n      \"integrity\": \"sha512-aLcgK9gIJ3YRvrrtfSBbRa27F5WrpiTaPulnFpsHPxpUHgFlSgnU4854MHwoRGEBhfRJDWCS2WQ7lIjskE9Olw==\",\n"
+        },
+        {
+          "offset": 53953,
+          "remove": 258,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.15.tgz\",\n      \"integrity\": \"sha512-xD7DdZCrbThKuxNg7ooQmvp07ys4J/pnSEMTG3/OdOWl6daC67m/Q4fL78sRHMxTH/N4fGUbYhcPM0MF5WFHkg==\",\n"
+        },
+        {
+          "offset": 54486,
+          "remove": 256,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.15.tgz\",\n      \"integrity\": \"sha512-m2WuQ6r0B4OTYxyPpNLtXaMRbRDUbG8YQV2Q3KTdSSK8Th6KHCnC8jVCJt8bvYeSB5WivkkNbc85mKadaSdOxA==\",\n"
+        },
+        {
+          "offset": 55014,
+          "remove": 252,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.15.tgz\",\n      \"integrity\": \"sha512-5RtnsHM36nodM9WbMy+zip0LGS/G+y5wro5RHrpOlr4ac24+1zSi9kiV2MP1myZeZ/ifEHfulQcWjnAXzc2C2A==\",\n"
+        },
+        {
+          "offset": 55537,
+          "remove": 254,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.15.tgz\",\n      \"integrity\": \"sha512-g3l09pyFqhu+135JKkbkwiKGQmwU5hUMUPJ4VdBADvuqR8d33L6H578rh8m7rtxbdp+VmX/+nzI7nvhSZlzpUQ==\",\n"
+        },
+        {
+          "offset": 56071,
+          "remove": 270,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.15.tgz\",\n      \"integrity\": \"sha512-nIe3VugI97nGQtspPxDqA4sXMUpeiocKIP/CqpY/u/vgbT+alX+cVxu1C/oVBPKg4feNTmYovE91v4DgXvXNwQ==\",\n"
+        },
+        {
+          "offset": 56615,
+          "remove": 262,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.15.tgz\",\n      \"integrity\": \"sha512-iTBjXx+B5QSvgI89lJfmqh4wTh8NabR1YZIIN3hNx4zSG0EVfVqkOvLulNpG4251pbd6/IAmZ/LefVk1Y4rPhw==\",\n"
+        },
+        {
+          "offset": 57195,
+          "remove": 264,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.15.tgz\",\n      \"integrity\": \"sha512-uN26XOnVR7rqQupG3V9oAG2EGGatWjcJHOeDOHUFCh4TBWmP2tHTFoVN13aYbwfm0aHqJAEmcwhAu6sooIjfqQ==\",\n"
+        },
+        {
+          "offset": 57775,
+          "remove": 262,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.15.tgz\",\n      \"integrity\": \"sha512-9nWkcdd+H+XhaA3fQIwpHnKIrfx/PQ6rO0pivr78Og07tXlUlctBBJoEYLPfhTmCR/QxEVdn6uPjHV5SymPhdw==\",\n"
+        },
+        {
+          "offset": 58354,
+          "remove": 262,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.15.tgz\",\n      \"integrity\": \"sha512-Ggh0ciFjLwIusLSLz7LZYEaGdxOAUJXI+Qu5JCbhPJJHEt8vP+IjRATTJheiJsdzzTYgUiHUiw3X1Ea3ZpMBdA==\",\n"
+        },
+        {
+          "offset": 58931,
+          "remove": 258,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.15.tgz\",\n      \"integrity\": \"sha512-FHg60rS6DBePAYZ9X9F67x+JObFdmgn6tupA1C/a3B+CufFmTD4mX+e8M75tCiAO3foR/6xwVBI0KQiI7sn/rw==\",\n"
+        },
+        {
+          "offset": 59503,
+          "remove": 260,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.15.tgz\",\n      \"integrity\": \"sha512-/cvV/7v5VGz/moiz0XKRj2dE8DzsKyhIu1KpOvJGPjRywg3yscON889UGvAe8zfiJLHup7VLjBduoGWi3HusWQ==\",\n"
+        },
+        {
+          "offset": 60079,
+          "remove": 266,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.15.tgz\",\n      \"integrity\": \"sha512-MyzC5Hrv/sm+Z7TSGKP/j8001RO2xQm1zOpCNVL4j0cY/VhBZviludA2YFQ7i4lH6ZAXxQm0lcMdBzM+99mE7w==\",\n"
+        },
+        {
+          "offset": 60571,
+          "remove": 572,
+          "restore": ""
+        },
+        {
+          "offset": 61200,
+          "remove": 264,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.15.tgz\",\n      \"integrity\": \"sha512-+PgYiS+AH5omy6L45ZLxybasauJaj3M8buoT83D+nzPmCayXlxUV9hydhciCKVyIg0B/v0BtXPDE1uGqNwCPpg==\",\n"
+        },
+        {
+          "offset": 61739,
+          "remove": 260,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.15.tgz\",\n      \"integrity\": \"sha512-HFZd2QNQYn1JbIi+Hpd7H+r/lkWxcfIu28nirZ6eCn2LafuvmExMlb/P96Sfx5tf7pPArw39IdhmCF8vmV+NhQ==\",\n"
+        },
+        {
+          "offset": 62261,
+          "remove": 238,
+          "restore": "      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.0.1.tgz\",\n      \"integrity\": \"sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==\",\n"
+        },
+        {
+          "offset": 123316,
+          "remove": 540,
+          "restore": ""
+        },
+        {
+          "offset": 128260,
+          "remove": 222,
+          "restore": "      \"version\": \"8.5.31\",\n      \"resolved\": \"https://registry.npmjs.org/postcss/-/postcss-8.5.31.tgz\",\n      \"integrity\": \"sha512-YUbWYCgErwnMAVkjUnYa+KlMBzGpHwiIt/DE7f0G33AuX2LH9UcTk6KgWxd3zRU+pN3u/C+Xl3EnMLM4Hea7Sg==\",\n"
+        },
+        {
+          "offset": 128966,
+          "remove": 34,
+          "restore": "        \"source-map-js\": \"^1.2.2\"\n"
+        },
+        {
+          "offset": 129111,
+          "remove": 222,
+          "restore": "      \"version\": \"1.2.15\",\n      \"resolved\": \"https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz\",\n      \"integrity\": \"sha512-6odND+fel5zVw3I4Yc2e69gvguDnX0CAAGiNDZSq4ik5WUcaLrkD2GLuog0XcODbor31hZ5ayEMgVDno+KPV5g==\",\n"
+        },
+        {
+          "offset": 129400,
+          "remove": 42,
+          "restore": "        \"@oxc-project/types\": \"=0.155.0\",\n"
+        },
+        {
+          "offset": 129651,
+          "remove": 850,
+          "restore": "        \"@rolldown/binding-android-arm-eabi\": \"1.2.15\",\n        \"@rolldown/binding-android-arm64\": \"1.2.15\",\n        \"@rolldown/binding-darwin-arm64\": \"1.2.15\",\n        \"@rolldown/binding-darwin-x64\": \"1.2.15\",\n        \"@rolldown/binding-freebsd-x64\": \"1.2.15\",\n        \"@rolldown/binding-linux-arm-gnueabihf\": \"1.2.15\",\n        \"@rolldown/binding-linux-arm64-gnu\": \"1.2.15\",\n        \"@rolldown/binding-linux-arm64-musl\": \"1.2.15\",\n        \"@rolldown/binding-linux-ppc64-gnu\": \"1.2.15\",\n        \"@rolldown/binding-linux-s390x-gnu\": \"1.2.15\",\n        \"@rolldown/binding-linux-x64-gnu\": \"1.2.15\",\n        \"@rolldown/binding-linux-x64-musl\": \"1.2.15\",\n        \"@rolldown/binding-openharmony-arm64\": \"1.2.15\",\n        \"@rolldown/binding-win32-arm64-msvc\": \"1.2.15\",\n        \"@rolldown/binding-win32-x64-msvc\": \"1.2.15\"\n"
+        },
+        {
+          "offset": 133149,
+          "remove": 232,
+          "restore": "      \"version\": \"1.2.2\",\n      \"resolved\": \"https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.2.tgz\",\n      \"integrity\": \"sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==\",\n"
+        },
+        {
+          "offset": 133452,
+          "remove": 26,
+          "restore": "        \"node\": \">=0.10.0\"\n"
+        },
+        {
+          "offset": 140301,
+          "remove": 214,
+          "restore": "      \"version\": \"8.3.5\",\n      \"resolved\": \"https://registry.npmjs.org/vite/-/vite-8.3.5.tgz\",\n      \"integrity\": \"sha512-z1YpjieJ9g0ebTmQpLBv/oq9E3F9EIlOe+7LahW8SrE3LTiG3udBRUXQOlYXP9b+IC2q2phHeVxj9xGlw34OEQ==\",\n"
+        },
+        {
+          "offset": 140648,
+          "remove": 60,
+          "restore": "        \"postcss\": \"^8.5.30\",\n        \"rolldown\": \"~1.2.14\",\n"
+        },
+        {
+          "offset": 140989,
+          "remove": 82,
+          "restore": "        \"fsevents\": \"~2.3.3\"\n"
+        },
+        {
+          "offset": 141156,
+          "remove": 58,
+          "restore": "        \"@vitejs/devtools\": \"^0.7.1 || ^0.8.0\",\n"
+        }
+      ]
+    },
+    "scripts/qualify_rendezvous_product_build.mjs": {
+      "before": "9fc6758f7bc3a0f27d0e9b377cb20367ce8f1ece48077e0e5a09f8c858095b16",
+      "after": "3d7987fc44248af741837380ad3a772dd3781fe7a83401a4c1abd61a902d0e7f",
+      "revert": [
+        {
+          "offset": 3094,
+          "remove": 75,
+          "restore": "\tfor(const file of ['compatible-runtime-dependency-provenance-v11.json']){\n"
+        },
+        {
+          "offset": 3900,
+          "remove": 496,
+          "restore": "\tfor(const file of ['src/index.ts','src/rendezvous/perimeter.ts','src/rendezvous/coordinators.ts','src/rendezvous/trust.ts','package.json','package-lock.json','wrangler.jsonc','tsconfig.json','vitest.config.mts','rendezvous-build-inputs.json','scripts/qualify_rendezvous_product_build.mjs','qualification/rendezvous/compatible-runtime-dependency-provenance-v3.json','qualification/rendezvous/compatible-runtime-dependency-provenance-v11.json'])sources[file]=sha(await readFile(join(repo,file)));\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "b88e7315c9382eeff2089f4d8c073b4e3a5abdecff38bf847be53e42661327eb",
+      "after": "c6a56f1325fc1f99604d93b7a6a85cae24e2fa9fcb9d0b16d4b89995cd2174df",
+      "revert": [
+        {
+          "offset": 24114,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-principal/source-manifest.json": {
+      "before": "e01d1026fb406e519c3f60923f64efb361692325cf9bfc7b022ff91bacd78d0e",
+      "after": "3a019e84eee9b5284931519070371ed4083ae19263fa08a731a1552539f6b12b",
+      "revert": [
+        {
+          "offset": 2800,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake/source-manifest.json": {
+      "before": "544bbc1fcd4fd7163bf1cad0f7fa6f175215a8a58ca5cc82b857345bf82fb1f9",
+      "after": "d449f761eb1cbda609ee5930d409b04a8d68c3aa9615abd943abc140226cb0f6",
+      "revert": [
+        {
+          "offset": 1977,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/principal-possession/source-manifest.json": {
+      "before": "f07db766102e9ee956c5c8d20691b81d93b61dd9f1c7c617f83185761a0747a4",
+      "after": "1d2bb10081e223eb2adb672cef01c28924dccee6aa2f0494b32c970ea6a07564",
+      "revert": [
+        {
+          "offset": 1645,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/rich-delivery/source-manifest.json": {
+      "before": "09de52085ff265ab6a31875ff42e97b3e5fef3a661d1e43676945bf93392d915",
+      "after": "174992ea8cf886cf8bc7c076073289b9726b7593201cc41298203580504bbda3",
+      "revert": [
+        {
+          "offset": 1956,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/rich-session/source-manifest.json": {
+      "before": "c77f5f7ec0c7041c7997de4aa410fdec7487f5a34a07ca668f1d163bdfeb2b5d",
+      "after": "d90cf2db197dea0e48cda7e198d4cd7e4dd262fc7da082433d962d8d030e1a34",
+      "revert": [
+        {
+          "offset": 7590,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/worker-do/source-manifest.json": {
+      "before": "bd8902af5294f832c95a2a4f4ba208ebb0b1de2ebe193b028ac80f606c6de9b5",
+      "after": "ca3a48826d6dbe890f03cac390ac1d61f18bedba92aa88e980b7682e92d37c11",
+      "revert": [
+        {
+          "offset": 1742,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "coordinator/installation-registry/source-manifest.json": {
+      "before": "6bdc7843a3c8d5f76f8faf4fcf9a3b8e00cb09b3b52af5b03ab5bc592683289e",
+      "after": "b530141f2b273cd64c005f74c18fdd78ae29c31ca38f689d4c6518c47dec52e9",
+      "revert": [
+        {
+          "offset": 2631,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "5ae721343f8718143b7243ab55bed3d22f0b789d69970ca68ba0e3ceecc6c9c8",
+      "after": "f09e281e032cd7d1175841d03b9ae7d9d4d8ec73f00b0e8ee533dda8a5f1ac46",
+      "revert": [
+        {
+          "offset": 1432,
+          "remove": 93,
+          "restore": "    \"package-lock.json\": \"b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a\",\n"
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "2e21df86d7f41f96d37d1aead7493ca7a34c97804f15e6533e2c0fa30dd3d954",
+      "after": "8c3d2f9964f7bcce8d95caae97edfd542b9af06b26d079abec954bba32c5eb04",
+      "revert": [
+        {
+          "offset": 41858,
+          "remove": 633,
+          "restore": ""
+        },
+        {
+          "offset": 53009,
+          "remove": 439,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "reference_additions": {
+    "qualification/rendezvous/compatible-runtime-dependency-provenance-v12.json": "36271ed46c20a73c433f89fb5d1678ec237ba57dbfd25ab86ae8b0c8bd84e3b8"
+  }
+}
