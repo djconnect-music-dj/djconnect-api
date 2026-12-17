@@ -3515,8 +3515,41 @@ def mobile_project_release_delta():
     return delta
 
 
-def read_before_mobile_project_release(name):
+NATIVE_PUSH_DIAGNOSTICS_PATH = 'docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json'
+NATIVE_PUSH_DIAGNOSTICS_PIN = '65e49cf5348aa6735720bc47b8cd7efbc43afa91ed370bb3bea174491abe3bd9'
+NATIVE_PUSH_DIAGNOSTICS_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs', 'src/native-push/first-key-service.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/paired-transport.ts')
+NATIVE_PUSH_DIAGNOSTICS_ADDITION = 'src/native-push/registration-diagnostics.ts'
+SOURCE_PROVENANCE['native_push_registration_diagnostics_delta_sha256'] = NATIVE_PUSH_DIAGNOSTICS_PIN
+
+
+def native_push_diagnostics_delta():
+    delta = pinned_working_proof(NATIVE_PUSH_DIAGNOSTICS_PATH, NATIVE_PUSH_DIAGNOSTICS_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'source_additions'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'NATIVE_PUSH_REGISTRATION_DIAGNOSTICS_SOURCE_ONLY'
+            and delta['base_source'] == '993446ad48845adc40e1a07ef2aba8cbad424265'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(NATIVE_PUSH_DIAGNOSTICS_SOURCES)
+            and set(delta['source_additions']) == {NATIVE_PUSH_DIAGNOSTICS_ADDITION})
+    return delta
+
+
+def read_before_native_push_diagnostics(name):
     raw = safe_path(name).read_bytes()
+    if name not in NATIVE_PUSH_DIAGNOSTICS_SOURCES:
+        return raw
+    change = native_push_diagnostics_delta()['changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_mobile_project_release(name):
+    raw = read_before_native_push_diagnostics(name)
     if name not in MOBILE_PROJECT_RELEASE_SOURCES + MOBILE_PROJECT_RELEASE_REFS:
         return raw
     delta = mobile_project_release_delta()
@@ -4558,6 +4591,16 @@ def baseline():
     for name, value in project['reference_additions'].items():
         require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
         refs[name] = value
+    diagnostics = native_push_diagnostics_delta()
+    require(source_map_digest(sources) == diagnostics['baseline_source_map_sha256'])
+    for name, change in diagnostics['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
+        sources[name] = change['after']
+    for name, value in diagnostics['source_additions'].items():
+        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == value)
+        sources[name] = value
+    require(source_map_digest(sources) == diagnostics['effective_source_map_sha256'])
+    refs[NATIVE_PUSH_DIAGNOSTICS_PATH] = NATIVE_PUSH_DIAGNOSTICS_PIN
     return sources, refs
 
 
