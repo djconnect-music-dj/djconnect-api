@@ -24,7 +24,7 @@
     "coordinator/worker-do/qualification/wrangler.jsonc": "136fd9b2cdac6e5fafcff91109844d49adacd1ece79db6f857c758d51ee577a6",
     "coordinator/worker-do/registry.ts": "de457d315db7746be016a202c35a5eb3e4de4064d7a37d688dd68c29968a187b",
     "coordinator/worker-do/worker.ts": "8a007aca2501c7a9f685a10b59db2117d4fa8563a484729bc6703aa261d6a4ca",
-    "package-lock.json": "b03b20205119cc68b7bf4c50ff0c7216e212860aa299b541b5d6c96677526f5a",
+    "package-lock.json": "7da269640ae27aa6a114d558e370d0df8eb75a5571983abf793ef2916f2c7847",
     "package.json": "5e7f3a9d3dd43f688a9b390f9fa72e584d7e6ef64c7ceeab716ebe8179ab868c",
     "scripts/check_reusable_workflow_refs.sh": "6b127d78cfdfbcc65669ab43d2ab1967371cb9e136c691d882bf102adf68149c",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
