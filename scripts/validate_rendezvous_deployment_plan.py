@@ -3537,7 +3537,7 @@ def native_push_diagnostics_delta():
 
 
 RELAY_REGISTRATION_REASON_PATH = 'docs/rendezvous/relay-registration-reason-source-delta-v1.json'
-RELAY_REGISTRATION_REASON_PIN = '9d19bf042895eff402c22edc96efc3ffa076bf7ea2c2c4ed2be204e5d4cc7c46'
+RELAY_REGISTRATION_REASON_PIN = '034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922'
 RELAY_REGISTRATION_REASON_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/paired-transport.ts', 'src/native-push/registration-diagnostics.ts')
 RELAY_REGISTRATION_REASON_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
 SOURCE_PROVENANCE['relay_registration_reason_delta_sha256'] = RELAY_REGISTRATION_REASON_PIN

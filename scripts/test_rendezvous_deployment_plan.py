@@ -541,7 +541,8 @@ class PreparationTests(unittest.TestCase):
                     pinned[name] = change['after']
                     broker_files.append(name)
             for name, value in diagnostics['source_additions'].items():
-                self.assertEqual(pinned[name], value)
+                self.assertEqual(v.digest(v.read_before_relay_registration_reason(name)), value)
+                pinned[name] = value
                 broker_files.append(name)
             reason = v.relay_registration_reason_delta()
             pinned[v.RELAY_REGISTRATION_REASON_PATH] = v.RELAY_REGISTRATION_REASON_PIN

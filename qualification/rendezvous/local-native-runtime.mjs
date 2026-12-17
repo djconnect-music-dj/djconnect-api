@@ -1119,7 +1119,7 @@ async function nativePushDiagnosticsLayer(){
   sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
  return delta;
 }
-const relayRegistrationReasonPath="docs/rendezvous/relay-registration-reason-source-delta-v1.json",relayRegistrationReasonPin="9d19bf042895eff402c22edc96efc3ffa076bf7ea2c2c4ed2be204e5d4cc7c46";
+const relayRegistrationReasonPath="docs/rendezvous/relay-registration-reason-source-delta-v1.json",relayRegistrationReasonPin="034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922";
 const relayRegistrationReasonSources=["src/native-push/first-key-service.ts", "src/native-push/paired-transport.ts", "src/native-push/registration-diagnostics.ts"];
 const relayRegistrationReasonReference="scripts/test_rendezvous_deployment_plan.py";
 async function relayRegistrationReasonLayer(){
