@@ -3516,7 +3516,7 @@ def mobile_project_release_delta():
 
 
 NATIVE_PUSH_DIAGNOSTICS_PATH = 'docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json'
-NATIVE_PUSH_DIAGNOSTICS_PIN = 'ddf01cd7f8e65c1ec3dc3f8f38bf6a317e2b19281eb354b079a6d2c3056781a2'
+NATIVE_PUSH_DIAGNOSTICS_PIN = '285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2'
 NATIVE_PUSH_DIAGNOSTICS_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/paired-transport.ts')
 NATIVE_PUSH_DIAGNOSTICS_ADDITION = 'src/native-push/registration-diagnostics.ts'
 SOURCE_PROVENANCE['native_push_registration_diagnostics_delta_sha256'] = NATIVE_PUSH_DIAGNOSTICS_PIN
@@ -3525,21 +3525,23 @@ SOURCE_PROVENANCE['native_push_registration_diagnostics_delta_sha256'] = NATIVE_
 def native_push_diagnostics_delta():
     delta = pinned_working_proof(NATIVE_PUSH_DIAGNOSTICS_PATH, NATIVE_PUSH_DIAGNOSTICS_PIN)
     require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
-                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'source_additions'}
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'source_additions', 'reference_changes'}
             and delta['schema_version'] == 1
             and delta['scope'] == 'NATIVE_PUSH_REGISTRATION_DIAGNOSTICS_SOURCE_ONLY'
             and delta['base_source'] == '993446ad48845adc40e1a07ef2aba8cbad424265'
             and delta['activation_allowed'] is False
             and set(delta['changes']) == set(NATIVE_PUSH_DIAGNOSTICS_SOURCES)
-            and set(delta['source_additions']) == {NATIVE_PUSH_DIAGNOSTICS_ADDITION})
+            and set(delta['source_additions']) == {NATIVE_PUSH_DIAGNOSTICS_ADDITION}
+            and set(delta['reference_changes']) == {'scripts/test_rendezvous_deployment_plan.py'})
     return delta
 
 
 def read_before_native_push_diagnostics(name):
     raw = safe_path(name).read_bytes()
-    if name not in NATIVE_PUSH_DIAGNOSTICS_SOURCES:
+    if name not in NATIVE_PUSH_DIAGNOSTICS_SOURCES + ('scripts/test_rendezvous_deployment_plan.py',):
         return raw
-    change = native_push_diagnostics_delta()['changes'][name]
+    delta = native_push_diagnostics_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
     require(set(change) == {'before', 'after', 'previous_bytes_b64'}
             and digest(raw) == change['after'] and change['before'] != change['after'])
     previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
@@ -4600,6 +4602,9 @@ def baseline():
         require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == value)
         sources[name] = value
     require(source_map_digest(sources) == diagnostics['effective_source_map_sha256'])
+    for name, change in diagnostics['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
+        refs[name] = change['after']
     refs[NATIVE_PUSH_DIAGNOSTICS_PATH] = NATIVE_PUSH_DIAGNOSTICS_PIN
     return sources, refs
 
