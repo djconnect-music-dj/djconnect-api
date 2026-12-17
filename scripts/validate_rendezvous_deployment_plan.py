@@ -3407,8 +3407,345 @@ def watch_receipt_reader_delta():
     return delta
 
 
-def read_before_watch_receipt_reader(name, delta=None):
+API_RELEASE_VERSION_INPUT_PATH = 'docs/rendezvous/api-release-version-input-delta-v1.json'
+API_RELEASE_VERSION_INPUT_PIN = '2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961'
+API_RELEASE_VERSION_WORKFLOW = '.github/workflows/api-release-artifact.yml'
+API_RELEASE_VERSION_REFERENCES = {API_RELEASE_VERSION_WORKFLOW, 'scripts/test_rendezvous_deployment_plan.py'}
+SOURCE_PROVENANCE.update(api_release_version_input_delta_sha256=API_RELEASE_VERSION_INPUT_PIN)
+
+
+def api_release_version_input_delta():
+    delta = pinned_working_proof(API_RELEASE_VERSION_INPUT_PATH, API_RELEASE_VERSION_INPUT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'reference_changes', 'activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_API_RELEASE_VERSION_INPUT_NOT_ACTIVATION'
+            and delta['base_source'] == 'daec40066130628647b9a15501bb7f231371be1e' and delta['activation_allowed'] is False
+            and set(delta['reference_changes']) == API_RELEASE_VERSION_REFERENCES)
+    return delta
+
+
+COMPOSITION_MINUTE_FIXTURE_PATH = 'docs/rendezvous/product-composition-minute-fixture-delta-v1.json'
+COMPOSITION_MINUTE_FIXTURE_PIN = '403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68'
+COMPOSITION_MINUTE_FIXTURE_SOURCE = 'qualification/rendezvous/product-composition.check.ts'
+COMPOSITION_MINUTE_FIXTURE_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+COMPOSITION_MINUTE_FIXTURE_MAP = 'b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb'
+SOURCE_PROVENANCE.update(composition_minute_fixture_delta_sha256=COMPOSITION_MINUTE_FIXTURE_PIN)
+
+
+def composition_minute_fixture_delta():
+    delta = pinned_working_proof(COMPOSITION_MINUTE_FIXTURE_PATH, COMPOSITION_MINUTE_FIXTURE_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'changes', 'reference_changes',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'activation_allowed'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_PRODUCT_COMPOSITION_MINUTE_FIXTURE_NOT_ACTIVATION'
+            and delta['base_source'] == '9f2a3ae4907ec3147501ebc7699514f1c0314ccc' and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == WATCH_RECEIPT_READER_MAP
+            and delta['effective_source_map_sha256'] == COMPOSITION_MINUTE_FIXTURE_MAP
+            and set(delta['changes']) == {COMPOSITION_MINUTE_FIXTURE_SOURCE}
+            and set(delta['reference_changes']) == {COMPOSITION_MINUTE_FIXTURE_REFERENCE})
+    return delta
+
+
+DEVICE_TEST_PUSH_PATH = 'docs/rendezvous/device-test-push-source-delta-v1.json'
+DEVICE_TEST_PUSH_PIN = '2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58'
+DEVICE_TEST_PUSH_MAP = 'edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10'
+DEVICE_TEST_PUSH_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+DEVICE_TEST_PUSH_SOURCES = ('src/handlers/push.ts', 'src/index.ts', 'src/services/pushDelivery.ts')
+
+SOURCE_PROVENANCE.update(device_test_push_delta_sha256=DEVICE_TEST_PUSH_PIN,
+                         device_test_push_source_map_sha256=DEVICE_TEST_PUSH_MAP)
+
+
+def device_test_push_delta():
+    delta = pinned_working_proof(DEVICE_TEST_PUSH_PATH, DEVICE_TEST_PUSH_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'baseline_source_map_sha256',
+                           'effective_source_map_sha256', 'production_effect_authorized', 'changes', 'reference_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_DEVICE_TEST_PUSH_SOURCE_ONLY_NOT_ACTIVATION'
+            and delta['base_source'] == '7473aa8f4079a5fc528127faf9226363cfbf3fbd'
+            and delta['baseline_source_map_sha256'] == COMPOSITION_MINUTE_FIXTURE_MAP
+            and delta['effective_source_map_sha256'] == DEVICE_TEST_PUSH_MAP
+            and delta['production_effect_authorized'] is False
+            and tuple(sorted(delta['changes'])) == DEVICE_TEST_PUSH_SOURCES
+            and set(delta['reference_changes']) == {DEVICE_TEST_PUSH_REFERENCE})
+    return delta
+
+
+BROKER_CUSTODY_PATH = 'docs/rendezvous/watch-broker-custody-source-delta-v1.json'
+BROKER_CUSTODY_PIN = '59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b'
+BROKER_CUSTODY_CHANGED = ('deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md', 'qualification/watch-moment/shared-machine-broker.check.mjs', 'scripts/test_rendezvous_deployment_plan.py', 'src/watch-lifecycle/shared-watch-broker-reviewed.ts')
+SOURCE_PROVENANCE['watch_broker_custody_delta_sha256'] = BROKER_CUSTODY_PIN
+
+
+def broker_custody_delta():
+    delta = pinned_working_proof(BROKER_CUSTODY_PATH, BROKER_CUSTODY_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'b013d0f5bde08e6e05a942294fd19203cf69793f'
+            and delta['baseline_source_map_sha256'] == DEVICE_TEST_PUSH_MAP)
+    return delta
+
+
+ASK_RECIPIENT_PATH = 'docs/rendezvous/ask-recipient-source-delta-v1.json'
+ASK_RECIPIENT_PIN = '0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5'
+ASK_RECIPIENT_CHANGED = ('src/services/pushDelivery.ts', 'test/moment-outbound-proof.spec.ts', 'scripts/test_rendezvous_deployment_plan.py')
+SOURCE_PROVENANCE['ask_recipient_delta_sha256'] = ASK_RECIPIENT_PIN
+
+
+def ask_recipient_delta():
+    delta = pinned_working_proof(ASK_RECIPIENT_PATH, ASK_RECIPIENT_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == '9ac6005b667ffcc55ab7c953e20d29ae77b8415a'
+            and set(delta['changes']) == {ASK_RECIPIENT_CHANGED[0]}
+            and set(delta['reference_changes']) == set(ASK_RECIPIENT_CHANGED[1:]))
+    return delta
+
+
+MOBILE_PROJECT_RELEASE_PATH = 'docs/rendezvous/mobile-project-release-source-delta-v1.json'
+MOBILE_PROJECT_RELEASE_PIN = 'd6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26'
+MOBILE_PROJECT_RELEASE_SOURCES = ('src/host-wake-receiving/ordinary-distribution.ts', 'src/index.ts', 'src/live-activity/ordinary-dispatch-support.ts', 'src/live-activity/ordinary-end.ts', 'src/live-activity/ordinary-runtime.ts', 'src/live-activity/ordinary-target.ts', 'src/live-activity/ordinary-update.ts', 'src/native-push/paired-transport.ts', 'src/native-push/project-release-runtime.ts', 'src/ordinary-alerts/delivery.ts', 'src/ordinary-alerts/paired-authority.ts', 'src/watch-moment/outbound-proof.ts')
+MOBILE_PROJECT_RELEASE_REFS = ('deployment/apple-push-production.json', 'deployment/host-wake/project_release_actions_evidence.py', 'deployment/host-wake/test_project_release_actions_evidence.py', 'scripts/test_rendezvous_deployment_plan.py', 'src/native-push/project-release-catalog.ts', 'test/apple-project-release-catalog.spec.ts', 'test/ordinary-activitykit-target.spec.ts')
+MOBILE_PROJECT_RELEASE_ADDITIONS = ('.github/workflows/ingest-project-release.yml', 'deployment/host-wake/approved-project-release-controllers.json', 'deployment/host-wake/catch_up_project_releases.py', 'deployment/host-wake/ingest_project_release.py', 'deployment/host-wake/project_release_writer_port.py', 'deployment/host-wake/test_catch_up_project_releases.py', 'deployment/host-wake/test_ingest_project_release.py', 'deployment/host-wake/test_project_release_writer_port.py', 'src/native-push/project-release-writer-http.ts', 'src/native-push/project-release-writer-oidc.ts', 'src/native-push/project-release-writer-storage.ts', 'test/project-release-writer-http.spec.ts', 'test/project-release-writer-oidc.spec.ts')
+SOURCE_PROVENANCE['mobile_project_release_delta_sha256'] = MOBILE_PROJECT_RELEASE_PIN
+
+
+def mobile_project_release_delta():
+    delta = pinned_working_proof(MOBILE_PROJECT_RELEASE_PATH, MOBILE_PROJECT_RELEASE_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == '01e80a352addf2ff5da7e5a2590853fe9426c260'
+            and set(delta['changes']) == set(MOBILE_PROJECT_RELEASE_SOURCES)
+            and set(delta['reference_changes']) == set(MOBILE_PROJECT_RELEASE_REFS)
+            and set(delta['reference_additions']) == set(MOBILE_PROJECT_RELEASE_ADDITIONS))
+    return delta
+
+
+NATIVE_PUSH_DIAGNOSTICS_PATH = 'docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json'
+NATIVE_PUSH_DIAGNOSTICS_PIN = '285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2'
+NATIVE_PUSH_DIAGNOSTICS_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/paired-transport.ts')
+NATIVE_PUSH_DIAGNOSTICS_ADDITION = 'src/native-push/registration-diagnostics.ts'
+SOURCE_PROVENANCE['native_push_registration_diagnostics_delta_sha256'] = NATIVE_PUSH_DIAGNOSTICS_PIN
+
+
+def native_push_diagnostics_delta():
+    delta = pinned_working_proof(NATIVE_PUSH_DIAGNOSTICS_PATH, NATIVE_PUSH_DIAGNOSTICS_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'source_additions', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'NATIVE_PUSH_REGISTRATION_DIAGNOSTICS_SOURCE_ONLY'
+            and delta['base_source'] == '993446ad48845adc40e1a07ef2aba8cbad424265'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(NATIVE_PUSH_DIAGNOSTICS_SOURCES)
+            and set(delta['source_additions']) == {NATIVE_PUSH_DIAGNOSTICS_ADDITION}
+            and set(delta['reference_changes']) == {'scripts/test_rendezvous_deployment_plan.py'})
+    return delta
+
+
+RELAY_REGISTRATION_REASON_PATH = 'docs/rendezvous/relay-registration-reason-source-delta-v1.json'
+RELAY_REGISTRATION_REASON_PIN = '034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922'
+RELAY_REGISTRATION_REASON_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/paired-transport.ts', 'src/native-push/registration-diagnostics.ts')
+RELAY_REGISTRATION_REASON_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['relay_registration_reason_delta_sha256'] = RELAY_REGISTRATION_REASON_PIN
+
+
+def relay_registration_reason_delta():
+    delta = pinned_working_proof(RELAY_REGISTRATION_REASON_PATH, RELAY_REGISTRATION_REASON_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'RELAY_REGISTRATION_REASON_SOURCE_ONLY'
+            and delta['base_source'] == 'abe0055c28b3afa6684e91b41c21dd17114a86e3'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(RELAY_REGISTRATION_REASON_SOURCES)
+            and set(delta['reference_changes']) == {RELAY_REGISTRATION_REASON_REFERENCE})
+    return delta
+
+
+def read_before_relay_registration_reason(name):
     raw = safe_path(name).read_bytes()
+    if name not in RELAY_REGISTRATION_REASON_SOURCES + (RELAY_REGISTRATION_REASON_REFERENCE,):
+        return raw
+    delta = relay_registration_reason_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_native_push_diagnostics(name):
+    raw = read_before_relay_registration_reason(name)
+    if name not in NATIVE_PUSH_DIAGNOSTICS_SOURCES + ('scripts/test_rendezvous_deployment_plan.py',):
+        return raw
+    delta = native_push_diagnostics_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_mobile_project_release(name):
+    raw = read_before_native_push_diagnostics(name)
+    if name not in MOBILE_PROJECT_RELEASE_SOURCES + MOBILE_PROJECT_RELEASE_REFS:
+        return raw
+    delta = mobile_project_release_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+INTERNAL_WATCH_PATH = 'docs/rendezvous/internal-watch-source-delta-v1.json'
+INTERNAL_WATCH_PIN = '858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a'
+INTERNAL_WATCH_CHANGED = (
+    'src/watch-lifecycle/project-watch-release.ts',
+    'src/watch-lifecycle/shared-watch-reviewed-assembly.ts',
+    'src/native-push/project-release-catalog.ts',
+    'deployment/host-wake/project_release_actions_evidence.py',
+    'deployment/host-wake/test_project_release_actions_evidence.py',
+    'test/apple-project-release-catalog.spec.ts',
+    'test/project-watch-release.spec.ts',
+    'scripts/test_rendezvous_deployment_plan.py',
+)
+SOURCE_PROVENANCE['internal_watch_delta_sha256'] = INTERNAL_WATCH_PIN
+
+
+def internal_watch_delta():
+    delta = pinned_working_proof(INTERNAL_WATCH_PATH, INTERNAL_WATCH_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'e447fe1a887bb7d8eda1df6cac41907da7be0128'
+            and set(delta['changes']) == set(INTERNAL_WATCH_CHANGED[:2])
+            and set(delta['reference_changes']) == set(INTERNAL_WATCH_CHANGED[2:])
+            and set(delta['reference_additions']) == {'deployment/host-wake/test_project_release_catalog_canary.py'})
+    return delta
+
+
+def read_before_internal_watch(name):
+    raw = read_before_mobile_project_release(name)
+    if name not in INTERNAL_WATCH_CHANGED:
+        return raw
+    delta = internal_watch_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+MOBILE_WIDGET_PATH = 'docs/rendezvous/mobile-widget-source-delta-v1.json'
+MOBILE_WIDGET_PIN = '4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9'
+MOBILE_WIDGET_CHANGED = (
+    'src/native-push/installation-surface-enrol.ts',
+    'src/native-push/project-mac-widget-role-status.ts',
+    'src/native-push/project-widget-reauthorization.ts',
+    'src/native-push/project-widget-role.ts',
+    'deployment/host-wake/project_release_actions_evidence.py',
+    'deployment/host-wake/test_project_release_actions_evidence.py',
+    'src/native-push/project-release-catalog.ts',
+    'test/apple-project-release-catalog.spec.ts',
+    'test/native-installation-surface.spec.ts',
+    'test/surface-provider.spec.ts',
+    'scripts/test_rendezvous_deployment_plan.py',
+)
+SOURCE_PROVENANCE['mobile_widget_delta_sha256'] = MOBILE_WIDGET_PIN
+
+
+def mobile_widget_delta():
+    delta = pinned_working_proof(MOBILE_WIDGET_PATH, MOBILE_WIDGET_PIN)
+    require(delta['activation_allowed'] is False and delta['base_source'] == 'acd9cf9161cae786d48d8084772edb8c799aee54'
+            and set(delta['changes']) == set(MOBILE_WIDGET_CHANGED[:4])
+            and set(delta['reference_changes']) == set(MOBILE_WIDGET_CHANGED[4:])
+            and set(delta['reference_additions']) == {'migrations/0046_native_project_mobile_widget_internal.sql'})
+    return delta
+
+
+def read_before_mobile_widget(name):
+    raw = read_before_internal_watch(name)
+    if name not in MOBILE_WIDGET_CHANGED:
+        return raw
+    delta = mobile_widget_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_ask_recipient(name):
+    raw = read_before_mobile_widget(name)
+    if name not in ASK_RECIPIENT_CHANGED:
+        return raw
+    delta = ask_recipient_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_broker_custody(name):
+    raw = read_before_ask_recipient(name)
+    if name not in BROKER_CUSTODY_CHANGED:
+        return raw
+    delta = broker_custody_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_device_test_push(name):
+    raw = read_before_broker_custody(name)
+    if name not in DEVICE_TEST_PUSH_SOURCES and name != DEVICE_TEST_PUSH_REFERENCE:
+        return raw
+    delta = device_test_push_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def read_before_composition_minute_fixture(name):
+    raw = read_before_device_test_push(name)
+    if name not in {COMPOSITION_MINUTE_FIXTURE_SOURCE, COMPOSITION_MINUTE_FIXTURE_REFERENCE}:
+        return raw
+    delta = composition_minute_fixture_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'])
+    return previous
+
+
+def read_before_api_release_version_input(name):
+    raw = read_before_composition_minute_fixture(name)
+    if name not in API_RELEASE_VERSION_REFERENCES:
+        return raw
+    change = api_release_version_input_delta()['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before'])
+    return previous
+
+
+def read_before_watch_receipt_reader(name, delta=None):
+    raw = read_before_api_release_version_input(name)
     if name not in WATCH_RECEIPT_READER_ROLES['changes'] + WATCH_RECEIPT_READER_ROLES['reference_changes']:
         return raw
     delta = watch_receipt_reader_delta() if delta is None else delta
@@ -4185,7 +4522,7 @@ def baseline():
             mapping[name] = change['after']
     for role, mapping in (('source_additions', sources), ('reference_additions', refs)):
         for name, pin in forward[role].items():
-            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in sources and name not in refs and digest(read_before_mobile_widget(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == forward['effective_source_map_sha256'])
     refs[APPLE_PROJECT_INTAKE_PATH] = APPLE_PROJECT_INTAKE_PIN
@@ -4219,6 +4556,98 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == watch['effective_source_map_sha256'])
     refs[WATCH_RECEIPT_READER_PATH] = WATCH_RECEIPT_READER_PIN
+    for name in API_RELEASE_VERSION_REFERENCES:
+        require(refs[name] == digest(read_before_api_release_version_input(name)))
+        refs[name] = digest(read_before_composition_minute_fixture(name))
+    refs[API_RELEASE_VERSION_INPUT_PATH] = API_RELEASE_VERSION_INPUT_PIN
+    fixture = composition_minute_fixture_delta()
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in fixture[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_composition_minute_fixture(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == COMPOSITION_MINUTE_FIXTURE_MAP)
+    refs[COMPOSITION_MINUTE_FIXTURE_PATH] = COMPOSITION_MINUTE_FIXTURE_PIN
+    device_test = device_test_push_delta()
+    require(source_map_digest(sources) == device_test['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in device_test[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_device_test_push(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == device_test['effective_source_map_sha256'])
+    refs[DEVICE_TEST_PUSH_PATH] = DEVICE_TEST_PUSH_PIN
+    broker = broker_custody_delta()
+    for mapping, changed, added in ((sources, 'changes', 'source_additions'),
+                                    (refs, 'reference_changes', 'reference_additions')):
+        for name, change in broker[changed].items():
+            require(mapping[name] == change['before'] == digest(read_before_broker_custody(name)))
+            mapping[name] = change['after']
+        for name, pin in broker[added].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == broker['effective_source_map_sha256'])
+    refs[BROKER_CUSTODY_PATH] = BROKER_CUSTODY_PIN
+    recipient = ask_recipient_delta()
+    require(source_map_digest(sources) == recipient['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in recipient[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_ask_recipient(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == recipient['effective_source_map_sha256'])
+    refs[ASK_RECIPIENT_PATH] = ASK_RECIPIENT_PIN
+    widget = mobile_widget_delta()
+    require(source_map_digest(sources) == widget['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in widget[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mobile_widget(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == widget['effective_source_map_sha256'])
+    refs[MOBILE_WIDGET_PATH] = MOBILE_WIDGET_PIN
+    for name, value in widget['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    native_watch = internal_watch_delta()
+    require(source_map_digest(sources) == native_watch['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in native_watch[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_internal_watch(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == native_watch['effective_source_map_sha256'])
+    refs[INTERNAL_WATCH_PATH] = INTERNAL_WATCH_PIN
+    for name, value in native_watch['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    project = mobile_project_release_delta()
+    require(source_map_digest(sources) == project['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in project[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mobile_project_release(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == project['effective_source_map_sha256'])
+    refs[MOBILE_PROJECT_RELEASE_PATH] = MOBILE_PROJECT_RELEASE_PIN
+    for name, value in project['reference_additions'].items():
+        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    diagnostics = native_push_diagnostics_delta()
+    require(source_map_digest(sources) == diagnostics['baseline_source_map_sha256'])
+    for name, change in diagnostics['changes'].items():
+        require(sources[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
+        sources[name] = change['after']
+    for name, value in diagnostics['source_additions'].items():
+        require(name not in sources and name not in refs and digest(read_before_relay_registration_reason(name)) == value)
+        sources[name] = value
+    require(source_map_digest(sources) == diagnostics['effective_source_map_sha256'])
+    for name, change in diagnostics['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(read_before_native_push_diagnostics(name)))
+        refs[name] = change['after']
+    refs[NATIVE_PUSH_DIAGNOSTICS_PATH] = NATIVE_PUSH_DIAGNOSTICS_PIN
+    reason = relay_registration_reason_delta()
+    require(source_map_digest(sources) == reason['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in reason[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_relay_registration_reason(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == reason['effective_source_map_sha256'])
+    refs[RELAY_REGISTRATION_REASON_PATH] = RELAY_REGISTRATION_REASON_PIN
     return sources, refs
 
 

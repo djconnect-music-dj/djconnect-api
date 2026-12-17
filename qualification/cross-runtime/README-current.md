@@ -80,3 +80,26 @@ inside its scratch copy. Existing published test frames remain unchanged.
 
 This work does not provision Cloudflare identity, exercise a physical Watch,
 or replace the independent exact combined release proof.
+
+### Exact compiled named private workers (closed rehearsal)
+
+Compile exact clean Relay source with `deployment/watch-lifecycle/compile-integrated-closed.mjs`,
+then run `node qualification/cross-runtime/check-compiled-edge-mount.mjs /absolute/relay /absolute/compiled <relay-sha>`
+in a loopback-only process sandbox. The harness independently signs isolated
+Access JWTs and a short-lived permit. First a separate forwarding control
+returns 200 for each of the seven operations. Then the same exact compiled
+Edge and custodian call the exact compiled named `WatchMomentRpc`, with the
+real owner SQLite class bound: all seven must deny 403 without outbound
+effects. The exact compiled Broker remains 404 even with Edge and replay
+storage present. Its real named SQLite replay actor privately demonstrates
+wrong actor denial, first reservation and repeat denial. It does not expose
+a product fetch route.
+
+This is exact closed binding and negative proof only. The positive
+forwarding control is not admission. There is intentionally no positive
+Broker → Edge → Authority request: the Broker's reviewed bridge and both
+roles' shared runtime/operator selection are absent. A real protected
+caller/permit issuer and release/owner/cursor custody must be established
+before testing a positive protected path; restoring a route or attaching a
+Cloudflare service binding alone cannot enable it. Never use this fixture as
+joint release or production proof.

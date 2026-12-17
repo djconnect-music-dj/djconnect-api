@@ -1122,7 +1122,13 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   fetcher.mockClear();
   const ask=await commitAlertChoice("ask_dj");
   expect(await (await postLegacy(targeted)).json()).toMatchObject({matched:0,delivered:0});
-  expect(await (await postLegacy(broad)).json()).toMatchObject({matched:1,delivered:1});
+  for (const event_type of ["ask_dj_response","ask_dj_confirm"]) {
+   for (const flags of [askDJFlags,{ORDINARY_ASK_DJ_LEGACY_FENCE_ENABLED:"1"}]) {
+    expect(await (await postLegacy({...broad,event_type},flags)).json()).toMatchObject({matched:0,delivered:0});
+   }
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await (await postLegacy({...targeted,target_device_id:sibling})).json()).toMatchObject({matched:1,delivered:1});
   expect(fetcher).toHaveBeenCalledOnce();
   expect(String(fetcher.mock.calls[0]![0])).toBe("https://api.sandbox.push.apple.com/3/device/"+siblingToken);
   fetcher.mockClear();

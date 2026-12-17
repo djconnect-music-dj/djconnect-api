@@ -1,6 +1,6 @@
 import { base64Url, sha256Hex } from "../crypto";
 import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distribution";
-import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
+import {pairedMobileReleaseEligibilitySQL} from "../host-wake-receiving/ordinary-distribution";
 import { findInstallTokenByBearer } from "../repositories/installTokens";
 import { momentProducerTranscript } from "./producer-proof";
 import { canonical, decodeEvent, need } from "./wire";
@@ -50,7 +50,7 @@ function closed(input: unknown, keys: readonly string[]): asserts input is Recor
  * Actual channel preference remains independently required at dispatch. */
 export function createMomentOutboundProofStore(db: D1Database, now = Date.now, platform:"ios"|"macos"="ios",authority?:string) {
  const [catalog,AUDIENCE] = platform==="macos"
-  ? [ordinaryMacPairedEligibilitySQL(authority),macAudience] : [ordinaryPairedMobileDistributionSQL,mobileAudience];
+  ? [ordinaryMacPairedEligibilitySQL(authority),macAudience] : [pairedMobileReleaseEligibilitySQL(authority),mobileAudience];
  const active=activePair(catalog);
  let last = 0;
  function time(signal: AbortSignal) {

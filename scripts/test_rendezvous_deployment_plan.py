@@ -452,7 +452,110 @@ class PreparationTests(unittest.TestCase):
             for role in ('source_additions', 'reference_additions'):
                 pinned.update(reader[role])
             pinned[v.WATCH_RECEIPT_READER_PATH] = v.WATCH_RECEIPT_READER_PIN
-            for path in dict.fromkeys((*additions, v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
+            release = v.api_release_version_input_delta()
+            for name, change in release['reference_changes'].items():
+                self.assertEqual(pinned[name], change['before'])
+                self.assertEqual(v.digest(v.read_before_api_release_version_input(name)), change['before'])
+                pinned[name] = change['after']
+            pinned[v.API_RELEASE_VERSION_INPUT_PATH] = v.API_RELEASE_VERSION_INPUT_PIN
+            fixture = v.composition_minute_fixture_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in fixture[group].items():
+                    # This source is not overridden by the sparse-clone's
+                    # historical reference layers; its final pin is already
+                    # present via the validated preparation manifest.
+                    self.assertEqual(pinned[name], change['after' if group == 'changes' else 'before'])
+                    self.assertEqual(v.digest(v.read_before_composition_minute_fixture(name)), change['before'])
+                    pinned[name] = change['after']
+            pinned[v.COMPOSITION_MINUTE_FIXTURE_PATH] = v.COMPOSITION_MINUTE_FIXTURE_PIN
+            device_test = v.device_test_push_delta()
+            for group, map_name in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
+                for name, change in device_test[group].items():
+                    self.assertEqual(v.digest(v.read_before_broker_custody(name)), change['after'])
+                    self.assertEqual(v.digest(v.read_before_device_test_push(name)), change['before'])
+                    pinned[name] = change['after']
+            pinned[v.DEVICE_TEST_PUSH_PATH] = v.DEVICE_TEST_PUSH_PIN
+            broker = v.broker_custody_delta()
+            broker_files = [v.BROKER_CUSTODY_PATH]
+            pinned[v.BROKER_CUSTODY_PATH] = v.BROKER_CUSTODY_PIN
+            for group in ('changes', 'reference_changes'):
+                for name, change in broker[group].items():
+                    self.assertEqual(v.digest(v.read_before_broker_custody(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for group in ('source_additions', 'reference_additions'):
+                pinned.update(broker[group])
+                broker_files.extend(broker[group])
+            recipient = v.ask_recipient_delta()
+            pinned[v.ASK_RECIPIENT_PATH] = v.ASK_RECIPIENT_PIN
+            broker_files.append(v.ASK_RECIPIENT_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in recipient[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_ask_recipient(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            widget = v.mobile_widget_delta()
+            pinned[v.MOBILE_WIDGET_PATH] = v.MOBILE_WIDGET_PIN
+            broker_files.append(v.MOBILE_WIDGET_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in widget[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_mobile_widget(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for name, value in widget['reference_additions'].items():
+                self.assertEqual(pinned[name], value)
+                broker_files.append(name)
+            native_watch = v.internal_watch_delta()
+            pinned[v.INTERNAL_WATCH_PATH] = v.INTERNAL_WATCH_PIN
+            broker_files.append(v.INTERNAL_WATCH_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in native_watch[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_internal_watch(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for name, value in native_watch['reference_additions'].items():
+                self.assertEqual(pinned[name], value)
+                broker_files.append(name)
+            project = v.mobile_project_release_delta()
+            pinned[v.MOBILE_PROJECT_RELEASE_PATH] = v.MOBILE_PROJECT_RELEASE_PIN
+            broker_files.append(v.MOBILE_PROJECT_RELEASE_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in project[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_mobile_project_release(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for name, value in project['reference_additions'].items():
+                self.assertEqual(pinned[name], value)
+                broker_files.append(name)
+            diagnostics = v.native_push_diagnostics_delta()
+            pinned[v.NATIVE_PUSH_DIAGNOSTICS_PATH] = v.NATIVE_PUSH_DIAGNOSTICS_PIN
+            broker_files.append(v.NATIVE_PUSH_DIAGNOSTICS_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in diagnostics[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_native_push_diagnostics(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for name, value in diagnostics['source_additions'].items():
+                self.assertEqual(v.digest(v.read_before_relay_registration_reason(name)), value)
+                pinned[name] = value
+                broker_files.append(name)
+            reason = v.relay_registration_reason_delta()
+            pinned[v.RELAY_REGISTRATION_REASON_PATH] = v.RELAY_REGISTRATION_REASON_PIN
+            broker_files.append(v.RELAY_REGISTRATION_REASON_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in reason[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_relay_registration_reason(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
+                                       v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
+                                       v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
                                        v.INTEGRATED_FIVE_PUSH_PATH, v.APPLE_PROJECT_INTAKE_PATH, v.WATCH_ACTOR_ACK_PATH,
                                        *(name for role in v.WATCH_ACTOR_ACK_ROLES for name in watch[role]),
                                        v.WATCH_RECEIPT_READER_PATH,
@@ -590,6 +693,8 @@ class PreparationTests(unittest.TestCase):
             | v.apple_project_intake_delta()['source_additions'].keys()
             | v.watch_actor_ack_delta()['source_additions'].keys()
             | v.watch_receipt_reader_delta()['source_additions'].keys()
+            | v.broker_custody_delta()['source_additions'].keys()
+            | v.native_push_diagnostics_delta()['source_additions'].keys()
         )
         self.assertEqual(len(v.baseline()[0].keys() - later_sources), 148)
 
@@ -605,6 +710,72 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        reason = v.relay_registration_reason_delta()
+        self.assertIs(reason['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), reason['effective_source_map_sha256'])
+        for name, change in reason['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), reason['baseline_source_map_sha256'])
+        diagnostics = v.native_push_diagnostics_delta()
+        self.assertIs(diagnostics['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), diagnostics['effective_source_map_sha256'])
+        for name, change in diagnostics['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        for name, pin in diagnostics['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+        self.assertEqual(v.source_map_digest(current), diagnostics['baseline_source_map_sha256'])
+        project = v.mobile_project_release_delta()
+        self.assertIs(project['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), project['effective_source_map_sha256'])
+        for name, change in project['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), project['baseline_source_map_sha256'])
+        native_watch = v.internal_watch_delta()
+        self.assertIs(native_watch['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), native_watch['effective_source_map_sha256'])
+        for name, change in native_watch['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), native_watch['baseline_source_map_sha256'])
+        widget = v.mobile_widget_delta()
+        self.assertIs(widget['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), widget['effective_source_map_sha256'])
+        for name, change in widget['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        recipient = v.ask_recipient_delta()
+        self.assertIs(recipient['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), recipient['effective_source_map_sha256'])
+        for name, change in recipient['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        broker = v.broker_custody_delta()
+        self.assertEqual(v.source_map_digest(current), broker['effective_source_map_sha256'])
+        for name, pin in broker['source_additions'].items():
+            self.assertEqual(current.pop(name), pin)
+        for name, change in broker['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        device_test = v.device_test_push_delta()
+        self.assertIs(device_test['production_effect_authorized'], False)
+        self.assertEqual(v.source_map_digest(current), device_test['effective_source_map_sha256'])
+        for name, change in device_test['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_device_test_push(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), device_test['baseline_source_map_sha256'])
+        fixture = v.composition_minute_fixture_delta()
+        self.assertIs(fixture['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), fixture['effective_source_map_sha256'])
+        for name, change in fixture['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_composition_minute_fixture(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), fixture['baseline_source_map_sha256'])
         reader = v.watch_receipt_reader_delta()
         self.assertIs(reader['production_effect_authorized'], False)
         self.assertIs(reader['migration_authorized'], False)
@@ -635,10 +806,10 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(v.source_map_digest(current), forward['effective_source_map_sha256'])
         for name, pin in forward['source_additions'].items():
             self.assertEqual(current.pop(name), pin)
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), pin)
+            self.assertEqual(v.digest(v.read_before_mobile_widget(name)), pin)
         for name, change in forward['changes'].items():
             self.assertEqual(current[name], change['after'])
-            self.assertEqual(v.digest(v.safe_path(name).read_bytes()), change['after'])
+            self.assertEqual(v.digest(v.read_before_intake_history_retention(name)), change['after'])
             self.assertEqual(v.digest(v.read_before_apple_project_intake(name)), change['before'])
             current[name] = change['before']
         self.assertEqual(v.source_map_digest(current), forward['baseline_source_map_sha256'])
@@ -754,6 +925,12 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(v.digest(historical), v.ordinary_apple_push_production_delta()['reference_additions'][name])
         self.assertNotIn('ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED', profile['vars'])
         profile['vars']['ORDINARY_MACOS_DEVELOPMENT_PUSH_ENABLED'] = '1'
+        self.assertEqual(v.decode(v.read_before_mobile_project_release(name)), profile)
+        policies = v.decode(v.safe_path('deployment/host-wake/approved-project-release-controllers.json').read_bytes())
+        self.assertEqual(set(policies['scopes']), {'mobile', 'paired-watch-moments', 'mac'})
+        authority, = {entry['authority'] for entry in policies['scopes'].values()}
+        self.assertRegex(authority, r'^[0-9a-f]{64}$')
+        profile['vars']['PROJECT_RELEASE_CATALOG_AUTHORITY'] = authority
         self.assertEqual(v.decode(v.safe_path(name).read_bytes()), profile)
         self.assertEqual(self.plan['reference_hashes'][name], v.digest(v.safe_path(name).read_bytes()))
         self.assertIs(v.validate(self.plan)['activation_allowed'], False)
@@ -1155,6 +1332,8 @@ class PreparationTests(unittest.TestCase):
             | v.apple_project_intake_delta()['source_additions'].keys()
             | v.watch_actor_ack_delta()['source_additions'].keys()
             | v.watch_receipt_reader_delta()['source_additions'].keys()
+            | v.broker_custody_delta()['source_additions'].keys()
+            | v.native_push_diagnostics_delta()['source_additions'].keys()
         )
         self.assertEqual(len(self.plan['source_hashes'].keys() - later_sources), 148)
         for name in v.DELTA_SOURCES:

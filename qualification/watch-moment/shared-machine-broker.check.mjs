@@ -7,8 +7,9 @@ import {createHash} from "node:crypto";
 import {build} from "esbuild";
 const compiled=await build({stdin:{resolveDir:process.cwd(),contents:`
  export {createSharedWatchMachineBroker,default as closed} from "./src/watch-lifecycle/shared-watch-machine-broker.ts";
+ export {createClosedWatchBrokerBridge} from "./src/watch-lifecycle/shared-watch-broker-bridge.ts";
  export {reserveWatchBrokerProof} from "./src/watch-lifecycle/shared-watch-broker-replay.ts";
- export {createD1WatchMomentAuthority,sharedWatchMachineSigningBytes,sharedWatchOwnerRequestDigest} from "./src/watch-lifecycle/shared-watch-moment-runtime.ts";
+ export {createD1WatchMomentAuthority,createWatchBrokerRoutePreflight,sharedWatchMachineSigningBytes,sharedWatchOwnerRequestDigest} from "./src/watch-lifecycle/shared-watch-moment-runtime.ts";
  export {protectedWatchMomentDispatchAudience,protectedWatchMomentActorRequestSha256} from "./src/watch-lifecycle/protected-moment-dispatcher.ts";
  export {canonical} from "./src/surface-push/wire.ts";`},write:false,bundle:true,platform:"node",format:"esm",target:"es2024",
  banner:{js:'import {createRequire} from "node:module"; const require=createRequire(process.cwd()+"/package.json");'},
@@ -134,5 +135,47 @@ test("broker authenticates two actual enrolled Watch machine keys and commits re
   assert.equal((await submit(b2)).status,503);
   assert.equal((await submit(b2)).status,403); // unknown is not repeatable
   assert.equal(sends,7);assert.equal(secretReads,sends);
+  const domain="https://fixture-broker.djconnect.dev/v1/watch/moments/machine";
+  const revision=()=>({endpoint:domain,clientId:"c".repeat(32)+".access",revisionSha256:h("9"),
+    expiresAtMs:now+25_000,assertCurrent(){if(!scopeCurrent)throw Error("closed");}});
+  let selection=revision(), bridgeReads=0, bridgeSends=0, changeDuringRead=false;
+  const env={DB:db};
+  assert.equal(m.createClosedWatchBrokerBridge()(env),null);
+  const selectBridge=m.createClosedWatchBrokerBridge({
+   select:(seen)=>{assert.equal(seen,env);return selection;},
+   async readSecret(seen,rev,signal){
+    assert.equal(seen,env);assert.equal(rev,h("9"));assert.equal(signal.aborted,false);
+    bridgeReads++;
+    const claims=replaySql.prepare("SELECT count(*) AS n FROM watch_broker_claims").get().n;
+    assert.equal(claims,7+bridgeReads); // private recipient reached only after real SQLite commits the claim
+    if(changeDuringRead)selection={...selection,revisionSha256:h("8")};
+    return "Fixture-Only-Not-A-Key-".repeat(3);
+   },
+   async fetchEdge(url,init){
+    bridgeSends++;assert.equal(url,"https://watch-machine-edge.djconnect.dev/v1/watch/moments/machine");
+    assert.equal(init.redirect,"manual");assert.equal(init.headers["cf-access-client-id"],selection.clientId);
+    return Response.json({state:"ok"});
+   },
+  });
+  const bridged = async(value)=>{
+   const current=selectBridge(env);
+   const request=new Request(domain,{method:"POST",body:m.canonical(value),headers:{"content-type":"application/json"}});
+   return m.createSharedWatchMachineBroker(current?{...current,prepareRoute:m.createWatchBrokerRoutePreflight(env),
+    replay:{async claim(s,r,e){return m.reserveWatchBrokerProof(storage,s,r,e);}}}:undefined)(request);
+  };
+  assert.equal((await bridged(await signed(b,"owner_snapshot",snap(b,9),a.keys.privateKey))).status,403);
+  let frame=await signed(b,"owner_snapshot",snap(b,9));
+  assert.equal((await bridged(frame)).status,200);
+  assert.equal((await bridged(frame)).status,403);
+  assert.deepEqual([bridgeReads,bridgeSends],[1,1]);
+  changeDuringRead=true;
+  frame=await signed(b,"owner_snapshot",snap(b,10));
+  assert.equal((await bridged(frame)).status,403);
+  changeDuringRead=false;selection=revision();
+  assert.equal((await bridged(frame)).status,403);
+  assert.deepEqual([bridgeReads,bridgeSends],[2,1]);
+  selection={...selection,endpoint:"https://api.djconnect.dev/v1/watch/moments/machine"};
+  assert.equal((await bridged(frame)).status,404);
+
  }finally{sql.close();replaySql.close();globalThis.fetch=original;}
 });

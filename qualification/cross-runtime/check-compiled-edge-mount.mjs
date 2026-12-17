@@ -7,14 +7,16 @@ import {isAbsolute,join,resolve} from "node:path";
 
 const [repo,modulesRoot,source,extra]=process.argv.slice(2);
 assert(isAbsolute(repo)&&isAbsolute(modulesRoot)&&/^[a-f0-9]{40}$/.test(source)&&!extra);
-const moduleName="watch-machine-edge.mjs", authorityName="watch-machine-authority.mjs";
+const moduleName="watch-machine-edge.mjs", authorityName="watch-machine-authority.mjs", brokerName="watch-machine-broker.mjs";
 const report=JSON.parse(await readFile(join(modulesRoot,"local-compile-measurement.json"),"utf8"));
 const bytes=await readFile(join(modulesRoot,moduleName)), authorityBytes=await readFile(join(modulesRoot,authorityName));
+const brokerBytes=await readFile(join(modulesRoot,brokerName));
 const hash=raw=>createHash("sha256").update(raw).digest("hex");
 assert.equal(report.kind,"untrusted_local_fresh_compile_measurement_v1");
 assert.equal(report.source_sha,source);
 assert.equal(report.module_sha256[moduleName],hash(bytes));
 assert.equal(report.module_sha256[authorityName],hash(authorityBytes));
+assert.equal(report.module_sha256[brokerName],hash(brokerBytes));
 const endpoint="https://watch-machine-edge.djconnect.dev/v1/watch/moments/machine";
 const issuer="https://fixture-relay.cloudflareaccess.com", audience="a".repeat(64), bridgeServiceIdentity="b".repeat(32)+".access";
 const keyPair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:2048,
@@ -47,6 +49,18 @@ const frontCode=`export default {fetch(request,env){
  headers.delete("sec-fetch-mode");
  return env.EDGE.fetch(new Request(request,{headers}));
 }};`;
+// Only the test can call these named private methods. None is added to the product HTTP surface.
+const namedProbeCode=`export default {async fetch(_request,env){
+ const scope="a".repeat(64), nonce="b".repeat(64);
+ const owner=env.REPLAY.get(env.REPLAY.idFromName("djc-watch-machine-broker-replay-v1:"+scope));
+ const invalid=env.REPLAY.get(env.REPLAY.idFromName("not-the-bound-owner"));
+ const until=Date.now()+15000;
+ return Response.json([
+  await invalid.reserve(scope,nonce,until),
+  await owner.reserve(scope,nonce,until),
+  await owner.reserve(scope,nonce,until),
+ ]);
+}};`;
 const module=(name,contents)=>[{type:"ESModule",path:resolve(modulesRoot,name),contents}];
 const observedAtMs=Date.now();
 const permit={endpoint,issuer,audience,bridgeServiceIdentity,generation:"c".repeat(64),observedAtMs,expiresAtMs:observedAtMs+14_000};
@@ -64,11 +78,21 @@ let outbound=0;
 const routes=[
  {name:"fixture",modules:module("test-fixture.mjs",fixtureCode),bindings:{SIGNED_LEASE:signedLease}},
  {name:"authority",modules:module(authorityName,authorityBytes.toString("utf8")),compatibilityFlags:["nodejs_compat"],
+  durableObjects:{WATCH_MOMENTS_OWNER:{className:"WatchMomentOwner",useSQLite:true}},
   bindings:{WATCH_MACHINE_EDGE_LEASE_SIGNER_SPKI:signerSpki},
   serviceBindings:{WATCH_MACHINE_EDGE_PERMIT_SOURCE:{name:"fixture",entrypoint:"FixtureLeaseSource"}}},
  {name:"edge",modules:module(moduleName,bytes.toString("utf8")),
   serviceBindings:{WATCH_MACHINE_EDGE_CUSTODIAN:{name:"authority",entrypoint:"WatchEdgeCustodian"},
    WATCH_MACHINE_AUTHORITY:{name:"fixture",entrypoint:"FixtureAuthority"}}},
+ {name:"edge-named",modules:module(moduleName,bytes.toString("utf8")),
+  serviceBindings:{WATCH_MACHINE_EDGE_CUSTODIAN:{name:"authority",entrypoint:"WatchEdgeCustodian"},
+   WATCH_MACHINE_AUTHORITY:{name:"authority",entrypoint:"WatchMomentRpc"}}},
+ {name:"broker",modules:module(brokerName,brokerBytes.toString("utf8")),compatibilityFlags:["nodejs_compat"],
+  durableObjects:{WATCH_MACHINE_BROKER_REPLAY:{className:"WatchMachineBrokerReplayActor",useSQLite:true}},
+  serviceBindings:{EDGE:"edge-named"}},
+ {name:"test-named-front",modules:module("test-front.mjs",frontCode),serviceBindings:{EDGE:"edge-named"}},
+ {name:"test-private-named-probe",modules:module("test-private-named-probe.mjs",namedProbeCode),
+  durableObjects:{REPLAY:{className:"WatchMachineBrokerReplayActor",scriptName:"broker",useSQLite:true}}},
  {name:"edge-unbound",modules:module(moduleName,bytes.toString("utf8"))},
  {name:"test-front",modules:module("test-front.mjs",frontCode),serviceBindings:{EDGE:"edge"}},
 ].map(value=>({...value,modulesRoot,compatibilityDate:"2026-06-20",
@@ -95,8 +119,24 @@ try{
   assert.equal(res.status,200,action);
   assert.deepEqual(await res.json(),{proof,action,wire});
  }
+ const named=await runtime.getWorker("test-named-front");
+ const broker=await runtime.getWorker("broker");
+ const namedDenials=[];
+ for(const testCase of cases) {
+  const edgeResult=await send(named,...testCase);
+  assert.equal(edgeResult.status,403,testCase[0]+" must reach the exact closed authority");
+  namedDenials.push(edgeResult.status);
+  await edgeResult.body?.cancel();
+ }
+ const brokerResult=await send(broker,...cases[0]);
+ assert.equal(brokerResult.status,404);
+ await brokerResult.body?.cancel();
+ const privateProbe=await runtime.getWorker("test-private-named-probe");
+ const replayResult=await (await privateProbe.fetch("https://closed-check.invalid/")).json();
+ assert.deepEqual(replayResult,[false,true,false]);
  assert.equal(outbound,0);
  console.log(JSON.stringify({kind:"local_exact_compiled_edge_mount_fixture_v1",
   source_sha:source,positive_actions:cases.length,compiled_custodian:true,missing_binding_denied:true,
+  named_authority_denials:namedDenials,exact_broker_unselected:404,broker_replay_sqlite:replayResult,
   wrong_audience_denied:true,outbound_attempts:outbound,activation_allowed:false}));
 } finally {await runtime.dispose();}

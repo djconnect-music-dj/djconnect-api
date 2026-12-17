@@ -25,10 +25,16 @@ const policies = {
  macos_widget_internal: {platforms:["macos"],bundle:"dev.djconnect.mac",apns:"sandbox",attest:"production",
   distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"mac_cdhash_no_environment",
   extension:"dev.djconnect.mac.track-insight-widget",roles:["widgetkit"]},
+ ios_widget_internal: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"sandbox",attest:"development",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
  ios_widget_testflight: {platforms:["ios","ipados"],bundle:"dev.djconnect.ios",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.track-insight-widget",roles:["widgetkit"]},
+ watch_moments_internal: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"sandbox",attest:"development",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:null,roles:["watch_moments"]},
  watch_moments_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:null,roles:["watch_moments"]},
+ watch_widget_internal: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"sandbox",attest:"development",
+  distribution:"development",format:"djconnect-signed-app-tree-v1",shape:"development",extension:"dev.djconnect.ios.watch.complications",roles:["watch_smart_stack"]},
  watch_widget_testflight: {platforms:["watchos"],bundle:"dev.djconnect.ios.watch",apns:"production",attest:"production",
   distribution:"testflight",format:"sha256-ipa-v1",shape:"production",extension:"dev.djconnect.ios.watch.complications",roles:["watch_smart_stack"]},
 } as const;
@@ -72,13 +78,13 @@ function decode(raw: string, now: number): Descriptor {
 
  need(typeof profile==="string"&&Object.hasOwn(policies,profile),unavailable,403);
  const p=policies[profile as ProjectReleaseProfile];
- const nativeWatch=profile==="watch_moments_testflight";
+ const nativeWatch=profile==="watch_moments_testflight"||profile==="watch_moments_internal";
  const hasPlayback=Object.hasOwn(d,playbackScopeField);
  need(!hasPlayback || (profile==="ios_internal"||profile==="ios_testflight"),unavailable,403);
  closed(d,hasPlayback ? [...fields,playbackScopeField] : p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : nativeWatch
   ? [...fields,"signed_capability","signed_app_attest_environment_marker"] : fields);
  need(!nativeWatch || d.signed_capability==="watch_moment_app_attest_v1" &&
-  d.signed_app_attest_environment_marker==="production",unavailable,403);
+  d.signed_app_attest_environment_marker===p.attest,unavailable,403);
  need(canonical(d)===raw && d.schema_version===1 && d.kind==="apple_project_push_release_v1"
   && d.app_attest_signing_shape===p.shape,unavailable,403);
  const extension=d.extension_executable_sha256;
@@ -100,6 +106,8 @@ function decode(raw: string, now: number): Descriptor {
   source_sha:d.source_sha,signed_artifact_sha256:d.signed_artifact_sha256,signed_executable_sha256:d.signed_executable_sha256,extension_executable_sha256:typeof extension==="string"?extension:null,
   apns_environment:p.apns,app_attest_environment:p.attest,roles:Object.freeze([...roles]),activitykit_playback_update_scope:hasPlayback?PROJECT_ACTIVITY_PLAYBACK_SCOPE:null,expires_at_ms:expires});
 }
+export {decode as decodeProjectReleaseDescriptor};
+
 export function projectReleaseProvenanceBytes(rawDescriptor: string): Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([domain,rawDescriptor])));
 }
@@ -178,13 +186,25 @@ async function readVerifiedProjectRelease(db: D1Database, lookup: VerifiedProjec
  need(!signal.aborted&&d.profile===l.profile&&d.platform===l.platform&&d.bundle_id===l.bundleId&&d.build===l.signedBuild
   &&d.apns_environment===l.apnsEnvironment&&d.app_attest_environment===l.appAttestEnvironment
   &&d.roles.includes(l.role),unavailable,403);
- return Object.freeze({descriptorDigest:row.descriptor_digest,descriptor:d});
+ return Object.freeze({descriptorDigest:row.descriptor_digest,descriptor:d,canonicalDescriptor:row.descriptor});
 }
 
 export async function readProjectReleaseMembership(db:D1Database, lookup:VerifiedProjectReleaseLookup, signal:AbortSignal,
  authority:string, now=Date.now) {
  const row=await readVerifiedProjectRelease(db,lookup,signal,authority,now);
  return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms});
+}
+
+export async function readProjectMobileActivityDistribution(db:D1Database, platform:"ios"|"ipados", build:string,
+ authority:string, deadline:number, signal:AbortSignal, now=Date.now) {
+ const row=await readVerifiedProjectRelease(db,{platform,signedBuild:build,profile:"ios_internal",role:"live_activity",
+  bundleId:"dev.djconnect.ios",apnsEnvironment:"sandbox",appAttestEnvironment:"development"},signal,authority,now);
+ const d=row.descriptor;
+ need(d.activitykit_playback_update_scope===PROJECT_ACTIVITY_PLAYBACK_SCOPE&&now()<deadline&&deadline<=d.expires_at_ms,
+  unavailable,403);
+ return Object.freeze({team,environment:"sandbox" as const, signedArtifactSha256:d.signed_artifact_sha256,
+  signedEnvironmentReceiptSha256:row.descriptorDigest,canonicalReceiptJSON:row.canonicalDescriptor,
+  activitykitUpdateScope:null,activitykitPlaybackUpdateScope:PROJECT_ACTIVITY_PLAYBACK_SCOPE,project:true as const});
 }
 
 export async function readProjectPrivateActivityPlayback(db:D1Database, scope:Pick<VerifiedProjectReleaseLookup,"platform"|"signedBuild"|"apnsEnvironment">,
@@ -202,8 +222,10 @@ export async function readProjectPrivateActivityPlayback(db:D1Database, scope:Pi
 /** Digest is the retained protected owner receipt, not a build selector supplied
  * by a request. Reuse the canonical parser and unique-current membership rule. */
 export async function readNativeWatchMomentProjectRelease(db:D1Database, authority:string,
- descriptorDigest:string, signal:AbortSignal,now=Date.now) {
- const profile="watch_moments_testflight",platform="watchos",bundleId=policies[profile].bundle;
+ descriptorDigest:string, signal:AbortSignal,now=Date.now,
+ profile:"watch_moments_testflight"|"watch_moments_internal"="watch_moments_testflight") {
+ need(profile==="watch_moments_testflight"||profile==="watch_moments_internal",unavailable,403);
+ const platform="watchos",policy=policies[profile],bundleId=policy.bundle;
  need(hex.test(authority)&&hex.test(descriptorDigest)&&!signal.aborted,unavailable,403);
  const exact=await db.prepare(`SELECT build FROM apple_project_push_releases
   WHERE authority=? AND descriptor_digest=? AND profile=? AND platform=? AND bundle=? AND retired=0 AND expires_at>?
@@ -212,7 +234,7 @@ export async function readNativeWatchMomentProjectRelease(db:D1Database, authori
  need(exact.results.length===1&&!signal.aborted,unavailable,403);
  const signedBuild=exact.results[0].build;
  const membership=await readProjectReleaseMembership(db,{profile,platform,bundleId,signedBuild,
-  apnsEnvironment:"production",appAttestEnvironment:"production",role:"watch_moments"},signal,authority,now);
+  apnsEnvironment:policy.apns,appAttestEnvironment:policy.attest,role:"watch_moments"},signal,authority,now);
  need(membership.descriptorDigest===descriptorDigest,unavailable,403);
- return Object.freeze({...membership,signedBuild});
+ return Object.freeze({...membership,signedBuild,distribution:policy.distribution,apns:policy.apns});
 }

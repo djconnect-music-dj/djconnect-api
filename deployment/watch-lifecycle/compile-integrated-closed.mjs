@@ -17,9 +17,9 @@ export async function compileClosed(root, source) {
   if (!/^[a-f0-9]{40}$/.test(source)) throw Error("exact_source_required");
   root = await realpath(root);
   const read = path => readFile(join(root, path));
-  const lock = await read("package-lock.json"), project = JSON.parse(await read("package.json"));
+  const lock = await read("package-lock.json"), release = await read("relay-release.json"), project = JSON.parse(release);
   if (version !== JSON.parse(lock).packages["node_modules/esbuild"].version ||
-      !/^\d+\.\d+\.\d+$/.test(project.version)) throw Error("locked_toolchain_drift");
+      Object.keys(project).join(",") !== "version" || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(project.version)) throw Error("locked_toolchain_drift");
   const metadata = {
     name: "exact-closed-release-metadata",
     setup(builder) {
@@ -35,7 +35,7 @@ export async function compileClosed(root, source) {
     'const require = (name) => { if(name==="stream") return streamBuiltin; if(name==="buffer") return bufferBuiltin; throw Error("unreviewed_node_builtin"); };',
   ].join("\n");
   const externals = ["cloudflare:workers", "stream", "buffer", "node:stream", "node:buffer"];
-  const modules = {}, inputs = {};
+  const modules = {}, inputs = {"relay-release.json":sha(release)};
   for (const [file, entry] of Object.entries(entries)) {
     const isEdge = file === "watch-machine-edge.mjs";
     // The edge implementation also exports utility constants. Workerd's first

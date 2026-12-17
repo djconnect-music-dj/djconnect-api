@@ -1,3 +1,4 @@
+import {projectMobilePairedSQL} from "../native-push/project-release-runtime";
 import { sha256Hex } from "../crypto";
 import { canonical, need, parseStrictJson } from "../surface-push/wire";
 import { openRealmProvider } from "../surface-push/realm-provider";
@@ -17,6 +18,12 @@ export const isActivityUpdateScope = (value:unknown):value is ActivityUpdateScop
 export const ordinaryPairedMobileDistributionSQL = `EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
  WHERE d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.retired=0 AND d.bundle_id='dev.djconnect.ios'
  AND d.team_id='ZEML4LPXH4' AND (d.ios=1 OR d.ipados=1) AND d.apns_environment=json_extract(p.original_json,'$.apns_environment'))`;
+
+export function pairedMobileReleaseEligibilitySQL(authority?: string) {
+ return authority
+  ? `(${ordinaryPairedMobileDistributionSQL} OR ${projectMobilePairedSQL(authority)})`
+  : ordinaryPairedMobileDistributionSQL;
+}
 
 interface CurrentDistributionSubject {
  readonly original: {readonly platform: "ios" | "ipados"; readonly apns_environment: ApnsEnvironment};

@@ -48,8 +48,8 @@ def canonical(value):
     )
 
 
-def decode(content):
-    require(isinstance(content, bytes) and 0 < len(content) <= 131_072, "invalid_document_size")
+def decode(content, *, max_bytes=131_072):
+    require(isinstance(content, bytes) and 0 < len(content) <= max_bytes, "invalid_document_size")
 
     def fields(pairs):
         value = dict(pairs)

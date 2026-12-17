@@ -1,4 +1,5 @@
 import { buildApnsPayload, isInvalidTokenReason, sendApns } from "../apns";
+import { resolveSupportedLanguage, type SupportedLanguage } from "../messages";
 import { ordinaryAskDJDecisionSQL, ordinaryAskDJLegacyFenceEnabled, type OrdinaryAskDJFlags } from "../ordinary-alerts/delivery";
 import { auditEvent, findActiveRegistrations, markRegistrationError, markRegistrationSuccess } from "../repository";
 import type { AppEnv, ClientType, PushEventRequest, PushFailureSummary, Registration } from "../types";
@@ -32,8 +33,49 @@ export async function isAlertRecipientCurrent(db: D1Database, registration: Regi
 	return row !== null;
 }
 
+const TEST_NOTIFICATION: Record<SupportedLanguage, string> = {
+	en: "This is a test notification from DJConnect.",
+	nl: "Dit is een testmelding van DJConnect.",
+	de: "Dies ist eine Testmitteilung von DJConnect.",
+	fr: "Ceci est une notification de test de DJConnect.",
+	es: "Esta es una notificación de prueba de DJConnect.",
+};
+
+export async function deliverDeviceTestPush(env: AppEnv, scope: {
+	ha_install_id: string; device_id: string; client_type: ClientType; registration_id: string;
+}, credentialId: string): Promise<"accepted" | "recipient_unavailable" | "provider_failed" | "delivery_unknown"> {
+	const registration = await env.DB.prepare(`SELECT * FROM registrations
+		WHERE id = ? AND ha_install_id = ? AND device_id = ? AND client_type = ? AND disabled = 0 AND invalid = 0
+		AND EXISTS (SELECT 1 FROM json_each(categories_json) WHERE value = 'test_push_v1')`)
+		.bind(scope.registration_id, scope.ha_install_id, scope.device_id, scope.client_type).first<Registration>();
+	if (!registration) return "recipient_unavailable";
+	const recipientChanged = new Error("test_recipient_changed");
+	try {
+		const delivery = await sendApns(env, registration, {
+			aps: {
+				alert: { title: "DJConnect", body: TEST_NOTIFICATION[resolveSupportedLanguage(registration.locale)] },
+				sound: "default",
+				"thread-id": "djconnect-test",
+			},
+			event_type: "test_push",
+		}, async (endpoint, options) => {
+			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId)) throw recipientChanged;
+			const headers = new Headers(options?.headers);
+			headers.set("apns-expiration", "0");
+			return fetch(endpoint, { ...options, headers });
+		});
+		return delivery.ok ? "accepted" : "provider_failed";
+	} catch (error) {
+		return error === recipientChanged ? "recipient_unavailable" : "delivery_unknown";
+	}
+}
+
 export async function deliverPushEvent(env: AppEnv & OrdinaryAskDJFlags, input: PushEventRequest, credentialId: string, deviceID?: string): Promise<PushDeliveryResult> {
-	const scoped = await findActiveRegistrations(env.DB, input);
+	// A legacy unaddressed Ask reply cannot identify the device that asked.
+	// Keep this restriction during rollback even when signed delivery is off.
+	const ordinaryAskDJ = (input.event_type === "ask_dj_response" || input.event_type === "ask_dj_confirm") &&
+		ordinaryAskDJLegacyFenceEnabled(env);
+	const scoped = ordinaryAskDJ && deviceID === undefined ? [] : await findActiveRegistrations(env.DB, input);
 	const matched = deviceID === undefined ? scoped : scoped.filter(row => row.device_id === deviceID);
 	// Token rotation must leave a single current registration for targeted delivery.
 	const registrations = deviceID !== undefined && matched.length !== 1 ? [] : matched;
@@ -46,8 +88,6 @@ export async function deliverPushEvent(env: AppEnv & OrdinaryAskDJFlags, input: 
 		if (!allowsAskDJ(registration, input.private_reply_expires_at !== undefined)) continue;
 		const payload = buildApnsPayload({ ...input, locale: registration.locale });
 		const result = await sendApns(env, registration, payload, async (endpoint, options) => {
-			const ordinaryAskDJ = (input.event_type === "ask_dj_response" || input.event_type === "ask_dj_confirm") &&
-				ordinaryAskDJLegacyFenceEnabled(env);
 			if (!await isAlertRecipientCurrent(env.DB, registration, credentialId, ordinaryAskDJ)) throw registrationChanged;
 			const expiry = input.private_reply_expires_at;
 			if (expiry === undefined) return fetch(endpoint, options);

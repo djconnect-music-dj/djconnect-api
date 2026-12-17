@@ -9,7 +9,17 @@ export const projectWidgetRoleVersion="djc-project-widget-role/1" as const;
 export const projectMacWidgetApplePolicy=Object.freeze({
  ...widgetInstallationTarget("macos","sandbox")!.apple,app_attest_environment:"production" as const,
 });
-export function projectWidgetRole(platform:unknown) {
+export function projectWidgetRole(platform:unknown,realm?:"sandbox"|"production") {
+ if(realm!==undefined&&realm!=="sandbox"&&realm!=="production")return null;
+ if(platform==="macos"&&realm==="production")return null;
+ if(platform==="watchos"&&realm==="sandbox")return Object.freeze({
+  platform,profile:"watch_widget_internal",role:"watch_smart_stack",bundleId:"dev.djconnect.ios.watch",
+  extensionBundle:"dev.djconnect.ios.watch.complications",kind:"DJConnectComplication",targetPlatform:"watchos",
+  apnsEnvironment:"sandbox",appAttestEnvironment:"development"} as const);
+ if((platform==="ios"||platform==="ipados")&&realm==="sandbox")return Object.freeze({
+  platform,profile:"ios_widget_internal",role:"widgetkit",bundleId:"dev.djconnect.ios",
+  extensionBundle:"dev.djconnect.ios.track-insight-widget",kind:"DJConnectSessionWidget",targetPlatform:"ios",
+  apnsEnvironment:"sandbox",appAttestEnvironment:"development"} as const);
  if(platform==="macos")return Object.freeze({platform,profile:"macos_widget_internal" as const,role:"widgetkit",
   bundleId:"dev.djconnect.mac",extensionBundle:"dev.djconnect.mac.track-insight-widget",kind:"DJConnectSessionWidget",
   targetPlatform:"macos",apnsEnvironment:"sandbox",appAttestEnvironment:"production"} as const);
@@ -24,8 +34,8 @@ export function projectWidgetRole(platform:unknown) {
 }
 
 export async function verifyProjectWidgetRole(db:D1Database,authority:string,platform:unknown,signedBuild:unknown,
- signal:AbortSignal) {
- const role=projectWidgetRole(platform);
+ signal:AbortSignal,realm?:"sandbox"|"production") {
+ const role=projectWidgetRole(platform,realm);
  need(role&&typeof signedBuild==="string","native_project_widget_role_unavailable",403);
  const membership=await readProjectReleaseMembership(db,{...role,signedBuild},signal,authority);
  return Object.freeze({authority,role,signedBuild,...membership});
@@ -39,16 +49,16 @@ export function projectWidgetReleaseFence(proof:Awaited<ReturnType<typeof verify
   sql:`EXISTS(SELECT 1 FROM apple_project_push_releases q WHERE q.authority=? AND q.descriptor_digest=?
    AND q.profile=? AND q.platform=? AND q.bundle=? AND q.build=? AND q.retired=0 AND q.expires_at>${clock} AND q.expires_at>=?
    AND json_extract(q.descriptor,'$.apns_environment')=?
-   AND json_extract(q.descriptor,'$.app_attest_environment')='production'
+   AND json_extract(q.descriptor,'$.app_attest_environment')=?
    AND json_extract(q.descriptor,'$.extension_bundle_id')=? AND json_extract(q.descriptor,'$.roles')=?
    AND NOT EXISTS (SELECT 1 FROM apple_project_push_release_revoked_authorities r WHERE r.authority=q.authority)
    AND NOT EXISTS (SELECT 1 FROM apple_project_push_releases o WHERE o.authority=q.authority AND o.profile=q.profile
     AND o.bundle=q.bundle AND o.build=q.build AND o.retired=0 AND o.expires_at>${clock}
     AND ((o.platform=q.platform AND o.family<>q.family)
-     OR (q.profile='ios_widget_testflight' AND o.platform IN ('ios','ipados') AND
+     OR (q.profile IN ('ios_widget_testflight','ios_widget_internal') AND o.platform IN ('ios','ipados') AND
       (o.source<>q.source OR o.artifact<>q.artifact OR o.executable<>q.executable
        OR json_extract(o.descriptor,'$.extension_executable_sha256') IS NOT json_extract(q.descriptor,'$.extension_executable_sha256'))))))`,
   values:[proof.authority,proof.descriptorDigest,role.profile,role.platform,role.bundleId,proof.signedBuild,
-   grantExpiry,role.apnsEnvironment,role.extensionBundle,JSON.stringify([role.role])] as const,
+   grantExpiry,role.apnsEnvironment,role.appAttestEnvironment,role.extensionBundle,JSON.stringify([role.role])] as const,
  };
 }

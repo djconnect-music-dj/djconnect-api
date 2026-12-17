@@ -23,7 +23,7 @@ class VersionRequestTests(TestCase):
         self.state = stage.old
         self.authority = stage.authority
 
-    def inspect(self, *, change=None, adjust_state=None, request=None, now=None):
+    def inspect(self, *, change=None, adjust_state=None, request=None, now=None, planner_fn=planner.plan):
         pins = self.pins
         if change is not None:
             change(pins)
@@ -41,7 +41,7 @@ class VersionRequestTests(TestCase):
         state = replace(self.state, resource_scope_sha256=authority.resource_scope_sha256,active_pointer_sha256=rollback)
         if adjust_state:
             state = adjust_state(state)
-        return planner.plan(request or new_request,pins_bytes,authority=authority,expected=state,now_ms=self.now if now is None else now)
+        return planner_fn(request or new_request,pins_bytes,authority=authority,expected=state,now_ms=self.now if now is None else now)
 
     def test_exact_two_version_plans_never_pin_api_or_edge_or_activation(self):
         items = self.inspect()
@@ -81,3 +81,40 @@ class VersionRequestTests(TestCase):
     def test_rejects_modified_artifact(self):
         with self.assertRaises(Denied):
             self.inspect(request=replace(self.request,package=self.request.package+b"modified"))
+
+    def broker_witness(self, authority, expected, module_sha):
+        client = "b"*32 + ".access"
+        return dict(kind="watch_machine_broker_recipient_scope_v1",account_id=self.pins["account_id"],
+            worker_id=self.pins["scripts"]["watch_broker"]["worker_id"],source_sha=authority.inputs.source,
+            module_sha256=module_sha,rollback_sha256=expected.active_pointer_sha256,client_id=client,
+            client_id_sha256=digest(client.encode()),transport="direct_private_version_only",
+            activation_allowed=False,not_after_ms=self.now+1)
+
+    def test_broker_custody_preflight_never_plans_a_deploy_or_carries_secret(self):
+        def scoped(*args, **kwargs):
+            return planner.plan_broker_custody(*args, **kwargs,approved_client_id_sha256=digest(("b"*32+".access").encode()),
+                capture_authenticated_recipient=self.broker_witness)
+        value=self.inspect(planner_fn=scoped)
+        self.assertEqual(value.role,"watch_broker")
+        self.assertEqual(value.method,"POST")
+        self.assertTrue(value.path.endswith("/"+self.pins["scripts"]["watch_broker"]["worker_id"]+"/versions?deploy=false"))
+        self.assertNotIn("/secrets",value.path)
+        self.assertEqual((value.binding_name,value.binding_type),("WATCH_MACHINE_BROKER_ACCESS_CLIENT_SECRET","secret_text"))
+        self.assertEqual(value.approved_client_id_sha256,digest(("b"*32+".access").encode()))
+        self.assertFalse(value.activation_allowed)
+        self.assertNotIn(".access",repr(value))
+        self.assertFalse(hasattr(value,"payload"))
+
+    def test_broker_custody_fail_closed_without_port_bad_pin_or_secret_input(self):
+        with self.assertRaisesRegex(Denied,"CUSTODY_ADAPTER_UNAVAILABLE"):
+            self.inspect(planner_fn=planner.plan_broker_custody)
+        for mutation in ({"worker_id":self.pins["scripts"]["watch_authority"]["worker_id"]},
+                         {"client_id":"c"*32+".access","client_id_sha256":digest(("c"*32+".access").encode())}, {"not_after_ms":self.now},
+                         {"transport":"dashboard_deploy"}, {"activation_allowed":True},
+                         {"secret":"synthetic-must-never-be-accepted"}):
+            with self.subTest(fields=tuple(mutation)),self.assertRaisesRegex(Denied,"CUSTODY_WITNESS_INVALID"):
+                def scoped(*args,**kwargs):
+                    return planner.plan_broker_custody(*args,**kwargs,approved_client_id_sha256=digest(("b"*32+".access").encode()),
+                        capture_authenticated_recipient=
+                        lambda *coordinates:self.broker_witness(*coordinates)|mutation)
+                self.inspect(planner_fn=scoped)

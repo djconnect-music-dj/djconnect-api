@@ -135,3 +135,39 @@ perform the required guarded operation, this seam remains unavailable.
 cd deployment/watch-lifecycle
 python3 -m unittest -v test_stage_watch_machine_private test_watch_cloudflare_metadata test_consume_watch_machine_production
 ```
+
+### Broker-only credential recipient preflight
+
+`private_version_requests.plan_broker_custody` is an offline preflight only.
+It requires the established private-stage exact package and rollback pins,
+an independently reviewed Cloudflare Access Client ID digest, and a fresh
+authenticated recipient witness restricted to the exact Broker worker ID
+and compiled module. It produces only the redacted descriptor
+`WATCH_MACHINE_BROKER_ACCESS_CLIENT_SECRET` (`secret_text`) and the exact
+[Worker Version create](https://developers.cloudflare.com/api/workers/versions/methods/create/)
+target with `deploy=false`. It accepts no secret text or deployment mode.
+The active pointer must not move; neither the ordinary script secrets API
+nor the deployment API is part of this contract. The descriptor does not
+reserve an attempt, write a binding, or authorize token creation.
+
+Hosted execution has no authenticated recipient capture or broker-only
+direct secret writer. A later protected adapter must securely receive the
+one-time token value directly, preserve the current active pointer and
+provider preview/domain closure, and independently compare the exact
+dormant Worker bytes and encrypted binding name. Neither GitHub inventory
+nor matching Client ID by itself asserts that this handoff is installed.
+
+`broker_private_custody_writer.stage_broker_secret` is the corresponding
+transport-injected transaction, not a workflow or CLI. It needs a genuine
+exclusive resource/currentness fence, independent immutable CAS (one attempt
+per exact Worker and approved Access Client ID), a direct in-memory receiver
+that cannot create or reissue credentials, and a narrow version-create port.
+The version request and credential are separate: only the existing
+`versions?deploy=false` POST may carry one `secret_text` binding to that
+exact Broker and a non-secret version tag. The transport must forbid redirects,
+retries, body logging, credential persistence and any endpoint substitution.
+A time-out burns the attempt: `inspect_broker_secret` can confirm the
+metadata of the same version under a current authorized read fence, but it
+can never send back the value, repeat the write or create a credential.
+No provider guarantee binds token creation, CAS and version creation in
+one transaction. Nothing is mounted to a hosted credential or provider.

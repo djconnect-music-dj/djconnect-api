@@ -1039,8 +1039,252 @@ async function watchReceiptReaderLayer(){
   Object.entries(watchReceiptReaderInputs).every(([role,names])=>sameKeys(delta[role],names)));
  return delta;
 }
-async function readBeforeWatchReceiptReader(name,delta){
+const apiReleaseVersionInputPath='docs/rendezvous/api-release-version-input-delta-v1.json',apiReleaseVersionInputPin='2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961';
+const apiReleaseVersionReferences=['.github/workflows/api-release-artifact.yml','scripts/test_rendezvous_deployment_plan.py'];
+const compositionMinuteFixturePath='docs/rendezvous/product-composition-minute-fixture-delta-v1.json',compositionMinuteFixturePin='403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68',compositionMinuteFixtureMap='b0bfb3ce675ea429635c56c799c3f48ab9a15fc6d32808fc923526494c5bf4eb';
+const compositionMinuteFixtureSource='qualification/rendezvous/product-composition.check.ts',compositionMinuteFixtureReference='scripts/test_rendezvous_deployment_plan.py';
+async function compositionMinuteFixtureLayer(){
+ const proof=await readFile(join(repo,compositionMinuteFixturePath));
+ need(sha(proof)===compositionMinuteFixturePin);
+ const delta=JSON.parse(proof);
+ need(sameKeys(delta,['schema_version','scope','base_source','changes','reference_changes',
+  'baseline_source_map_sha256','effective_source_map_sha256','activation_allowed'])&&
+  delta.schema_version===1&&delta.scope==='EXACT_PRODUCT_COMPOSITION_MINUTE_FIXTURE_NOT_ACTIVATION'&&
+  delta.base_source==='9f2a3ae4907ec3147501ebc7699514f1c0314ccc'&&delta.activation_allowed===false&&
+  delta.baseline_source_map_sha256===watchReceiptReaderMap&&delta.effective_source_map_sha256===compositionMinuteFixtureMap&&
+  sameKeys(delta.changes,[compositionMinuteFixtureSource])&&sameKeys(delta.reference_changes,[compositionMinuteFixtureReference]));
+ return delta;
+}
+const deviceTestPushPath='docs/rendezvous/device-test-push-source-delta-v1.json';
+const deviceTestPushPin='2057d5cf385e364af55e30245a3813b4ced4f8d733cc56716297f62f4a5b7a58',deviceTestPushMap='edede3214b57d3c0fd447a950cb757c7d68ad59a82f2f3ddf5e911d802d8ce10';
+const deviceTestPushReference='scripts/test_rendezvous_deployment_plan.py';
+const deviceTestPushSources=["src/handlers/push.ts","src/index.ts","src/services/pushDelivery.ts"];
+async function deviceTestPushLayer(){
+ const proof=await readFile(join(repo,deviceTestPushPath));need(sha(proof)===deviceTestPushPin);
+ const delta=JSON.parse(proof);
+ need(sameKeys(delta,['schema_version','scope','base_source','baseline_source_map_sha256',
+  'effective_source_map_sha256','production_effect_authorized','changes','reference_changes'])&&delta.schema_version===1&&
+  delta.scope==='EXACT_DEVICE_TEST_PUSH_SOURCE_ONLY_NOT_ACTIVATION'&&delta.base_source==='7473aa8f4079a5fc528127faf9226363cfbf3fbd'&&
+  delta.baseline_source_map_sha256===compositionMinuteFixtureMap&&delta.effective_source_map_sha256===deviceTestPushMap&&
+  delta.production_effect_authorized===false&&sameKeys(delta.changes,deviceTestPushSources)&&
+  sameKeys(delta.reference_changes,[deviceTestPushReference]));
+ return delta;
+}
+const brokerCustodyPath='docs/rendezvous/watch-broker-custody-source-delta-v1.json', brokerCustodyPin='59e8b9884f12e215aafa80fd025169ef5e2d146b1821f23b2a7d88f7206c624b';
+const brokerCustodyChanged=["deployment/watch-lifecycle/WATCH_MACHINE_PRODUCTION.md", "qualification/watch-moment/shared-machine-broker.check.mjs", "scripts/test_rendezvous_deployment_plan.py", "src/watch-lifecycle/shared-watch-broker-reviewed.ts"];
+async function brokerCustodyLayer(){
+ const bytes=await readFile(join(repo,brokerCustodyPath));
+ need(sha(bytes)===brokerCustodyPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='b013d0f5bde08e6e05a942294fd19203cf69793f' &&
+      delta.baseline_source_map_sha256===deviceTestPushMap);
+ return delta;
+}
+const askRecipientPath='docs/rendezvous/ask-recipient-source-delta-v1.json',askRecipientPin='0fb5b7048d29654c0bf075cc3d289fcd94b44b17eff41b70d91e816ab49884e5';
+const askRecipientChanged=['src/services/pushDelivery.ts','test/moment-outbound-proof.spec.ts','scripts/test_rendezvous_deployment_plan.py'];
+async function askRecipientLayer(){
+ const bytes=await readFile(join(repo,askRecipientPath));
+ need(sha(bytes)===askRecipientPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='9ac6005b667ffcc55ab7c953e20d29ae77b8415a' &&
+      sameKeys(delta.changes,askRecipientChanged.slice(0,1)) && sameKeys(delta.reference_changes,askRecipientChanged.slice(1)));
+ return delta;
+}
+const mobileProjectReleasePath='docs/rendezvous/mobile-project-release-source-delta-v1.json',mobileProjectReleasePin='d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26';
+const mobileProjectReleaseSources=["src/host-wake-receiving/ordinary-distribution.ts", "src/index.ts", "src/live-activity/ordinary-dispatch-support.ts", "src/live-activity/ordinary-end.ts", "src/live-activity/ordinary-runtime.ts", "src/live-activity/ordinary-target.ts", "src/live-activity/ordinary-update.ts", "src/native-push/paired-transport.ts", "src/native-push/project-release-runtime.ts", "src/ordinary-alerts/delivery.ts", "src/ordinary-alerts/paired-authority.ts", "src/watch-moment/outbound-proof.ts"];
+const mobileProjectReleaseRefs=["deployment/apple-push-production.json", "deployment/host-wake/project_release_actions_evidence.py", "deployment/host-wake/test_project_release_actions_evidence.py", "scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/ordinary-activitykit-target.spec.ts"];
+const mobileProjectReleaseAdditions=[".github/workflows/ingest-project-release.yml", "deployment/host-wake/approved-project-release-controllers.json", "deployment/host-wake/catch_up_project_releases.py", "deployment/host-wake/ingest_project_release.py", "deployment/host-wake/project_release_writer_port.py", "deployment/host-wake/test_catch_up_project_releases.py", "deployment/host-wake/test_ingest_project_release.py", "deployment/host-wake/test_project_release_writer_port.py", "src/native-push/project-release-writer-http.ts", "src/native-push/project-release-writer-oidc.ts", "src/native-push/project-release-writer-storage.ts", "test/project-release-writer-http.spec.ts", "test/project-release-writer-oidc.spec.ts"];
+async function mobileProjectReleaseLayer(){
+ const bytes=await readFile(join(repo,mobileProjectReleasePath));
+ need(sha(bytes)===mobileProjectReleasePin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='01e80a352addf2ff5da7e5a2590853fe9426c260' &&
+      sameKeys(delta.changes,mobileProjectReleaseSources) &&
+      sameKeys(delta.reference_changes,mobileProjectReleaseRefs) &&
+      sameKeys(delta.reference_additions,mobileProjectReleaseAdditions));
+ return delta;
+}
+const nativePushDiagnosticsPath="docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json",nativePushDiagnosticsPin="285ca2cd1db6265e5508576c13c3d6d4c66c5d0da308a046b3024c034eac96f2";
+const nativePushDiagnosticsSources=["src/native-push/first-key-service.ts", "src/native-push/installation-first-key.ts", "src/native-push/paired-transport.ts"];
+const nativePushDiagnosticsAddition="src/native-push/registration-diagnostics.ts";
+async function nativePushDiagnosticsLayer(){
+ const bytes=await readFile(join(repo,nativePushDiagnosticsPath));
+ need(sha(bytes)===nativePushDiagnosticsPin);
+ const delta=JSON.parse(bytes.toString('utf8'));
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256','changes','source_additions','reference_changes'])&&delta.schema_version===1&&
+  delta.scope==='NATIVE_PUSH_REGISTRATION_DIAGNOSTICS_SOURCE_ONLY'&&delta.base_source==="993446ad48845adc40e1a07ef2aba8cbad424265"&&
+  delta.activation_allowed===false&&sameKeys(delta.changes,nativePushDiagnosticsSources)&&
+  sameKeys(delta.source_additions,[nativePushDiagnosticsAddition])&&
+  sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
+ return delta;
+}
+const relayRegistrationReasonPath="docs/rendezvous/relay-registration-reason-source-delta-v1.json",relayRegistrationReasonPin="034770e206fb5bb8ee26813c08ff32395f966fde59255378f42f516901e6a922";
+const relayRegistrationReasonSources=["src/native-push/first-key-service.ts", "src/native-push/paired-transport.ts", "src/native-push/registration-diagnostics.ts"];
+const relayRegistrationReasonReference="scripts/test_rendezvous_deployment_plan.py";
+async function relayRegistrationReasonLayer(){
+ const bytes=await readFile(join(repo,relayRegistrationReasonPath));
+ need(sha(bytes)===relayRegistrationReasonPin);
+ const delta=JSON.parse(bytes.toString('utf8'));
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256','changes','reference_changes'])&&delta.schema_version===1&&
+  delta.scope==='RELAY_REGISTRATION_REASON_SOURCE_ONLY'&&delta.base_source==="abe0055c28b3afa6684e91b41c21dd17114a86e3"&&
+  delta.activation_allowed===false&&sameKeys(delta.changes,relayRegistrationReasonSources)&&
+  sameKeys(delta.reference_changes,[relayRegistrationReasonReference]));
+ return delta;
+}
+async function readBeforeRelayRegistrationReason(name){
  const raw=await readFile(join(repo,name));
+ if(!relayRegistrationReasonSources.includes(name)&&name!==relayRegistrationReasonReference)return raw;
+ const delta=await relayRegistrationReasonLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeNativePushDiagnostics(name){
+ const raw=await readBeforeRelayRegistrationReason(name);
+ if(!nativePushDiagnosticsSources.includes(name)&&name!=='scripts/test_rendezvous_deployment_plan.py')return raw;
+ const delta=await nativePushDiagnosticsLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeMobileProjectRelease(name){
+ const raw=await readBeforeNativePushDiagnostics(name);
+ if(!mobileProjectReleaseSources.includes(name)&&!mobileProjectReleaseRefs.includes(name))return raw;
+ const delta=await mobileProjectReleaseLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+const internalWatchPath='docs/rendezvous/internal-watch-source-delta-v1.json',internalWatchPin='858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a';
+const internalWatchChanged=[
+ 'src/watch-lifecycle/project-watch-release.ts',
+ 'src/watch-lifecycle/shared-watch-reviewed-assembly.ts',
+ 'src/native-push/project-release-catalog.ts',
+ 'deployment/host-wake/project_release_actions_evidence.py',
+ 'deployment/host-wake/test_project_release_actions_evidence.py',
+ 'test/apple-project-release-catalog.spec.ts',
+ 'test/project-watch-release.spec.ts',
+ 'scripts/test_rendezvous_deployment_plan.py',
+];
+async function internalWatchLayer(){
+ const bytes=await readFile(join(repo,internalWatchPath));
+ need(sha(bytes)===internalWatchPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='e447fe1a887bb7d8eda1df6cac41907da7be0128' &&
+      sameKeys(delta.changes,internalWatchChanged.slice(0,2)) &&
+      sameKeys(delta.reference_changes,internalWatchChanged.slice(2)) &&
+      sameKeys(delta.reference_additions,['deployment/host-wake/test_project_release_catalog_canary.py']));
+ return delta;
+}
+async function readBeforeInternalWatch(name){
+ const raw=await readBeforeMobileProjectRelease(name);
+ if(!internalWatchChanged.includes(name))return raw;
+ const delta=await internalWatchLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+const mobileWidgetPath='docs/rendezvous/mobile-widget-source-delta-v1.json',mobileWidgetPin='4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9';
+const mobileWidgetChanged=[
+ 'src/native-push/installation-surface-enrol.ts',
+ 'src/native-push/project-mac-widget-role-status.ts',
+ 'src/native-push/project-widget-reauthorization.ts',
+ 'src/native-push/project-widget-role.ts',
+ 'deployment/host-wake/project_release_actions_evidence.py',
+ 'deployment/host-wake/test_project_release_actions_evidence.py',
+ 'src/native-push/project-release-catalog.ts',
+ 'test/apple-project-release-catalog.spec.ts',
+ 'test/native-installation-surface.spec.ts',
+ 'test/surface-provider.spec.ts',
+ 'scripts/test_rendezvous_deployment_plan.py',
+];
+async function mobileWidgetLayer(){
+ const bytes=await readFile(join(repo,mobileWidgetPath));
+ need(sha(bytes)===mobileWidgetPin);
+ const delta=JSON.parse(bytes);
+ need(delta.activation_allowed===false && delta.base_source==='acd9cf9161cae786d48d8084772edb8c799aee54' &&
+      sameKeys(delta.changes,mobileWidgetChanged.slice(0,4)) &&
+      sameKeys(delta.reference_changes,mobileWidgetChanged.slice(4)) &&
+      sameKeys(delta.reference_additions,['migrations/0046_native_project_mobile_widget_internal.sql']));
+ return delta;
+}
+async function readBeforeMobileWidget(name){
+ const raw=await readBeforeInternalWatch(name);
+ if(!mobileWidgetChanged.includes(name))return raw;
+ const delta=await mobileWidgetLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeAskRecipient(name){
+ const raw=await readBeforeMobileWidget(name);
+ if(!askRecipientChanged.includes(name))return raw;
+ const delta=await askRecipientLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeBrokerCustody(name){
+ const raw=await readBeforeAskRecipient(name);
+ if(!brokerCustodyChanged.includes(name))return raw;
+ const delta=await brokerCustodyLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeDeviceTestPush(name){
+ const raw=await readBeforeBrokerCustody(name);
+ if(!deviceTestPushSources.includes(name)&&name!==deviceTestPushReference)return raw;
+ const delta=await deviceTestPushLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeCompositionMinuteFixture(name){
+ const raw=await readBeforeDeviceTestPush(name);
+ if(![compositionMinuteFixtureSource,compositionMinuteFixtureReference].includes(name))return raw;
+ const delta=await compositionMinuteFixtureLayer();
+ const change=delta.changes[name]??delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeApiReleaseVersionInput(name){
+ const raw=await readBeforeCompositionMinuteFixture(name);
+ if(!apiReleaseVersionReferences.includes(name))return raw;
+ const proof=await readFile(join(repo,apiReleaseVersionInputPath));
+ need(sha(proof)===apiReleaseVersionInputPin);
+ const delta=JSON.parse(proof);
+ need(sameKeys(delta,['schema_version','scope','base_source','reference_changes','activation_allowed'])&&
+  delta.schema_version===1&&delta.scope==='EXACT_API_RELEASE_VERSION_INPUT_NOT_ACTIVATION'&&
+  delta.base_source==='daec40066130628647b9a15501bb7f231371be1e'&&delta.activation_allowed===false&&sameKeys(delta.reference_changes,apiReleaseVersionReferences));
+ const change=delta.reference_changes[name];
+ need(sameKeys(change,['before','after','previous_bytes_b64'])&&sha(raw)===change.after&&change.before!==change.after);
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(previous.toString('base64')===change.previous_bytes_b64&&sha(previous)===change.before);
+ return previous;
+}
+async function readBeforeWatchReceiptReader(name,delta){
+ const raw=await readBeforeApiReleaseVersionInput(name);
  if(!watchReceiptReaderInputs.changes.includes(name)&&!watchReceiptReaderInputs.reference_changes.includes(name))return raw;
  delta??=await watchReceiptReaderLayer();
  const change=delta.changes[name]??delta.reference_changes[name];
@@ -1412,6 +1656,142 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const reason=await relayRegistrationReasonLayer();
+ need(plan.reference_hashes[relayRegistrationReasonPath]===relayRegistrationReasonPin&&
+  plan.source_provenance.relay_registration_reason_delta_sha256===relayRegistrationReasonPin&&
+  mapHash(plan.source_hashes)===reason.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(reason[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeRelayRegistrationReason(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[relayRegistrationReasonPath];
+ need(mapHash(plan.source_hashes)===reason.baseline_source_map_sha256);
+ const diagnostics=await nativePushDiagnosticsLayer();
+ need(plan.reference_hashes[nativePushDiagnosticsPath]===nativePushDiagnosticsPin&&
+  plan.source_provenance.native_push_registration_diagnostics_delta_sha256===nativePushDiagnosticsPin&&
+  mapHash(plan.source_hashes)===diagnostics.effective_source_map_sha256);
+ for(const [name,change] of Object.entries(diagnostics.changes)){
+  need(plan.source_hashes[name]===change.after&&sha(await readBeforeNativePushDiagnostics(name))===change.before);
+  plan.source_hashes[name]=change.before;
+ }
+ for(const [name,pin] of Object.entries(diagnostics.source_additions)){
+  need(plan.source_hashes[name]===pin&&sha(await readBeforeRelayRegistrationReason(name))===pin);
+  delete plan.source_hashes[name];
+ }
+ for(const [name,change] of Object.entries(diagnostics.reference_changes)){
+  need(plan.reference_hashes[name]===change.after&&sha(await readBeforeNativePushDiagnostics(name))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[nativePushDiagnosticsPath];
+ need(mapHash(plan.source_hashes)===diagnostics.baseline_source_map_sha256);
+ const projectDelta=await mobileProjectReleaseLayer();
+ need(plan.reference_hashes[mobileProjectReleasePath]===mobileProjectReleasePin &&
+      plan.source_provenance.mobile_project_release_delta_sha256===mobileProjectReleasePin &&
+      mapHash(plan.source_hashes)===projectDelta.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(projectDelta[group])){
+   need(mapping[name]===change.after && sha(await readBeforeMobileProjectRelease(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[mobileProjectReleasePath];
+ need(mapHash(plan.source_hashes)===projectDelta.baseline_source_map_sha256);
+ for(const [name,value] of Object.entries(projectDelta.reference_additions)){
+  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  delete plan.reference_hashes[name];
+ }
+ const internalDelta=await internalWatchLayer();
+ need(plan.reference_hashes[internalWatchPath]===internalWatchPin &&
+      plan.source_provenance.internal_watch_delta_sha256===internalWatchPin &&
+      mapHash(plan.source_hashes)===internalDelta.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(internalDelta[group])){
+   need(mapping[name]===change.after && sha(await readBeforeInternalWatch(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[internalWatchPath];
+ need(mapHash(plan.source_hashes)===internalDelta.baseline_source_map_sha256);
+ for(const [name,value] of Object.entries(internalDelta.reference_additions)){
+  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  delete plan.reference_hashes[name];
+ }
+ const mobileDelta=await mobileWidgetLayer();
+ need(plan.reference_hashes[mobileWidgetPath]===mobileWidgetPin &&
+      plan.source_provenance.mobile_widget_delta_sha256===mobileWidgetPin &&
+      mapHash(plan.source_hashes)===mobileDelta.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(mobileDelta[group])){
+   need(mapping[name]===change.after && sha(await readBeforeMobileWidget(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[mobileWidgetPath];
+ need(mapHash(plan.source_hashes)===mobileDelta.baseline_source_map_sha256);
+ for(const [name,value] of Object.entries(mobileDelta.reference_additions)){
+  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  delete plan.reference_hashes[name];
+ }
+ const recipient=await askRecipientLayer();
+ need(plan.reference_hashes[askRecipientPath]===askRecipientPin &&
+      plan.source_provenance.ask_recipient_delta_sha256===askRecipientPin &&
+      mapHash(plan.source_hashes)===recipient.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(recipient[group])){
+   need(mapping[name]===change.after && sha(await readBeforeAskRecipient(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[askRecipientPath];
+ need(mapHash(plan.source_hashes)===recipient.baseline_source_map_sha256);
+ const brokerCustody=await brokerCustodyLayer();
+ need(plan.reference_hashes[brokerCustodyPath]===brokerCustodyPin &&
+      plan.source_provenance.watch_broker_custody_delta_sha256===brokerCustodyPin &&
+      mapHash(plan.source_hashes)===brokerCustody.effective_source_map_sha256);
+ for(const [mapping,changed,added] of [[plan.source_hashes,'changes','source_additions'],
+                                      [plan.reference_hashes,'reference_changes','reference_additions']]){
+  for(const [name,change] of Object.entries(brokerCustody[changed])){
+   need(mapping[name]===change.after && sha(await readBeforeBrokerCustody(name))===change.before);
+   mapping[name]=change.before;
+  }
+  for(const [name,pin] of Object.entries(brokerCustody[added])){
+   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[brokerCustodyPath];
+ const deviceTest=await deviceTestPushLayer();
+ need(plan.reference_hashes[deviceTestPushPath]===deviceTestPushPin&&
+  plan.source_provenance.device_test_push_delta_sha256===deviceTestPushPin&&
+  plan.source_provenance.device_test_push_source_map_sha256===deviceTestPushMap&&mapHash(plan.source_hashes)===deviceTestPushMap);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(deviceTest[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeDeviceTestPush(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[deviceTestPushPath];
+ need(mapHash(plan.source_hashes)===deviceTest.baseline_source_map_sha256);
+ const fixture=await compositionMinuteFixtureLayer();
+ need(plan.reference_hashes[compositionMinuteFixturePath]===compositionMinuteFixturePin&&
+  plan.source_provenance.composition_minute_fixture_delta_sha256===compositionMinuteFixturePin&&
+  mapHash(plan.source_hashes)===compositionMinuteFixtureMap);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(fixture[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeCompositionMinuteFixture(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[compositionMinuteFixturePath];
+ need(plan.reference_hashes[apiReleaseVersionInputPath]===apiReleaseVersionInputPin&&
+  plan.source_provenance.api_release_version_input_delta_sha256===apiReleaseVersionInputPin);
+ for(const name of apiReleaseVersionReferences){
+  need(plan.reference_hashes[name]===sha(await readBeforeCompositionMinuteFixture(name)));
+  plan.reference_hashes[name]=sha(await readBeforeApiReleaseVersionInput(name));
+ }
+ delete plan.reference_hashes[apiReleaseVersionInputPath];
  const ordinaryAskDJ=await ordinaryAskDJOutboundLayer();
  const enrollment=await ordinaryPairedEnrollmentLayer();
  const production=await ordinaryApplePushProductionLayer();
@@ -1481,7 +1861,7 @@ export async function sourceSnapshot(){
  }
  for(const [mapping,role] of [[plan.source_hashes,'source_additions'],[plan.reference_hashes,'reference_additions']]){
   for(const [name,pin] of Object.entries(intake[role])){
-   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);delete mapping[name];
+   need(mapping[name]===pin && sha(await readBeforeMobileWidget(name))===pin);delete mapping[name];
   }
  }
  delete plan.reference_hashes[appleProjectIntakePath];
@@ -1767,7 +2147,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===ordinaryAlerts.effective_source_map_sha256);
  const ordinaryAlertEntry=ordinaryAlerts.changes[ordinaryAlertRuntimeSource];
  need(plan.source_hashes[ordinaryAlertRuntimeSource]===ordinaryAlertEntry.after);
- await readBeforeOrdinaryAlertRuntime(ordinaryAlertRuntimeSource,await readFile(join(repo,ordinaryAlertRuntimeSource)));
+ await readBeforeOrdinaryAlertRuntime(ordinaryAlertRuntimeSource,await readBeforeDeviceTestPush(ordinaryAlertRuntimeSource));
  plan.source_hashes[ordinaryAlertRuntimeSource]=ordinaryAlertEntry.before;
  for(const [target,additions] of [[plan.source_hashes,ordinaryAlerts.source_additions],[plan.reference_hashes,ordinaryAlerts.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1786,7 +2166,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===portableMoments.effective_source_map_sha256);
  const portableMomentsEntry=portableMoments.changes[portableMomentsRuntimeSource];
  need(plan.source_hashes[portableMomentsRuntimeSource]===portableMomentsEntry.after);
- await readBeforePortableMomentsRuntime(portableMomentsRuntimeSource,await readFile(join(repo,portableMomentsRuntimeSource)));
+ await readBeforePortableMomentsRuntime(portableMomentsRuntimeSource,await readBeforeDeviceTestPush(portableMomentsRuntimeSource));
  plan.source_hashes[portableMomentsRuntimeSource]=portableMomentsEntry.before;
  for(const [target,additions] of [[plan.source_hashes,portableMoments.source_additions],[plan.reference_hashes,portableMoments.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1804,7 +2184,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===hostWake.effective_source_map_sha256);
  const hostWakeEntry=hostWake.changes[ordinaryHostWakeRuntimeSource];
  need(plan.source_hashes[ordinaryHostWakeRuntimeSource]===hostWakeEntry.after);
- await readBeforeOrdinaryHostWakeRuntime(ordinaryHostWakeRuntimeSource,await readFile(join(repo,ordinaryHostWakeRuntimeSource)));
+ await readBeforeOrdinaryHostWakeRuntime(ordinaryHostWakeRuntimeSource,await readBeforeDeviceTestPush(ordinaryHostWakeRuntimeSource));
  plan.source_hashes[ordinaryHostWakeRuntimeSource]=hostWakeEntry.before;
  for(const [target,additions] of [[plan.source_hashes,hostWake.source_additions],[plan.reference_hashes,hostWake.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1822,7 +2202,7 @@ export async function sourceSnapshot(){
       mapHash(plan.source_hashes)===activity.effective_source_map_sha256);
  const activityEntry=activity.changes[ordinaryActivityKitRuntimeSource];
  need(plan.source_hashes[ordinaryActivityKitRuntimeSource]===activityEntry.after);
- await readBeforeOrdinaryActivityKitRuntime(ordinaryActivityKitRuntimeSource,await readFile(join(repo,ordinaryActivityKitRuntimeSource)));
+ await readBeforeOrdinaryActivityKitRuntime(ordinaryActivityKitRuntimeSource,await readBeforeDeviceTestPush(ordinaryActivityKitRuntimeSource));
  plan.source_hashes[ordinaryActivityKitRuntimeSource]=activityEntry.before;
  for(const [target,additions] of [[plan.source_hashes,activity.source_additions],[plan.reference_hashes,activity.reference_additions]]){
   for(const [name,pin] of Object.entries(additions)){
@@ -1904,7 +2284,7 @@ export async function sourceSnapshot(){
       plan.source_provenance.host_wake_intent_dispatch_source_map_sha256===intent.effective_source_map_sha256 &&
       mapHash(plan.source_hashes)===intent.effective_source_map_sha256 &&
       plan.source_hashes[hostWakeIntentDispatchSource]===change.after);
- await readBeforeHostWakeIntentDispatch(hostWakeIntentDispatchSource,await readFile(join(repo,hostWakeIntentDispatchSource)));
+ await readBeforeHostWakeIntentDispatch(hostWakeIntentDispatchSource,await readBeforeDeviceTestPush(hostWakeIntentDispatchSource));
  plan.source_hashes[hostWakeIntentDispatchSource]=change.before;
  delete plan.reference_hashes[hostWakeIntentDispatchPath];
  need(mapHash(plan.source_hashes)===intent.baseline_source_map_sha256);

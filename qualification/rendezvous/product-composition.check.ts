@@ -223,7 +223,26 @@ describe('internal product configuration and fixed identity',()=>{
 	});
 });
 
+// Only the wall-clock-sensitive integration fixture is synchronized. Actual
+// production time, the DO clocks, and the explicit HMAC boundary-denial test
+// remain unchanged. Sleep before creating state, never retry a request.
+async function enterFixtureMinute(now=Date.now, sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms))){
+	const remaining=60_000-now()%60_000;
+	if(remaining<2_000)await sleep(remaining+25);
+}
+
+it('moves a late-minute fixture into the next minute without touching a request',async()=>{
+	let now=59_999;
+	const sleep=vi.fn(async(ms:number)=>{now+=ms;});
+	await enterFixtureMinute(()=>now,sleep);
+	expect(sleep).toHaveBeenCalledExactlyOnceWith(26);
+	expect(now).toBe(60_025);
+	await enterFixtureMinute(()=>now,sleep);
+	expect(sleep).toHaveBeenCalledTimes(1);
+});
+
 describe('real five-DO product module',()=>{
+	beforeEach(async()=>{await enterFixtureMinute();});
 	it('creates a temporary QR, inspects, reconnects, rejects wrong browser and cancels without native authority',async()=>{
 		const claim=crypto.getRandomValues(new Uint8Array(32)),commitment=base64Url(await crypto.subtle.digest('SHA-256',claim));
 		const sign=vi.spyOn(crypto.subtle,'sign');

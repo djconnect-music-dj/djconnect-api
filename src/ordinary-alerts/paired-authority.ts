@@ -1,5 +1,5 @@
 import {base64Encode, sha256Hex} from "../crypto";
-import {ordinaryPairedMobileDistributionSQL} from "../host-wake-receiving/ordinary-distribution";
+import {pairedMobileReleaseEligibilitySQL} from "../host-wake-receiving/ordinary-distribution";
 import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distribution";
 import {findInstallTokenByBearer} from "../repositories/installTokens";
 import {canonical, need} from "../surface-push/wire";
@@ -28,7 +28,7 @@ const pairedSelect=(kind:OrdinaryPairedAlertIdentity["client_type"],authority?:s
  ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0
  WHERE p.ha_install_id=? AND p.credential_id=? AND p.credential_hash=? AND p.operation_id=? AND p.pairing_generation=?
  AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL
- AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${kind==="ios" ? ordinaryPairedMobileDistributionSQL : ordinaryMacPairedEligibilitySQL(authority)}`;
+ AND p.evidence_expires_at_ms>${ordinaryAlertNowSQL} AND ${kind==="ios" ? pairedMobileReleaseEligibilitySQL(authority) : ordinaryMacPairedEligibilitySQL(authority)}`;
 const livePair=(kind:OrdinaryPairedAlertIdentity["client_type"],authority?:string)=>"EXISTS(SELECT 1 "+pairedSelect(kind,authority)+" AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=?"
  +" AND p.evidence_expires_at_ms=? AND p.distribution_receipt_sha256=?)";
 const distinctPair=`NOT EXISTS(SELECT 1 FROM native_paired_transport_originals other JOIN install_tokens t2

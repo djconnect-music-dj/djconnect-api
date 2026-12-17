@@ -172,6 +172,35 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
    .toEqual({receipt_json: null, apple_key_sha256: null});
  });
 
+ it("logs an Apple certificate-status failure without exposing the registration payload", async () => {
+  const challenge = await (await post("challenge", original)).json();
+  const proof = await signedRegister(challenge);
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const verifier = vi.spyOn(appleEvidence, "verifyAppleAttestationEvidence").mockRejectedValue(
+   new appleEvidence.NativeReceiptStatusUnavailable("fixture-private-status-detail"));
+  try {
+   const response = await handler(new Request("https://api.djconnect.dev" + pairedTransportPrefix + "register", {
+    method:"POST", headers:{authorization:"Bearer " + credential.token, "content-type":"application/json",
+     "cf-ray":"1234567890abcdef-AMS", "X-DJConnect-Registration-Diagnostic":"1"}, body:canonical(proof),
+   }));
+   expect(response.status).toBe(503);
+   expect(await response.json()).toEqual({error:"native_transport_unavailable"});
+   expect(response.headers.get("X-DJConnect-Registration-Diagnostic")).toBe("apple_certificate_status");
+   expect(warning.mock.calls).toEqual([[{
+    event:"native_push_registration_failed", lane:"paired_transport", phase:"verify_apple_attestation",
+    failure:"apple_certificate_status", httpStatus:503, relayRay:"1234567890abcdef-AMS",
+   }]]);
+   expect(await env.DB.prepare("SELECT receipt_json FROM native_paired_transport_originals").first())
+    .toEqual({receipt_json:null});
+   const ordinary = await post("register", proof);
+   expect(ordinary.status).toBe(503);
+   expect(ordinary.headers.has("X-DJConnect-Registration-Diagnostic")).toBe(false);
+  } finally {
+   verifier.mockRestore();
+   warning.mockRestore();
+  }
+ });
+
  it("fences same-install credential substitutions, revocation and terminal retirement", async () => {
   const challenge = await (await post("challenge", original)).json();
   const registered = await signedRegister(challenge);

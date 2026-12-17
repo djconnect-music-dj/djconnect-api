@@ -1,0 +1,51 @@
+{
+  "authority": "ba3e59dd039d450ebfd0193495f697d159c356788a416f918826430f54931328",
+  "controller": {
+    "controller_commit": "88b8730524db4068d7d11c5aceef6ba067546769",
+    "controller_path": ".github/workflows/apple-project-release-controller.yml",
+    "expected_runner_labels": [
+      "djconnect-project-signing"
+    ],
+    "expected_steps": [
+      "Set up job",
+      "Verify installed controller and sign exact promoted package",
+      "Complete job"
+    ],
+    "release_policy": {
+      "environment": "apple-project-release-signing",
+      "private_activity_playback_reviewed": true,
+      "profiles": [
+        "ios_internal",
+        "ios_widget_internal"
+      ],
+      "verifier_revision": "88b8730524db4068d7d11c5aceef6ba067546769",
+      "workflow_content_sha256": "f4915dedc6294691d57daef0fb8d1fe2ca9e3205f931ac77a84df350b5dc8137",
+      "workflow_id": 451160237
+    },
+    "reviewed_exclusive_redacted_writer": true,
+    "reviewed_inert_candidate_artifact_only": true,
+    "reviewed_single_fresh_job": true,
+    "reviewed_tool_revisions": [
+      [
+        "actions/github-script",
+        "ed597411d8f924073f98dfc5c65a23a2325f34cd"
+      ],
+      [
+        "actions/upload-artifact",
+        "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+      ],
+      [
+        "apple-controller-archive",
+        "sha256:510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb"
+      ],
+      [
+        "apple-signing-host",
+        "sha256:3ddb2318ff193a9a00e39c47d5bc94d2a15e3abd7ea2ca818176dbc95928bcd8"
+      ],
+      [
+        "apple-verifier",
+        "88b8730524db4068d7d11c5aceef6ba067546769"
+      ]
+    ]
+  }
+}

@@ -89,3 +89,16 @@ No redirect, client-supplied auth, browser fallback or retry. Verification in
 the edge RPC and actual Watch owner is retained; the broker replay journal is
 not the APNs delivery ledger. Use an egress-disabled qualification run with
 two independent installations before any public route, rotation or device test.
+
+The reviewed Broker bridge adapter copies one exact scoped selection, checks
+it again around the private credential read, and pins the Edge origin/path
+in code. The immutable revision ID identifies the reviewed recipient
+selection; it is not itself a signer or a substitute for the protected
+currentness callback. The generic Broker reads the selected secret only
+after signed routing preflight and its SQLite spend. If the selection
+changes during the read, no bytes reach Edge and the spent request cannot
+be retried. Default code supplies no custody adapter. The protected
+deployment must furnish a genuine scoped selection and fixed transport, and
+deliver the existing authorized Access credential directly to the selected
+private Broker-only secret slot. Never put it in app/HA config, GitHub
+repository variables, the Edge or Authority Worker, fixtures or logs.

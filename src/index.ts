@@ -1,7 +1,7 @@
 import { sha256Hex } from "./crypto";
 import { diagnostics, listRegistrations, revokeToken } from "./handlers/admin";
 import { issueBootstrapProofHandler, issueInstallTokenHandler, issuePairingBootstrapProofHandler, rotateInstallTokenHandler } from "./handlers/install";
-import { readOrdinaryPushRegistrationStatus, registerDevice, sendPushEvent, unregisterDevice } from "./handlers/push";
+import { readOrdinaryPushRegistrationStatus, registerDevice, sendDeviceTestPush, sendPushEvent, unregisterDevice } from "./handlers/push";
 import { errorJson, HttpError, json } from "./http";
 import { purgePushDeliveryDiagnostics, recordApiDiagnostic } from "./repository";
 import { RELEASE_SOURCE_SHA, RELEASE_VERSION } from "./releaseMetadata";
@@ -10,6 +10,8 @@ import { dispatchRendezvousRequest } from "./rendezvous/dispatch";
 import { dispatchSurfaceRequest } from "./surface-push/dispatch";
 import { dispatchInstallationSurfaceRequest } from "./native-push/installation-surface-dispatch";
 import { dispatchNativeInstallationRequest } from "./native-push/installation-dispatch";
+import { createProjectCatalogWriterHttp } from "./native-push/project-release-writer-http";
+import { projectReleaseAuthority } from "./native-push/project-release-runtime";
 import { dispatchOrdinaryAskDJRequest } from "./ordinary-alerts/ask-dj-outbound";
 import { dispatchOrdinaryAlertConsentRequest } from "./ordinary-alerts/runtime";
 import { dispatchOrdinaryActivityKitRequest } from "./live-activity/ordinary-runtime";
@@ -74,6 +76,11 @@ const routes: Array<{ method: string; path: string; handler: RouteHandler }> = [
 	},
 	{
 		method: "POST",
+		path: "/v1/push/test",
+		handler: (request, env) => sendDeviceTestPush(request, env),
+	},
+	{
+		method: "POST",
 		path: "/v1/push/event",
 		handler: (request, env, ctx) => sendPushEvent(request, env, ctx),
 	},
@@ -84,6 +91,15 @@ export default {
 		await purgePushDeliveryDiagnostics(env.DB);
 	},
 	async fetch(request, env, ctx): Promise<Response> {
+		const catalogEndpoint = "https://api.djconnect.dev/v1/internal/apple-project-release-catalog";
+		if (request.url === catalogEndpoint) {
+			const configured = env as Env & { PROJECT_RELEASE_CATALOG_AUTHORITY?: string };
+			const authority = projectReleaseAuthority(configured);
+			const db = env.DB;
+			if (!authority) return json({error: "not_found"}, {status: 404});
+			return createProjectCatalogWriterHttp(db, authority, catalogEndpoint,
+				() => env.DB === db && projectReleaseAuthority(configured) === authority)(request);
+		}
 		const nativeSurface = dispatchInstallationSurfaceRequest(request, env);
 		if (nativeSurface) return await nativeSurface;
 		const ordinaryAlerts = dispatchOrdinaryAlertConsentRequest(request, env);
