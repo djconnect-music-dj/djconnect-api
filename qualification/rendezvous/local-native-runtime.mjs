@@ -1104,8 +1104,8 @@ async function mobileProjectReleaseLayer(){
       sameKeys(delta.reference_additions,mobileProjectReleaseAdditions));
  return delta;
 }
-const nativePushDiagnosticsPath="docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json",nativePushDiagnosticsPin="65e49cf5348aa6735720bc47b8cd7efbc43afa91ed370bb3bea174491abe3bd9";
-const nativePushDiagnosticsSources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs", "src/native-push/first-key-service.ts", "src/native-push/installation-first-key.ts", "src/native-push/paired-transport.ts"];
+const nativePushDiagnosticsPath="docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json",nativePushDiagnosticsPin="ddf01cd7f8e65c1ec3dc3f8f38bf6a317e2b19281eb354b079a6d2c3056781a2";
+const nativePushDiagnosticsSources=["src/native-push/first-key-service.ts", "src/native-push/installation-first-key.ts", "src/native-push/paired-transport.ts"];
 const nativePushDiagnosticsAddition="src/native-push/registration-diagnostics.ts";
 async function nativePushDiagnosticsLayer(){
  const bytes=await readFile(join(repo,nativePushDiagnosticsPath));

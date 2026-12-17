@@ -3516,8 +3516,8 @@ def mobile_project_release_delta():
 
 
 NATIVE_PUSH_DIAGNOSTICS_PATH = 'docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json'
-NATIVE_PUSH_DIAGNOSTICS_PIN = '65e49cf5348aa6735720bc47b8cd7efbc43afa91ed370bb3bea174491abe3bd9'
-NATIVE_PUSH_DIAGNOSTICS_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs', 'src/native-push/first-key-service.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/paired-transport.ts')
+NATIVE_PUSH_DIAGNOSTICS_PIN = 'ddf01cd7f8e65c1ec3dc3f8f38bf6a317e2b19281eb354b079a6d2c3056781a2'
+NATIVE_PUSH_DIAGNOSTICS_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/paired-transport.ts')
 NATIVE_PUSH_DIAGNOSTICS_ADDITION = 'src/native-push/registration-diagnostics.ts'
 SOURCE_PROVENANCE['native_push_registration_diagnostics_delta_sha256'] = NATIVE_PUSH_DIAGNOSTICS_PIN
 

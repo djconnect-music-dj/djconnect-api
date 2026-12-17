@@ -318,7 +318,7 @@
     "src/native-push/project-release-writer-storage.ts": "5aaff21231fa87e6fe6c3c9552bfee045510196b32278d1185891d8e4721d75b",
     "test/project-release-writer-http.spec.ts": "ebfb6b77e8b9f48841bd4ea68c02ac96c82d6ce498a06446e285bfc8f1cb7542",
     "test/project-release-writer-oidc.spec.ts": "cf3508aaac929fd99be9150c5c67dfe8933bf126c864a70e58e9f0ca3c02de7d",
-    "docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json": "65e49cf5348aa6735720bc47b8cd7efbc43afa91ed370bb3bea174491abe3bd9"
+    "docs/rendezvous/native-push-registration-diagnostics-source-delta-v1.json": "ddf01cd7f8e65c1ec3dc3f8f38bf6a317e2b19281eb354b079a6d2c3056781a2"
   },
   "schema_version": 1,
   "secret_names": [
@@ -449,7 +449,7 @@
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "coordinator/host-app-wake-receiving/authorization-resolve.ts": "f4ad510f625fb557c700a475157f0530796dfb84fa2d3179b68a06c52426a744",
     "coordinator/host-app-wake-receiving/guard-schema.ts": "a8abd4250a43b64f0b94567d7ee2e39224de22222ccc24f2067d16ba9d3ce2de",
-    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "476f98667d9ec45108b24a5d6b5e884c8e665fad39a919d73cbad660c2ed3c46",
+    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c",
     "coordinator/host-app-wake-receiving/native-assertion.ts": "1db039ae40f26b4fb78df1136a6addd92a320954b9abaff66686f34372e2f4d7",
     "coordinator/host-app-wake-receiving/native-attestation.ts": "971209abbcdceb029b9e07d5fb936ec3c5d59b229c8bb42ebff3a91dd20e60a3",
     "coordinator/host-app-wake-receiving/native-policy-store.ts": "4a612334776e7c27fece97f9f0f2bcb7118487d935fd2fc43e6979ddf9bf6206",
@@ -722,7 +722,7 @@
     "mobile_widget_delta_sha256": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9",
     "internal_watch_delta_sha256": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
     "mobile_project_release_delta_sha256": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26",
-    "native_push_registration_diagnostics_delta_sha256": "65e49cf5348aa6735720bc47b8cd7efbc43afa91ed370bb3bea174491abe3bd9"
+    "native_push_registration_diagnostics_delta_sha256": "ddf01cd7f8e65c1ec3dc3f8f38bf6a317e2b19281eb354b079a6d2c3056781a2"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
