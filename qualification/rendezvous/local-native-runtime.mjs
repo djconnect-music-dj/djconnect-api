@@ -1165,7 +1165,7 @@ async function readBeforeWranglerToolchain(name,delta){
  return wrangler4164Previous(name,await readBeforeWrangler41731Toolchain(name),delta??await wranglerToolchainLayer());
 }
 const wrangler41731ToolchainPath='docs/rendezvous/wrangler-41731-toolchain-source-delta-v1.json';
-const wrangler41731ToolchainPin='35d2106e804d7b7d4f75d0305c50d3aabaa8f3b63dc394d676aba9ba7c1c83dc';
+const wrangler41731ToolchainPin='acbf9541f99c11a5f9c8c02619444e7dd82a96148fe5056851d689737403075b';
 const wrangler41731ToolchainProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v14.json';
 async function wrangler41731ToolchainLayer(){
  const bytes=await readFile(join(repo,wrangler41731ToolchainPath));

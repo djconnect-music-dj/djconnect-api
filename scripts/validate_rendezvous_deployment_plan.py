@@ -3617,7 +3617,7 @@ def read_before_wrangler_toolchain(name):
 
 
 WRANGLER_41731_TOOLCHAIN_PATH = 'docs/rendezvous/wrangler-41731-toolchain-source-delta-v1.json'
-WRANGLER_41731_TOOLCHAIN_PIN = '35d2106e804d7b7d4f75d0305c50d3aabaa8f3b63dc394d676aba9ba7c1c83dc'
+WRANGLER_41731_TOOLCHAIN_PIN = 'acbf9541f99c11a5f9c8c02619444e7dd82a96148fe5056851d689737403075b'
 WRANGLER_41731_TOOLCHAIN_SCOPE = 'EXACT_WRANGLER_41731_TOOLCHAIN_REFRESH_NOT_ACTIVATION'
 WRANGLER_41731_TOOLCHAIN_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v14.json'
 WRANGLER_41731_TOOLCHAIN_SOURCES = ('package.json', 'package-lock.json', 'scripts/qualify_rendezvous_product_build.mjs')
