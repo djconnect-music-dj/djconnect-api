@@ -1162,7 +1162,24 @@ async function wranglerToolchainLayer(){
  return delta;
 }
 async function readBeforeWranglerToolchain(name,delta){
- return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await wranglerToolchainLayer());
+ return wrangler4164Previous(name,await readBeforeWrangler41731Toolchain(name),delta??await wranglerToolchainLayer());
+}
+const wrangler41731ToolchainPath='docs/rendezvous/wrangler-41731-toolchain-source-delta-v1.json';
+const wrangler41731ToolchainPin='acbf9541f99c11a5f9c8c02619444e7dd82a96148fe5056851d689737403075b';
+const wrangler41731ToolchainProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v14.json';
+async function wrangler41731ToolchainLayer(){
+ const bytes=await readFile(join(repo,wrangler41731ToolchainPath));
+ need(sha(bytes)===wrangler41731ToolchainPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='EXACT_WRANGLER_41731_TOOLCHAIN_REFRESH_NOT_ACTIVATION'&&
+  delta.base_source==='d35ebbd626575bd884a3ff3ccbd2229eefac4714'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,["package.json", "package-lock.json", "scripts/qualify_rendezvous_product_build.mjs"])&&
+  sameKeys(delta.reference_changes,["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "coordinator/installation-principal/source-manifest.json", "coordinator/host-app-wake/source-manifest.json", "coordinator/principal-possession/source-manifest.json", "coordinator/rich-delivery/source-manifest.json", "coordinator/rich-session/source-manifest.json", "coordinator/worker-do/source-manifest.json", "coordinator/installation-registry/source-manifest.json", "qualification/watch-moment/source-manifest.json", "scripts/test_rendezvous_deployment_plan.py"])&&
+  sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
+ return delta;
+}
+async function readBeforeWrangler41731Toolchain(name,delta){
+ return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await wrangler41731ToolchainLayer());
 }
 async function readBeforeViteToolchain(name,delta){
  return wrangler4164Previous(name,await readBeforeWranglerToolchain(name),delta??await viteToolchainLayer());
@@ -1690,6 +1707,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const nextWranglerRefresh=await wrangler41731ToolchainLayer();
+ need(plan.reference_hashes[wrangler41731ToolchainPath]===wrangler41731ToolchainPin&&
+  plan.source_provenance.wrangler_41731_toolchain_delta_sha256===wrangler41731ToolchainPin&&
+  mapHash(plan.source_hashes)===nextWranglerRefresh.effective_source_map_sha256);
+ const nextWranglerProvenancePin=nextWranglerRefresh.reference_additions[wrangler41731ToolchainProvenance];
+ need(plan.reference_hashes[wrangler41731ToolchainProvenance]===nextWranglerProvenancePin&&
+  sha(await readFile(join(repo,wrangler41731ToolchainProvenance)))===nextWranglerProvenancePin);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(nextWranglerRefresh[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeWrangler41731Toolchain(name,nextWranglerRefresh))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[wrangler41731ToolchainProvenance];
+ delete plan.reference_hashes[wrangler41731ToolchainPath];
+ need(mapHash(plan.source_hashes)===nextWranglerRefresh.baseline_source_map_sha256);
  const wranglerRefresh=await wranglerToolchainLayer();
  need(plan.reference_hashes[wranglerToolchainPath]===wranglerToolchainPin&&
   plan.source_provenance.wrangler_toolchain_delta_sha256===wranglerToolchainPin&&
