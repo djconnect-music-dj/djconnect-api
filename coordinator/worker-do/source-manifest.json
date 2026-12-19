@@ -17,7 +17,7 @@
     "coordinator/worker-do/registry.ts": "de457d315db7746be016a202c35a5eb3e4de4064d7a37d688dd68c29968a187b",
     "coordinator/worker-do/worker.ts": "8a007aca2501c7a9f685a10b59db2117d4fa8563a484729bc6703aa261d6a4ca",
     ".github/workflows/worker-do-registry-source.yml": "ee4b69d2ccc8bb63268947dab1e68a098cd2f17665c16fc7176c4ae419e16ae0",
-    "package-lock.json": "0ef1b24f4b054437fd2455b77bd79b8806ad1b191f58a94d673e719d43d2b4b4",
+    "package-lock.json": "5926d4c5c6c7a60c77349427a153a9d5817544e08c418b977cb4a18632625ff2",
     "src/crypto.ts": "ecb59bf91bca14266dfe6636d1da2970d12e7fa06da80abfc1fe0d51cb91f881",
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "src/surface-push/issuer-wire.ts": "c46e0a42e03a49321c8934bc49eb88b6589a7d0506784f771b722d0f6a56a2d8"
