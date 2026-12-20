@@ -44,7 +44,8 @@ interface Currentness extends Original {
 	operation_expires_at_ms: number | null;
 }
 export type CoreCurrentnessAuthority = (request: Request, decision: Readonly<Currentness>) => Promise<boolean>;
-type CheckCurrentness = (original: Original, operationExpiry: number | null, nonceExpiry?: number) => Promise<number>;
+type VerifiedCurrentness = { expiresAt: number; issuedAt?: number };
+type CheckCurrentness = (original: Original, operationExpiry: number | null, nonceExpiry?: number) => Promise<VerifiedCurrentness>;
 interface PairSqlGuard { sql: string; values: readonly (string | number)[] }
 interface Retirement extends Original {
 	api_audience: FirstKeyAudience;
@@ -236,13 +237,15 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			bindingFields.slice(1).every(key => hexDigest(input[key])));
 		const original = input as unknown as Original;
 		await checkPair(credential, original);
-		const decisionExpiry = await currentness(original, null);
+		const { expiresAt: decisionExpiry, issuedAt } = await currentness(original, null);
 		const guard = pairSqlGuard(credential, original);
 		const challenge: FirstKeyChallenge = {
 			contract_version: 1, api_audience: audience, operation_id: original.operation_id,
 			api_installation_id: crypto.randomUUID(), install_credential_id: credential.id,
 			challenge_id: crypto.randomUUID(), challenge_nonce: nonce(),
-			expires_at_ms: Math.min(Date.now() + originalWindowMs, policyExpiry ?? Infinity), expected_key_revision: 0,
+			// The authenticated Core clock can only shorten the Relay issue window.
+			expires_at_ms: Math.min(Math.min(Date.now(), issuedAt ?? Infinity) + originalWindowMs, policyExpiry ?? Infinity),
+			expected_key_revision: 0,
 		};
 		await db.prepare(`INSERT INTO ${keysTable}
 			(credential_id, operation_id, installation_id, policy_id, pair_binding, original_request, challenge, expires_at_ms)
@@ -285,7 +288,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		need(!production || actualApple, "widget_first_key_proof_rejected", 403);
 		reportPhase("recheck_pair_currentness");
 		await checkPair(credential, original);
-		const decisionExpiry = await currentness(original, challenge.expires_at_ms);
+		const { expiresAt: decisionExpiry } = await currentness(original, challenge.expires_at_ms);
 		const guard = pairSqlGuard(credential, original);
 		need(!signal.aborted, conflict, 409);
 		const receipt = {
@@ -331,10 +334,11 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		need(challenge.api_installation_id === query.api_installation_id, conflict, 409);
 		const original = JSON.parse(saved.original_request) as Original;
 		await checkPair(credential, original);
-		const decisionExpiry = await currentness(original, saved.expires_at_ms);
+		const { expiresAt: decisionExpiry, issuedAt } = await currentness(original, saved.expires_at_ms);
 		const guard = pairSqlGuard(credential, original);
 		const now = Date.now();
-		const newNonce = nonce(), newId = crypto.randomUUID(), expires = Math.min(now + statusWindowMs, saved.expires_at_ms);
+		const newNonce = nonce(), newId = crypto.randomUUID();
+		const expires = Math.min(Math.min(now, issuedAt ?? Infinity) + statusWindowMs, saved.expires_at_ms);
 		const issued = await db.prepare(`UPDATE ${keysTable} SET status_nonce = ?, status_nonce_id = ?, status_expires_at_ms = ?
 			WHERE ${activeRow} AND receipt = ? AND (status_nonce_id IS NULL OR status_expires_at_ms <= ?) AND ? > ${databaseNowMs}
 			AND ${guard.sql}
@@ -368,7 +372,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		need(equal(select(input, statusFields), expected), conflict, 409);
 		await verifyCore(firstKeyStatusBytes(expected, audience), decode64(saved.key_spki, 160), decode64(input.core_signature_b64url, 64, true));
 		await checkPair(credential, original);
-		const decisionExpiry = await currentness(original, saved.expires_at_ms, saved.status_expires_at_ms);
+		const { expiresAt: decisionExpiry } = await currentness(original, saved.expires_at_ms, saved.status_expires_at_ms);
 		const guard = pairSqlGuard(credential, original);
 		const consumed = await db.prepare(`UPDATE ${keysTable}
 			SET status_nonce = NULL, status_nonce_id = NULL, status_expires_at_ms = NULL
@@ -415,7 +419,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			registrationAuthenticated = registering;
 			phase = "verify_core_currentness";
 			let checkFresh = () => {};
-			let currentness: CheckCurrentness = async () => Number.MAX_SAFE_INTEGER;
+			let currentness: CheckCurrentness = async () => ({ expiresAt: Number.MAX_SAFE_INTEGER });
 			if (authorizeCore) {
 				const rejected = "widget_first_key_proof_rejected";
 				const header = request.headers.get(currentnessHeader);
@@ -459,7 +463,7 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 					}
 					checkFresh();
 					checkWorker();
-					return decision.expires_at_ms;
+					return { expiresAt: decision.expires_at_ms, issuedAt: decision.issued_at_ms };
 				};
 			}
 			let result: unknown;
