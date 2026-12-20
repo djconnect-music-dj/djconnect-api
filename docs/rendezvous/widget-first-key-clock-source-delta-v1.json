@@ -1,0 +1,79 @@
+{
+  "activation_allowed": false,
+  "base_source": "efb69051d58e8b0e3cffca5ed982e9eb74c54642",
+  "baseline_source_map_sha256": "0f04afbea5d88681706f223ea88b58b67c352ebc0d6e495afdb64ec2201c995b",
+  "changes": {
+    "src/native-push/first-key-service.ts": {
+      "after": "b4f8ef535e9e99fc68457f84d5e3efc8f30d17385ee192f1480e2c5479a4af9d",
+      "before": "8507efb5d88b7367de02a8d4daa4591b11269db17cba696b12c0bb62ff150af2",
+      "revert": [
+        {
+          "offset": 2494,
+          "remove": 201,
+          "restore": "type CheckCurrentness = (original: Original, operationExpiry: number | null, nonceExpiry?: number) => Promise<number>;\n"
+        },
+        {
+          "offset": 13757,
+          "remove": 85,
+          "restore": "\t\tconst decisionExpiry = await currentness(original, null);\n"
+        },
+        {
+          "offset": 14167,
+          "remove": 222,
+          "restore": "\t\t\texpires_at_ms: Math.min(Date.now() + originalWindowMs, policyExpiry ?? Infinity), expected_key_revision: 0,\n"
+        },
+        {
+          "offset": 17097,
+          "remove": 94,
+          "restore": "\t\tconst decisionExpiry = await currentness(original, challenge.expires_at_ms);\n"
+        },
+        {
+          "offset": 20467,
+          "remove": 100,
+          "restore": "\t\tconst decisionExpiry = await currentness(original, saved.expires_at_ms);\n"
+        },
+        {
+          "offset": 20645,
+          "remove": 160,
+          "restore": "\t\tconst newNonce = nonce(), newId = crypto.randomUUID(), expires = Math.min(now + statusWindowMs, saved.expires_at_ms);\n"
+        },
+        {
+          "offset": 23425,
+          "remove": 118,
+          "restore": "\t\tconst decisionExpiry = await currentness(original, saved.expires_at_ms, saved.status_expires_at_ms);\n"
+        },
+        {
+          "offset": 25936,
+          "remove": 93,
+          "restore": "\t\t\tlet currentness: CheckCurrentness = async () => Number.MAX_SAFE_INTEGER;\n"
+        },
+        {
+          "offset": 28593,
+          "remove": 84,
+          "restore": "\t\t\t\t\treturn decision.expires_at_ms;\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "7f676fe26f084feeef6d814931f578e0bbcaabb4f21eb1b568c20578ea7ff16a",
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "after": "1b0049dfa38435e2cc685215b44cb25fe190de2acac8256fdc4dbccce376dd5a",
+      "before": "117b86b3dabe8ff84c14155800357efeda16231af969acd9c2dd7fb9be698e98",
+      "revert": [
+        {
+          "offset": 43865,
+          "remove": 589,
+          "restore": ""
+        },
+        {
+          "offset": 54972,
+          "remove": 452,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "schema_version": 1,
+  "scope": "WIDGET_FIRST_KEY_CLOCK_COMPATIBILITY_SOURCE_ONLY"
+}

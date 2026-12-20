@@ -1178,8 +1178,23 @@ async function wrangler41731ToolchainLayer(){
   sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
  return delta;
 }
+const widgetFirstKeyClockPath='docs/rendezvous/widget-first-key-clock-source-delta-v1.json';
+const widgetFirstKeyClockPin='3b77ee8ba2cd5be5542b769b0fbd816c3c8f0c3ee248543de0595b4021164257';
+async function widgetFirstKeyClockLayer(){
+ const bytes=await readFile(join(repo,widgetFirstKeyClockPath));
+ need(sha(bytes)===widgetFirstKeyClockPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256','effective_source_map_sha256','changes','reference_changes'])&&
+  delta.schema_version===1&&delta.scope==='WIDGET_FIRST_KEY_CLOCK_COMPATIBILITY_SOURCE_ONLY'&&
+  delta.base_source==='efb69051d58e8b0e3cffca5ed982e9eb74c54642'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,['src/native-push/first-key-service.ts'])&&sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
+ return delta;
+}
+async function readBeforeWidgetFirstKeyClock(name,delta){
+ return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await widgetFirstKeyClockLayer());
+}
 async function readBeforeWrangler41731Toolchain(name,delta){
- return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await wrangler41731ToolchainLayer());
+ return wrangler4164Previous(name,await readBeforeWidgetFirstKeyClock(name),delta??await wrangler41731ToolchainLayer());
 }
 async function readBeforeViteToolchain(name,delta){
  return wrangler4164Previous(name,await readBeforeWranglerToolchain(name),delta??await viteToolchainLayer());
@@ -1707,6 +1722,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const clock=await widgetFirstKeyClockLayer();
+ need(plan.reference_hashes[widgetFirstKeyClockPath]===widgetFirstKeyClockPin&&
+  plan.source_provenance.widget_first_key_clock_delta_sha256===widgetFirstKeyClockPin&&
+  mapHash(plan.source_hashes)===clock.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(clock[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeWidgetFirstKeyClock(name,clock))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[widgetFirstKeyClockPath];
+ need(mapHash(plan.source_hashes)===clock.baseline_source_map_sha256);
  const nextWranglerRefresh=await wrangler41731ToolchainLayer();
  need(plan.reference_hashes[wrangler41731ToolchainPath]===wrangler41731ToolchainPin&&
   plan.source_provenance.wrangler_41731_toolchain_delta_sha256===wrangler41731ToolchainPin&&
