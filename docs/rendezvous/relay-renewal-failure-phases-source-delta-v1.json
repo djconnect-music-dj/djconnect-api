@@ -1,0 +1,107 @@
+{
+  "activation_allowed": false,
+  "base_source": "efb69051d58e8b0e3cffca5ed982e9eb74c54642",
+  "baseline_source_map_sha256": "0f04afbea5d88681706f223ea88b58b67c352ebc0d6e495afdb64ec2201c995b",
+  "changes": {
+    "src/native-push/paired-transport.ts": {
+      "after": "ec2b8cc588619b468aad452a5b3728ddb4938c39bb88f50d8caf3e83beafb055",
+      "before": "3faefc89d58a56c0800723af8eb09c734998e7aaf75277bb09a569f2c36b29df",
+      "revert": [
+        {
+          "offset": 4304,
+          "remove": 46,
+          "restore": " apple_evidence_expires_at_ms: number;\n"
+        },
+        {
+          "offset": 4480,
+          "remove": 82,
+          "restore": " issuer_b64: string;\n signer_b64: string;\n"
+        },
+        {
+          "offset": 5048,
+          "remove": 133,
+          "restore": " request: Request, live: () => boolean, macEnabled: boolean, authority?:string) {\n"
+        },
+        {
+          "offset": 5253,
+          "remove": 128,
+          "restore": " const exactPair = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.pair_binding=?\n"
+        },
+        {
+          "offset": 5572,
+          "remove": 167,
+          "restore": "   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${pairReleaseSQL(macEnabled,authority)}`;\n"
+        },
+        {
+          "offset": 6077,
+          "remove": 39,
+          "restore": ""
+        },
+        {
+          "offset": 6260,
+          "remove": 91,
+          "restore": "   s.apple_evidence_expires_at_ms,s.issuer_b64,s.signer_b64,\n"
+        },
+        {
+          "offset": 6653,
+          "remove": 189,
+          "restore": "   FROM native_paired_transport_originals p JOIN native_paired_transport_apple_status s\n    ON s.credential_id=p.credential_id AND s.operation_id=p.operation_id WHERE ${exactPair}`)\n"
+        },
+        {
+          "offset": 6913,
+          "remove": 808,
+          "restore": "  need(row && live() && at < row.apple_evidence_expires_at_ms &&\n   row.evidence_expires_at_ms <= row.apple_evidence_expires_at_ms &&\n   previousExpiry <= row.evidence_expires_at_ms, \"native_transport_apple_renewal_unavailable\", 409);\n"
+        },
+        {
+          "offset": 8321,
+          "remove": 42,
+          "restore": ""
+        },
+        {
+          "offset": 8754,
+          "remove": 41,
+          "restore": ""
+        },
+        {
+          "offset": 9395,
+          "remove": 45,
+          "restore": ""
+        },
+        {
+          "offset": 9812,
+          "remove": 41,
+          "restore": ""
+        },
+        {
+          "offset": 9985,
+          "remove": 39,
+          "restore": ""
+        },
+        {
+          "offset": 12760,
+          "remove": 36,
+          "restore": ""
+        },
+        {
+          "offset": 13580,
+          "remove": 46,
+          "restore": ""
+        },
+        {
+          "offset": 15162,
+          "remove": 149,
+          "restore": "    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live,macEnabled,authority);\n"
+        },
+        {
+          "offset": 34811,
+          "remove": 139,
+          "restore": "   const diagnostic = registering ? logRegistrationFailure(\"paired_transport\", phase, error, request) : undefined;\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "7fdaac26cc34b04b25646ff77b85ef3a97a0a61d33da977e1ca8efe7cd7e085b",
+  "reference_changes": {},
+  "schema_version": 1,
+  "scope": "RELAY_RENEWAL_FAILURE_PHASES_SOURCE_ONLY"
+}
