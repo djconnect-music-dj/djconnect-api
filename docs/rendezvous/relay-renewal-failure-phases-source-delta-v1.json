@@ -101,7 +101,24 @@
     }
   },
   "effective_source_map_sha256": "7fdaac26cc34b04b25646ff77b85ef3a97a0a61d33da977e1ca8efe7cd7e085b",
-  "reference_changes": {},
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "after": "cedcd97ec77046fc0623b262dc9ea5c6c404ce5aba982bfa9a69afcdb3538168",
+      "before": "117b86b3dabe8ff84c14155800357efeda16231af969acd9c2dd7fb9be698e98",
+      "revert": [
+        {
+          "offset": 43865,
+          "remove": 637,
+          "restore": ""
+        },
+        {
+          "offset": 55020,
+          "remove": 504,
+          "restore": ""
+        }
+      ]
+    }
+  },
   "schema_version": 1,
   "scope": "RELAY_RENEWAL_FAILURE_PHASES_SOURCE_ONLY"
 }

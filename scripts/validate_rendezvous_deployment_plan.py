@@ -3638,8 +3638,9 @@ def wrangler_41731_toolchain_delta():
 
 
 RELAY_RENEWAL_FAILURE_PHASES_PATH = 'docs/rendezvous/relay-renewal-failure-phases-source-delta-v1.json'
-RELAY_RENEWAL_FAILURE_PHASES_PIN = 'aca282601b24df2d7c080bc8da1974d43f31788ccd4f9c092d1da8ba862f36d3'
+RELAY_RENEWAL_FAILURE_PHASES_PIN = 'ffb27c0584b7ec02dfb5ac344acf822b36613e93acafcfa48897394ab11331f3'
 RELAY_RENEWAL_FAILURE_PHASES_SOURCE = 'src/native-push/paired-transport.ts'
+RELAY_RENEWAL_FAILURE_PHASES_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
 SOURCE_PROVENANCE['relay_renewal_failure_phases_delta_sha256'] = RELAY_RENEWAL_FAILURE_PHASES_PIN
 
 
@@ -3653,16 +3654,16 @@ def relay_renewal_failure_phases_delta():
             and delta['base_source'] == 'efb69051d58e8b0e3cffca5ed982e9eb74c54642'
             and delta['activation_allowed'] is False
             and set(delta['changes']) == {RELAY_RENEWAL_FAILURE_PHASES_SOURCE}
-            and delta['reference_changes'] == {})
+            and set(delta['reference_changes']) == {RELAY_RENEWAL_FAILURE_PHASES_REFERENCE})
     return delta
 
 
 def read_before_relay_renewal_failure_phases(name):
     raw = safe_path(name).read_bytes()
-    if name != RELAY_RENEWAL_FAILURE_PHASES_SOURCE:
+    if name not in (RELAY_RENEWAL_FAILURE_PHASES_SOURCE, RELAY_RENEWAL_FAILURE_PHASES_REFERENCE):
         return raw
     delta = relay_renewal_failure_phases_delta()
-    return restore_pinned_dependency_input(raw, delta['changes'][name])
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
 
 
 def read_before_wrangler_41731_toolchain(name):
@@ -4857,11 +4858,11 @@ def baseline():
     refs[WRANGLER_41731_TOOLCHAIN_PROVENANCE] = next_pin
     refs[WRANGLER_41731_TOOLCHAIN_PATH] = WRANGLER_41731_TOOLCHAIN_PIN
     delta = relay_renewal_failure_phases_delta()
-    name = RELAY_RENEWAL_FAILURE_PHASES_SOURCE
-    change = delta['changes'][name]
-    require(source_map_digest(sources) == delta['baseline_source_map_sha256']
-            and sources[name] == change['before'] == digest(read_before_relay_renewal_failure_phases(name)))
-    sources[name] = change['after']
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_relay_renewal_failure_phases(name)))
+            mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[RELAY_RENEWAL_FAILURE_PHASES_PATH] = RELAY_RENEWAL_FAILURE_PHASES_PIN
     return sources, refs
