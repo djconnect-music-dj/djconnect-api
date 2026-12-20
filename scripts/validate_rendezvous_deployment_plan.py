@@ -3655,8 +3655,34 @@ def widget_first_key_clock_delta():
     return delta
 
 
-def read_before_widget_first_key_clock(name):
+PAIRED_RESTORE_RECEIPT_PATH = 'docs/rendezvous/paired-restore-receipt-source-delta-v1.json'
+PAIRED_RESTORE_RECEIPT_PIN = '3409db4e4571fbe3773433bfb53bc2a62740c138cc60a47416ae1073d8552641'
+PAIRED_RESTORE_RECEIPT_SOURCE = 'src/native-push/paired-transport.ts'
+PAIRED_RESTORE_RECEIPT_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['paired_restore_receipt_delta_sha256'] = PAIRED_RESTORE_RECEIPT_PIN
+
+
+def paired_restore_receipt_delta():
+    delta = pinned_working_proof(PAIRED_RESTORE_RECEIPT_PATH, PAIRED_RESTORE_RECEIPT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', 'changes', 'reference_changes'}
+            and delta['schema_version'] == 1 and delta['scope'] == 'PAIRED_TRANSPORT_RESTORE_RECEIPT_SOURCE_ONLY'
+            and delta['base_source'] == '3ac8df87bc4d1aacfc2ddb346165fba2a0ac247b' and delta['activation_allowed'] is False
+            and set(delta['changes']) == {PAIRED_RESTORE_RECEIPT_SOURCE}
+            and set(delta['reference_changes']) == {PAIRED_RESTORE_RECEIPT_REFERENCE})
+    return delta
+
+
+def read_before_paired_restore_receipt(name):
     raw = safe_path(name).read_bytes()
+    if name not in (PAIRED_RESTORE_RECEIPT_SOURCE, PAIRED_RESTORE_RECEIPT_REFERENCE):
+        return raw
+    delta = paired_restore_receipt_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+def read_before_widget_first_key_clock(name):
+    raw = read_before_paired_restore_receipt(name)
     if name not in (WIDGET_FIRST_KEY_CLOCK_SOURCE, WIDGET_FIRST_KEY_CLOCK_REFERENCE):
         return raw
     delta = widget_first_key_clock_delta()
@@ -4862,6 +4888,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == clock['effective_source_map_sha256'])
     refs[WIDGET_FIRST_KEY_CLOCK_PATH] = WIDGET_FIRST_KEY_CLOCK_PIN
+    receipt = paired_restore_receipt_delta()
+    require(source_map_digest(sources) == receipt['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in receipt[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_paired_restore_receipt(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == receipt['effective_source_map_sha256'])
+    refs[PAIRED_RESTORE_RECEIPT_PATH] = PAIRED_RESTORE_RECEIPT_PIN
     return sources, refs
 
 

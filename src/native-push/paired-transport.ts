@@ -335,6 +335,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    need(target && await sha256Hex(canonical(target.apple)) === row.apple_policy_sha256 && live(),
     "native_transport_apple_policy_unavailable", 503);
    if (restore) {
+    const returnsReceipt = original.client_type === "ios" &&
+     request.headers.get("X-DJConnect-Paired-Transport-Restore-Receipt") === "1";
     const first = row.receipt_json && JSON.parse(row.receipt_json);
     need(first?.state === "registered" && first.operation_id === input.operation_id &&
      first.pairing_generation === original.pairing_generation && first.core_key_thumbprint === original.core_key_thumbprint &&
@@ -348,12 +350,30 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
      AND p.retired=0 AND p.apple_key_sha256=? AND ${active} AND ${activeCatalogPair}`)
      .bind(...scope,appleKeyHash,...principal).first();
-    if (exists && live()) return Response.json({version:1,state:"retained"},{headers:responseHeaders});
+    if (exists && live() && !returnsReceipt) {
+     return Response.json({version:1,state:"retained"},{headers:responseHeaders});
+    }
     const verify = createWidgetFirstKeyAppleVerifier(target.apple, {originalChallengeExpiry: row.challenge_expires_at_ms});
     const evidence = consumeFirstKeyApple(await verify(attestation,proof.key_id_b64,transcript,deadline,request.signal),
      transcript,proof.key_id_b64);
     need(evidence && live() && Date.now()<deadline,"native_transport_apple_proof_required",403);
     const {bundle_version:signedBuild} = JSON.parse(evidence.policy_json);
+    if (exists) {
+     // A key identifier is sufficient for the old receiptless acknowledgement.
+     // Disclosing the original receipt also requires verified retained Apple bytes.
+     const retained = await db.prepare(`SELECT s.first_receipt_json FROM native_paired_transport_originals p
+      JOIN native_paired_transport_apple_status s USING(credential_id,operation_id)
+      WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=?
+      AND p.retired=0 AND p.apple_key_sha256=? AND p.distribution_receipt_sha256=?
+      AND p.original_json=? AND p.challenge_json=? AND ${active} AND ${activeCatalogPair}
+      AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=p.distribution_receipt_sha256 AND d.build=?)
+      AND json_remove(s.first_receipt_json,'$.evidence_expires_at_ms')=json_remove(p.receipt_json,'$.evidence_expires_at_ms')
+      AND ?>${nowSQL}`)
+      .bind(...scope,appleKeyHash,row.distribution_receipt_sha256,row.original_json,row.challenge_json,
+       ...principal,original.apns_environment,signedBuild,deadline).first<{first_receipt_json:string}>();
+     need(returnsReceipt && retained && live() && Date.now()<deadline, "native_transport_apple_proof_required",403);
+     return Response.json({version:1,state:"retained",receipt:JSON.parse(retained.first_receipt_json)},{headers:responseHeaders});
+    }
     const {issuer_b64,signer_b64}=evidence.receipt_certificates;
     const previousExpiry = row.evidence_expires_at_ms ?? 0;
     const originalProjectMobile=authority&&original.client_type==="ios"&&original.apns_environment==="sandbox"
@@ -392,7 +412,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     ]);
     need(updated.meta.changes === 1 && retained.meta.changes === 1 && live(),
      "native_transport_apple_renewal_unavailable",409);
-    return Response.json({version:1,state:"retained"},{headers:responseHeaders});
+    return Response.json({version:1,state:"retained",...(returnsReceipt ? {receipt:first} : {})},
+     {headers:responseHeaders});
    }
    const available = await db.prepare(`SELECT 1 ${releaseCatalog} LIMIT 1`).bind(original.apns_environment).first();
    need(available && live(), "native_transport_apple_policy_unavailable", 503);

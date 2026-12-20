@@ -1190,8 +1190,23 @@ async function widgetFirstKeyClockLayer(){
   sameKeys(delta.changes,['src/native-push/first-key-service.ts'])&&sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
  return delta;
 }
+const pairedRestoreReceiptPath='docs/rendezvous/paired-restore-receipt-source-delta-v1.json';
+const pairedRestoreReceiptPin='3409db4e4571fbe3773433bfb53bc2a62740c138cc60a47416ae1073d8552641';
+async function pairedRestoreReceiptLayer(){
+ const bytes=await readFile(join(repo,pairedRestoreReceiptPath));
+ need(sha(bytes)===pairedRestoreReceiptPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256','effective_source_map_sha256','changes','reference_changes'])&&
+  delta.schema_version===1&&delta.scope==='PAIRED_TRANSPORT_RESTORE_RECEIPT_SOURCE_ONLY'&&
+  delta.base_source==='3ac8df87bc4d1aacfc2ddb346165fba2a0ac247b'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,['src/native-push/paired-transport.ts'])&&sameKeys(delta.reference_changes,['scripts/test_rendezvous_deployment_plan.py']));
+ return delta;
+}
+async function readBeforePairedRestoreReceipt(name,delta){
+ return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await pairedRestoreReceiptLayer());
+}
 async function readBeforeWidgetFirstKeyClock(name,delta){
- return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await widgetFirstKeyClockLayer());
+ return wrangler4164Previous(name,await readBeforePairedRestoreReceipt(name),delta??await widgetFirstKeyClockLayer());
 }
 async function readBeforeWrangler41731Toolchain(name,delta){
  return wrangler4164Previous(name,await readBeforeWidgetFirstKeyClock(name),delta??await wrangler41731ToolchainLayer());
@@ -1722,6 +1737,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const restoreReceiptLayer=await pairedRestoreReceiptLayer();
+ need(plan.reference_hashes[pairedRestoreReceiptPath]===pairedRestoreReceiptPin&&
+  plan.source_provenance.paired_restore_receipt_delta_sha256===pairedRestoreReceiptPin&&
+  mapHash(plan.source_hashes)===restoreReceiptLayer.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(restoreReceiptLayer[group])){
+   need(mapping[name]===change.after&&sha(await readBeforePairedRestoreReceipt(name,restoreReceiptLayer))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[pairedRestoreReceiptPath];
+ need(mapHash(plan.source_hashes)===restoreReceiptLayer.baseline_source_map_sha256);
  const clock=await widgetFirstKeyClockLayer();
  need(plan.reference_hashes[widgetFirstKeyClockPath]===widgetFirstKeyClockPin&&
   plan.source_provenance.widget_first_key_clock_delta_sha256===widgetFirstKeyClockPin&&
