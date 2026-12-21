@@ -3637,6 +3637,36 @@ def wrangler_41731_toolchain_delta():
     return delta
 
 
+WIDGET_FIRST_KEY_SUCCESSOR_PATH = 'docs/rendezvous/widget-first-key-successor-source-delta-v1.json'
+WIDGET_FIRST_KEY_SUCCESSOR_PIN = '51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b'
+WIDGET_FIRST_KEY_SUCCESSOR_SOURCES = ('src/native-push/first-key-service.ts',)
+WIDGET_FIRST_KEY_SUCCESSOR_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['widget_first_key_successor_delta_sha256'] = WIDGET_FIRST_KEY_SUCCESSOR_PIN
+
+
+def widget_first_key_successor_delta():
+    delta = pinned_working_proof(WIDGET_FIRST_KEY_SUCCESSOR_PATH, WIDGET_FIRST_KEY_SUCCESSOR_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'WIDGET_FIRST_KEY_SUCCESSOR_SOURCE_ONLY'
+            and delta['base_source'] == '62e68e095cce47ea5771725c78efbbe5e942675c'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(WIDGET_FIRST_KEY_SUCCESSOR_SOURCES)
+            and set(delta['reference_changes']) == {WIDGET_FIRST_KEY_SUCCESSOR_REFERENCE})
+    return delta
+
+
+def read_before_widget_first_key_successor(name):
+    raw = safe_path(name).read_bytes()
+    if name not in WIDGET_FIRST_KEY_SUCCESSOR_SOURCES + (WIDGET_FIRST_KEY_SUCCESSOR_REFERENCE,):
+        return raw
+    delta = widget_first_key_successor_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+
 EXPIRED_APPLE_EVIDENCE_RECOVERY_PATH = 'docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json'
 EXPIRED_APPLE_EVIDENCE_RECOVERY_PIN = '90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21'
 EXPIRED_APPLE_EVIDENCE_RECOVERY_SOURCES = ('src/native-push/paired-transport.ts',)
@@ -3659,7 +3689,7 @@ def expired_apple_evidence_recovery_delta():
 
 
 def read_before_expired_apple_evidence_recovery(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_widget_first_key_successor(name)
     if name not in EXPIRED_APPLE_EVIDENCE_RECOVERY_SOURCES + (EXPIRED_APPLE_EVIDENCE_RECOVERY_REFERENCE,):
         return raw
     delta = expired_apple_evidence_recovery_delta()
@@ -4941,6 +4971,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[EXPIRED_APPLE_EVIDENCE_RECOVERY_PATH] = EXPIRED_APPLE_EVIDENCE_RECOVERY_PIN
+    delta = widget_first_key_successor_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_widget_first_key_successor(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[WIDGET_FIRST_KEY_SUCCESSOR_PATH] = WIDGET_FIRST_KEY_SUCCESSOR_PIN
     return sources, refs
 
 
