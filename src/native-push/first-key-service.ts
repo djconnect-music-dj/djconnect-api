@@ -231,6 +231,23 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		db.prepare(`SELECT * FROM ${keysTable} WHERE ${activeRow} AND ${guard.sql}`)
 			.bind(...activeValues(credential, operation), ...guard.values).first<Saved>();
 
+	// An incomplete host retry can request a new challenge, but only a verified
+	// successor for this exact scope can replace the expired receipt.
+	const predecessorGuard = `NOT EXISTS (
+		SELECT 1 FROM native_installation_first_key prior
+		WHERE prior.credential_id = ? AND prior.pair_binding = ? AND prior.receipt IS NOT NULL AND prior.retired = 0
+		AND NOT (prior.policy_id = ? AND
+			json_extract(prior.original_request, '$.pairing_generation') IS ? AND
+			json_extract(prior.original_request, '$.owner_binding') IS ? AND
+			json_extract(prior.original_request, '$.device_binding') IS ? AND
+			json_extract(prior.original_request, '$.core_key_thumbprint') IS ? AND
+			typeof(prior.apple_evidence_expires_at_ms) = 'integer' AND prior.apple_evidence_expires_at_ms > 0 AND
+			typeof(prior.apple_status_expires_at_ms) = 'integer' AND prior.apple_status_expires_at_ms > 0 AND
+			min(prior.apple_evidence_expires_at_ms, prior.apple_status_expires_at_ms) <= ${databaseNowMs}))`;
+	const predecessorValues = (credential: Credential, original: Original) =>
+		[credential.id, original.pair_binding, policyId!, original.pairing_generation, original.owner_binding,
+			original.device_binding, original.core_key_thumbprint] as const;
+
 	async function issueChallenge(input: unknown, credential: Credential, currentness: CheckCurrentness) {
 		fields(input, ["contract_version", "operation_id", ...bindingFields]);
 		need(input.contract_version === 1 && id(input.operation_id) && id(input.pairing_generation) &&
@@ -250,10 +267,12 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		await db.prepare(`INSERT INTO ${keysTable}
 			(credential_id, operation_id, installation_id, policy_id, pair_binding, original_request, challenge, expires_at_ms)
 			SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${credentialGuard} AND ${pairGuard} AND ? > ${databaseNowMs} AND ${guard.sql}
+			${production ? `AND ${predecessorGuard}` : ""}
 			ON CONFLICT(credential_id, operation_id) DO NOTHING`)
 			.bind(credential.id, original.operation_id, challenge.api_installation_id, policyId!,
 				original.pair_binding, canonical(original), canonical(challenge), challenge.expires_at_ms,
-				...credentialValues(credential), ...retirementValues(credential, original.pair_binding), decisionExpiry, ...guard.values).run();
+				...credentialValues(credential), ...retirementValues(credential, original.pair_binding), decisionExpiry, ...guard.values,
+				...(production ? predecessorValues(credential, original) : [])).run();
 		const saved = await load(credential, original.operation_id, guard);
 		need(saved && saved.original_request === canonical(original) && !saved.receipt, conflict, 409);
 		return JSON.parse(saved.challenge) as FirstKeyChallenge;
@@ -303,7 +322,8 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 		const result = await db.prepare(`UPDATE ${keysTable} SET key_spki = ?, transcript_sha256 = ?, receipt = ?
             ${production ? ",apple_key_id_b64=?,apple_public_key_spki_b64=?,apple_assertion_policy_json=?,apple_evidence_expires_at_ms=?,apple_status_expires_at_ms=?,apple_counter=0" : ""}
 			WHERE ${activeRow} AND challenge = ? AND receipt IS NULL AND ? > ${databaseNowMs}
-			AND NOT EXISTS (SELECT 1 FROM ${keysTable} WHERE ${production ? "credential_id = ? AND " : ""}pair_binding = ? AND receipt IS NOT NULL) AND ${guard.sql}
+			AND ${production ? predecessorGuard : `NOT EXISTS (SELECT 1 FROM ${keysTable} WHERE pair_binding = ? AND receipt IS NOT NULL)`}
+            AND ${guard.sql}
             ${production ? `AND ? > ${databaseNowMs} AND ? > ${databaseNowMs}
              AND NOT EXISTS(SELECT 1 FROM native_installation_first_key registered
               WHERE registered.receipt IS NOT NULL AND
@@ -311,7 +331,8 @@ export function createWidgetFirstKeyHandler(db: D1Database, origin: string, isWo
 			RETURNING receipt`).bind(input.core_public_key_spki_b64, receipt.transcript_sha256, canonical(receipt),
             ...(production ? [actualApple!.key_id_b64, actualApple!.public_key_spki_b64, actualApple!.policy_json,
                 actualApple!.evidence_expires_at_ms, actualApple!.status_expires_at_ms] : []),
-			...activeValues(credential, original.operation_id), saved.challenge, decisionExpiry, ...(production ? [credential.id] : []), original.pair_binding,
+			...activeValues(credential, original.operation_id), saved.challenge, decisionExpiry,
+			...(production ? predecessorValues(credential, original) : [original.pair_binding]),
 			...guard.values, ...(production ? [actualApple!.evidence_expires_at_ms, actualApple!.status_expires_at_ms,
                 actualApple!.key_id_b64, actualApple!.public_key_spki_b64] : []))
             .first<{ receipt: string }>();

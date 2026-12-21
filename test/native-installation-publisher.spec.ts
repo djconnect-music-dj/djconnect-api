@@ -2,6 +2,11 @@ import { env } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import credentials from "../migrations/0002_install_tokens.sql?raw";
 import publisher from "../migrations/0014_native_installation_publisher.sql?raw";
+import surface from "../migrations/0009_surface_push.sql?raw";
+import delegations from "../migrations/0010_surface_delegations.sql?raw";
+import roles from "../migrations/0015_native_installation_surface_roles.sql?raw";
+import apple from "../migrations/0016_native_installation_apple_key.sql?raw";
+import successor from "../migrations/0047_native_installation_expired_first_key_successor.sql?raw";
 import { issueInstallToken } from "../src/repositories/installTokens";
 import { createInstallationPublisher, installationPrefix } from "../src/native-push/installation-publisher";
 import { canonical } from "../src/surface-push/wire";
@@ -17,7 +22,12 @@ const request = (action: string, body: unknown, token = a.token) => new Request(
  method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: canonical(body),
 });
 beforeAll(async () => {
- for (const sql of (credentials + publisher).replace(/^--.*$/gm, "").split(";").map(s => s.trim()).filter(Boolean)) await db.prepare(sql).run();
+ const schema = [credentials, surface, delegations, publisher, roles, apple, successor].join("\n");
+ const trigger = /CREATE TRIGGER[\s\S]*?END;/g;
+ for (const sql of schema.replace(trigger, "").replace(/^--.*$/gm, "").split(";").map(s => s.trim()).filter(Boolean)) {
+  await db.prepare(sql).run();
+ }
+ for (const sql of schema.match(trigger) ?? []) await db.prepare(sql).run();
 });
 beforeEach(async () => {
  for (const table of ["native_installation_pair_publications", "native_installation_consent_withdrawals",
