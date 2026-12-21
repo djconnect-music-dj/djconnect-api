@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "65767ad7518650055e85ce5073ed74a3dd841d77a7fccb3bd7d57c1e1bcd8ea3",
+    "scripts/test_rendezvous_deployment_plan.py": "a4ca0db17453cf7eae4a2dd1bdb80edf5e66f18961885ff0fafc3c93b0fc64ef",
     "src/native-push/project-release-catalog.ts": "b85136ddfb1d7cd469f8177efb05ab91a6c95679b37eb0b3df41badb1f5da0c1",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -328,7 +328,8 @@
     "docs/rendezvous/wrangler-41731-toolchain-source-delta-v1.json": "acbf9541f99c11a5f9c8c02619444e7dd82a96148fe5056851d689737403075b",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v14.json": "7af471719c35556563e264eefa2eba368af73cbbdb260167a46ae2e1279bbe9f",
     "docs/rendezvous/watch-widget-receipt-restoration-source-delta-v1.json": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
-    "docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21"
+    "docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
+    "docs/rendezvous/widget-first-key-successor-source-delta-v1.json": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b"
   },
   "schema_version": 1,
   "secret_names": [
@@ -492,7 +493,7 @@
     "migrations/0016_native_installation_apple_key.sql": "58424fc807c75c7e91c41abb68e2cf5331c6e4b650c615474861d2eaa75dac5b",
     "migrations/0017_native_installation_role_challenges.sql": "9cba75a3c56b6d8d65c75f76315ca478651b10f43bffb95c1a42a449a48f439a",
     "src/native-push/first-key-apple.ts": "4692225e40de7a60d8f15168a4e8b54af30af4cd99ace4143ccb5a5986b4bb3e",
-    "src/native-push/first-key-service.ts": "b4f8ef535e9e99fc68457f84d5e3efc8f30d17385ee192f1480e2c5479a4af9d",
+    "src/native-push/first-key-service.ts": "37f9e245c46789c05955b1b84ac7ed8ef03c04ef62464b7721273c5e538ecc95",
     "src/native-push/first-key-wire.ts": "0f730351413a2623a61cdfa0225bbb7bd7a7a78fc37b9e0a73d0c2326b759620",
     "src/native-push/installation-dispatch.ts": "425399b686d254cda97f2279dfc14436780f0a55142fc69e4a1caac8227534c4",
     "src/native-push/installation-first-key.ts": "4d4d0776c00de89ab735334c0a3c7607ae699f1d8f9289c74c5c111b57f46fed",
@@ -739,7 +740,8 @@
     "relay_renewal_failure_phases_delta_sha256": "ffb27c0584b7ec02dfb5ac344acf822b36613e93acafcfa48897394ab11331f3",
     "wrangler_41731_toolchain_delta_sha256": "acbf9541f99c11a5f9c8c02619444e7dd82a96148fe5056851d689737403075b",
     "watch_widget_receipt_delta_sha256": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
-    "expired_apple_evidence_recovery_delta_sha256": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21"
+    "expired_apple_evidence_recovery_delta_sha256": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
+    "widget_first_key_successor_delta_sha256": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "scope": "WIDGET_FIRST_KEY_SUCCESSOR_SOURCE_ONLY",
+  "base_source": "62e68e095cce47ea5771725c78efbbe5e942675c",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "d7ec9254acd2b3a3057ee699b2a1e913661ca1e597e5fcaa693e43515c93d6bf",
+  "effective_source_map_sha256": "c7216094cb665e6b756d8ac420e1efcb8dba698b198786b7119fdf56a5487d41",
+  "changes": {
+    "src/native-push/first-key-service.ts": {
+      "before": "b4f8ef535e9e99fc68457f84d5e3efc8f30d17385ee192f1480e2c5479a4af9d",
+      "after": "37f9e245c46789c05955b1b84ac7ed8ef03c04ef62464b7721273c5e538ecc95",
+      "revert": [
+        {
+          "offset": 13329,
+          "remove": 1224,
+          "restore": ""
+        },
+        {
+          "offset": 15899,
+          "remove": 50,
+          "restore": ""
+        },
+        {
+          "offset": 16190,
+          "remove": 201,
+          "restore": "\t\t\t\t...credentialValues(credential), ...retirementValues(credential, original.pair_binding), decisionExpiry, ...guard.values).run();\n"
+        },
+        {
+          "offset": 19645,
+          "remove": 160,
+          "restore": "\t\t\tAND NOT EXISTS (SELECT 1 FROM ${keysTable} WHERE ${production ? \"credential_id = ? AND \" : \"\"}pair_binding = ? AND receipt IS NOT NULL) AND ${guard.sql}\n"
+        },
+        {
+          "offset": 20435,
+          "remove": 176,
+          "restore": "\t\t\t...activeValues(credential, original.operation_id), saved.challenge, decisionExpiry, ...(production ? [credential.id] : []), original.pair_binding,\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "65767ad7518650055e85ce5073ed74a3dd841d77a7fccb3bd7d57c1e1bcd8ea3",
+      "after": "a4ca0db17453cf7eae4a2dd1bdb80edf5e66f18961885ff0fafc3c93b0fc64ef",
+      "revert": [
+        {
+          "offset": 45753,
+          "remove": 631,
+          "restore": ""
+        },
+        {
+          "offset": 56902,
+          "remove": 511,
+          "restore": ""
+        }
+      ]
+    }
+  }
+}

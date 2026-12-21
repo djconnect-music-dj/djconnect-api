@@ -10,6 +10,7 @@ import native from "../migrations/0014_native_installation_publisher.sql?raw";
 import roles from "../migrations/0015_native_installation_surface_roles.sql?raw";
 import apple from "../migrations/0016_native_installation_apple_key.sql?raw";
 import unique from "../migrations/0018_native_installation_unique_apple_identity.sql?raw";
+import successor from "../migrations/0047_native_installation_expired_first_key_successor.sql?raw";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {canonical} from "../src/surface-push/wire";
@@ -30,7 +31,7 @@ vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs",async
 }));
 const db=env.DB,origin="https://api.djconnect.dev",prefix="/v1/push/native/key/";
 beforeAll(async()=>{
- const schema=[credentials,surface,delegations,native,roles,apple,unique].join("\n");
+ const schema=[credentials,surface,delegations,native,roles,apple,unique,successor].join("\n");
  const triggers=schema.match(/CREATE TRIGGER[\s\S]*?END;/g)??[];
  for(const sql of schema.replace(/CREATE TRIGGER[\s\S]*?END;/g,"").replace(/^--.*$/gm,"").split(";").map(s=>s.trim()).filter(Boolean))await db.prepare(sql).run();
  for(const sql of triggers)await db.prepare(sql).run();
@@ -42,12 +43,13 @@ beforeEach(async()=>{
  kernel.spki=base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",actualKey.publicKey)));
  kernel.keyId=base64Encode(new Uint8Array(await crypto.subtle.digest("SHA-256",await crypto.subtle.exportKey("raw",actualKey.publicKey))));
 });
-async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false, coreClockOffsetMs=0){
- const credential=await issueInstallToken(db,{ha_install_id:"MODEL_ACK_STORAGE_BOUNDARY"});
- const key=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
+async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false, coreClockOffsetMs=0,
+ previous?: {credential: Awaited<ReturnType<typeof issueInstallToken>>; key: CryptoKeyPair}, operation="model-native-operation"){
+ const credential=previous?.credential ?? await issueInstallToken(db,{ha_install_id:"MODEL_ACK_STORAGE_BOUNDARY"});
+ const key=previous?.key ?? await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
  const spki=new Uint8Array(await crypto.subtle.exportKey("spki",key.publicKey));
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",spki)),b=>b.toString(16).padStart(2,"0")).join("");
- const original={contract_version:1 as const,operation_id:"model-native-operation",pairing_generation:"model-original-pair",
+ const original={contract_version:1 as const,operation_id:operation,pairing_generation:"model-original-pair",
   pair_binding:"1".repeat(64),owner_binding:"2".repeat(64),device_binding:"3".repeat(64),core_key_thumbprint:hash};
  if(composedInstallation){
   const publication=await createInstallationPublisher(db,origin,()=>true)(new Request(origin+installationPrefix+"publisher/operation",{
@@ -78,7 +80,7 @@ async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false
  const body={...original,...challenge,core_public_key_spki_b64:base64Encode(spki),
   core_signature_b64url:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,transcript)),
   apple_proof:{kind:"attestation",key_id_b64:kernel.keyId,proof_b64:"AA=="}};
- return {credential,handler,request,authorizedRequest,body,challenge,challengeRequest};
+ return {credential,key,handler,request,authorizedRequest,body,challenge,challengeRequest};
 }
 it("MODEL kernel boundary: copies exact original evidence bounds into the same winning receipt and native-key row",async()=>{
  const x=await prepared(),response=await x.handler(x.request("register",x.body));
@@ -185,4 +187,41 @@ it.each(["key-id","spki"])("MODEL adversarial metadata: existing %s alone preven
  else kernel.keyId=btoa("1".repeat(32));
  const second=await prepared();expect((await second.handler(second.request("register",second.body))).status).toBe(409);
  expect(await db.prepare("SELECT count(*) FROM native_installation_first_key WHERE receipt IS NOT NULL").first("count(*)")).toBe(1);
+});
+
+it("MODEL kernel boundary: expired first key is retired only by the verified same-pair successor", async () => {
+ const original = await prepared(undefined, true);
+ const ack = await original.handler(await original.authorizedRequest("register", original.body, original.challenge.expires_at_ms));
+ expect(ack.status).toBe(200);
+ const previousReceipt = await ack.json();
+ const { contract_version, pairing_generation, pair_binding, owner_binding, device_binding, core_key_thumbprint } = original.body;
+ const liveCandidate = {contract_version,pairing_generation,pair_binding,owner_binding,device_binding,core_key_thumbprint,
+  operation_id:"live-predecessor"};
+ const issue = async (input: typeof liveCandidate) => {
+  const request = await original.authorizedRequest("challenge", input, null);
+  const witness = JSON.parse(request.headers.get("x-djc-first-key-currentness")!);
+  request.headers.set("x-djc-first-key-currentness", canonical({...witness, operation_id:input.operation_id}));
+  return original.handler(request);
+ };
+ const publication = await createInstallationPublisher(db,origin,()=>true)(new Request(origin+installationPrefix+"publisher/operation",{
+  method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+original.credential.token},
+  body:canonical({...liveCandidate,install_credential_id:original.credential.id,request_expires_at_ms:Date.now()+60_000,consent_revision:1}),
+ }));
+ expect(publication.status).toBe(200);
+ expect((await issue(liveCandidate)).status).toBe(409);
+
+ await db.prepare("UPDATE native_installation_first_key SET apple_status_expires_at_ms=? WHERE operation_id=?")
+  .bind(Date.now()-1000,original.challenge.operation_id).run();
+ const freshAppleKey = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
+ kernel.spki = base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",freshAppleKey.publicKey)));
+ kernel.keyId = base64Encode(new Uint8Array(await crypto.subtle.digest("SHA-256",await crypto.subtle.exportKey("raw",freshAppleKey.publicKey))));
+ const next = await prepared(undefined, true, 0, original, "expired-predecessor");
+ const before = await db.prepare("SELECT retired FROM native_installation_first_key WHERE operation_id=?").bind(original.challenge.operation_id).first("retired");
+ expect(before).toBe(0);
+ const proof = await next.handler(await next.authorizedRequest("register",next.body,next.challenge.expires_at_ms));
+ expect(proof.status).toBe(200);
+ const rows = await db.prepare("SELECT operation_id,retired,receipt FROM native_installation_first_key WHERE receipt IS NOT NULL ORDER BY retired")
+  .all<{operation_id:string;retired:number;receipt:string}>();
+ expect(rows.results.map(row=>[row.operation_id,row.retired])).toEqual([[next.challenge.operation_id,0],[original.challenge.operation_id,1]]);
+ expect(JSON.parse(rows.results[1].receipt)).toEqual(previousReceipt);
 });
