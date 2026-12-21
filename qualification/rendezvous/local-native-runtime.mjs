@@ -1178,6 +1178,26 @@ async function wrangler41731ToolchainLayer(){
   sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
  return delta;
 }
+const expiredAppleEvidenceRecoveryPath='docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json';
+const expiredAppleEvidenceRecoveryPin='90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21';
+const expiredAppleEvidenceRecoverySources=["src/native-push/paired-transport.ts"];
+const expiredAppleEvidenceRecoveryReference='scripts/test_rendezvous_deployment_plan.py';
+async function expiredAppleEvidenceRecoveryLayer(){
+ const bytes=await readFile(join(repo,expiredAppleEvidenceRecoveryPath));
+ need(sha(bytes)===expiredAppleEvidenceRecoveryPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='EXPIRED_APPLE_EVIDENCE_RECOVERY_SOURCE_ONLY'&&
+  delta.base_source==='d7b12add879f00217244441091e828bd9925689d'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,expiredAppleEvidenceRecoverySources)&&
+  sameKeys(delta.reference_changes,[expiredAppleEvidenceRecoveryReference]));
+ return delta;
+}
+async function readBeforeExpiredAppleEvidenceRecovery(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(!expiredAppleEvidenceRecoverySources.includes(name)&&name!==expiredAppleEvidenceRecoveryReference)return bytes;
+ return wrangler4164Previous(name,bytes,delta??await expiredAppleEvidenceRecoveryLayer());
+}
+
 const watchWidgetReceiptPath='docs/rendezvous/watch-widget-receipt-restoration-source-delta-v1.json';
 const watchWidgetReceiptPin='b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d';
 const watchWidgetReceiptSources=["src/native-push/first-key-service.ts", "src/native-push/paired-transport.ts"];
@@ -1193,7 +1213,7 @@ async function watchWidgetReceiptLayer(){
  return delta;
 }
 async function readBeforeWatchWidgetReceipt(name,delta){
- const bytes=await readFile(join(repo,name));
+ const bytes=await readBeforeExpiredAppleEvidenceRecovery(name);
  if(!watchWidgetReceiptSources.includes(name)&&name!==watchWidgetReceiptReference)return bytes;
  return wrangler4164Previous(name,bytes,delta??await watchWidgetReceiptLayer());
 }
@@ -1746,6 +1766,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const expiredRecovery=await expiredAppleEvidenceRecoveryLayer();
+ need(plan.reference_hashes[expiredAppleEvidenceRecoveryPath]===expiredAppleEvidenceRecoveryPin&&
+  plan.source_provenance.expired_apple_evidence_recovery_delta_sha256===expiredAppleEvidenceRecoveryPin&&
+  mapHash(plan.source_hashes)===expiredRecovery.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(expiredRecovery[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeExpiredAppleEvidenceRecovery(name,expiredRecovery))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[expiredAppleEvidenceRecoveryPath];
+ need(mapHash(plan.source_hashes)===expiredRecovery.baseline_source_map_sha256);
  const watchRestore=await watchWidgetReceiptLayer();
  need(plan.reference_hashes[watchWidgetReceiptPath]===watchWidgetReceiptPin&&
   plan.source_provenance.watch_widget_receipt_delta_sha256===watchWidgetReceiptPin&&
