@@ -3637,6 +3637,36 @@ def wrangler_41731_toolchain_delta():
     return delta
 
 
+WATCH_WIDGET_RECEIPT_PATH = 'docs/rendezvous/watch-widget-receipt-restoration-source-delta-v1.json'
+WATCH_WIDGET_RECEIPT_PIN = 'b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d'
+WATCH_WIDGET_RECEIPT_SOURCES = ('src/native-push/first-key-service.ts', 'src/native-push/paired-transport.ts')
+WATCH_WIDGET_RECEIPT_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['watch_widget_receipt_delta_sha256'] = WATCH_WIDGET_RECEIPT_PIN
+
+
+def watch_widget_receipt_delta():
+    delta = pinned_working_proof(WATCH_WIDGET_RECEIPT_PATH, WATCH_WIDGET_RECEIPT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'WATCH_WIDGET_RECEIPT_RESTORATION_SOURCE_ONLY'
+            and delta['base_source'] == '0f47bd64fafec37404f4cfd977e00b4554777ec8'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(WATCH_WIDGET_RECEIPT_SOURCES)
+            and set(delta['reference_changes']) == {WATCH_WIDGET_RECEIPT_REFERENCE})
+    return delta
+
+
+def read_before_watch_widget_receipt(name):
+    raw = safe_path(name).read_bytes()
+    if name not in WATCH_WIDGET_RECEIPT_SOURCES + (WATCH_WIDGET_RECEIPT_REFERENCE,):
+        return raw
+    delta = watch_widget_receipt_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+
 RELAY_RENEWAL_FAILURE_PHASES_PATH = 'docs/rendezvous/relay-renewal-failure-phases-source-delta-v1.json'
 RELAY_RENEWAL_FAILURE_PHASES_PIN = 'ffb27c0584b7ec02dfb5ac344acf822b36613e93acafcfa48897394ab11331f3'
 RELAY_RENEWAL_FAILURE_PHASES_SOURCE = 'src/native-push/paired-transport.ts'
@@ -3659,7 +3689,7 @@ def relay_renewal_failure_phases_delta():
 
 
 def read_before_relay_renewal_failure_phases(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_watch_widget_receipt(name)
     if name not in (RELAY_RENEWAL_FAILURE_PHASES_SOURCE, RELAY_RENEWAL_FAILURE_PHASES_REFERENCE):
         return raw
     delta = relay_renewal_failure_phases_delta()
@@ -4865,6 +4895,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[RELAY_RENEWAL_FAILURE_PHASES_PATH] = RELAY_RENEWAL_FAILURE_PHASES_PIN
+    delta = watch_widget_receipt_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_watch_widget_receipt(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[WATCH_WIDGET_RECEIPT_PATH] = WATCH_WIDGET_RECEIPT_PIN
     return sources, refs
 
 

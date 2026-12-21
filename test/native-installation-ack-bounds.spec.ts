@@ -42,7 +42,7 @@ beforeEach(async()=>{
  kernel.spki=base64Encode(new Uint8Array(await crypto.subtle.exportKey("spki",actualKey.publicKey)));
  kernel.keyId=base64Encode(new Uint8Array(await crypto.subtle.digest("SHA-256",await crypto.subtle.exportKey("raw",actualKey.publicKey))));
 });
-async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false){
+async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false, coreClockOffsetMs=0){
  const credential=await issueInstallToken(db,{ha_install_id:"MODEL_ACK_STORAGE_BOUNDARY"});
  const key=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
  const spki=new Uint8Array(await crypto.subtle.exportKey("spki",key.publicKey));
@@ -63,8 +63,8 @@ async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false
  },undefined,"installation");
  const request=(action:string,body:unknown)=>new Request(origin+prefix+action,{method:"POST",headers:{
   "content-type":"application/json",authorization:"Bearer "+credential.token},body:canonical(body)});
- const authorizedRequest=async(action:string,body:unknown,operationExpiry:number|null)=>{
-  const now=Date.now();
+ const authorizedRequest=async(action:string,body:unknown,operationExpiry:number|null,
+  now=Date.now()+coreClockOffsetMs)=>{
   const outgoing=request(action,body);
   outgoing.headers.set("x-djc-first-key-currentness",canonical({...original,api_audience:installationFirstKeyAudience,
    action,decision_id:crypto.randomUUID(),install_credential_id:credential.id,request_sha256:await sha256Hex(canonical(body)),
@@ -78,7 +78,7 @@ async function prepared(afterPair?:()=>Promise<void>, composedInstallation=false
  const body={...original,...challenge,core_public_key_spki_b64:base64Encode(spki),
   core_signature_b64url:base64Url(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key.privateKey,transcript)),
   apple_proof:{kind:"attestation",key_id_b64:kernel.keyId,proof_b64:"AA=="}};
- return {credential,handler,request,authorizedRequest,body,challenge};
+ return {credential,handler,request,authorizedRequest,body,challenge,challengeRequest};
 }
 it("MODEL kernel boundary: copies exact original evidence bounds into the same winning receipt and native-key row",async()=>{
  const x=await prepared(),response=await x.handler(x.request("register",x.body));
@@ -98,6 +98,30 @@ it("MODEL kernel boundary: fresh installation composition passes no historical i
  const x=await prepared(undefined,true);
  expect((await x.handler(await x.authorizedRequest("register",x.body,x.challenge.expires_at_ms))).status).toBe(200);
  expect(kernel.issuanceWindows).toEqual([undefined]);
+});
+it("caps the protected first-key challenge at the authenticated Core issue time", async () => {
+ const x = await prepared(undefined, true, -250);
+ const decision = JSON.parse(x.challengeRequest.headers.get("x-djc-first-key-currentness")!);
+ expect(x.challenge.expires_at_ms).toBe(decision.issued_at_ms + 120_000);
+});
+it("caps the protected status nonce using only an authorized Core issue time", async () => {
+ const x = await prepared(undefined, true, -250);
+ const registration = await x.handler(await x.authorizedRequest("register", x.body, x.challenge.expires_at_ms));
+ expect(registration.status).toBe(200);
+ const {transcript_sha256} = await registration.json<{transcript_sha256: string}>();
+ const query = {contract_version: 1, operation_id: x.challenge.operation_id,
+  api_installation_id: x.challenge.api_installation_id, transcript_sha256};
+ const future = await x.authorizedRequest("status/challenge", query, x.challenge.expires_at_ms, Date.now() + 5_000);
+ expect((await x.handler(future)).status).toBe(403);
+ expect(await db.prepare("SELECT status_nonce_id FROM native_installation_first_key").first("status_nonce_id")).toBeNull();
+ const request = await x.authorizedRequest("status/challenge", query, x.challenge.expires_at_ms);
+ const decision = JSON.parse(request.headers.get("x-djc-first-key-currentness")!);
+ const response = await x.handler(request);
+ expect(response.status).toBe(200);
+ const issued = await response.json<{status_nonce_expires_at_ms: number}>();
+ expect(issued.status_nonce_expires_at_ms).toBe(decision.issued_at_ms + 15_000);
+ const second = await x.authorizedRequest("status/challenge", query, x.challenge.expires_at_ms, Date.now() - 500);
+ expect(await (await x.handler(second)).json()).toEqual(issued);
 });
 it("caller-supplied evidence deadlines cannot enter the registered receipt",async()=>{
  const x=await prepared();
