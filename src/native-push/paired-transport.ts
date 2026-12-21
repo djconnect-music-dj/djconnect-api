@@ -41,6 +41,13 @@ const profileFields = (profile: unknown) => profile === projectMacAttestationPro
 const pairReleaseSQL = (macEnabled: boolean,authority?:string) => macEnabled
  ? `((json_extract(p.original_json,'$.client_type')='ios' AND ${pairedMobileReleaseEligibilitySQL(authority)})
   OR ${ordinaryMacPairedEligibilitySQL(authority)})` : pairedMobileReleaseEligibilitySQL(authority);
+// Only a previously verified receipt at its retained Apple deadline is
+// replaceable. A missing record or shorter certificate-status lease is stale.
+const expiredAppleEvidence = `p.receipt_json IS NOT NULL AND EXISTS(
+ SELECT 1 FROM native_paired_transport_apple_status s
+ WHERE s.credential_id=p.credential_id AND s.operation_id=p.operation_id
+  AND p.evidence_expires_at_ms<=s.apple_evidence_expires_at_ms
+  AND s.apple_evidence_expires_at_ms<=${nowSQL})`;
 const originalGuard = "credential_id=? AND credential_hash=? AND ha_install_id=? AND operation_id=? AND retired=0";
 const originalFields = ["version", "operation_id", "pairing_generation", "pair_binding", "owner_binding",
  "device_binding", "core_key_thumbprint", "client_type", "apns_environment"] as const;
@@ -175,6 +182,13 @@ export function pairedTransportRestoreBytes(operation: string, pairBinding: stri
  ])));
 }
 
+export function pairedTransportRecoveryBytes(operation: string, predecessor: string, pairBinding: string): Uint8Array<ArrayBuffer> {
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-INSTALLATION-PAIRED-TRANSPORT-RECOVER-EXPIRED-V1", "POST", pairedTransportPrefix + "challenge",
+  operation,predecessor,pairBinding,
+ ])));
+}
+
 function decodeBase64(value: unknown, maxBytes: number): Uint8Array<ArrayBuffer> {
  need(typeof value === "string" && value.length <= Math.ceil(maxBytes / 3) * 4);
  let decoded: string;
@@ -216,7 +230,10 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    const input = await readFirstKeyBody(request, action === "register" || restore ? 16_384 : 4096, true);
    const hasProfile = typeof input === "object" && input !== null && Object.hasOwn(input,"attestation_profile");
    const profileExtension = hasProfile ? ["attestation_profile"] : [];
-   closed(input, action === "challenge" ? [...originalFields,...profileExtension]
+   const recoversExpiredEvidence = action === "challenge" && typeof input === "object" && input !== null &&
+    Object.hasOwn(input,"expired_predecessor_id");
+   closed(input, action === "challenge" ? [...originalFields,...profileExtension,
+    ...(recoversExpiredEvidence ? ["expired_predecessor_id","expired_predecessor_signature_b64url"] : [])]
     : action === "status" ? ["version","operation_id","pair_binding",...profileExtension]
     : action === "retire" ? ["version", "operation_id", "pair_binding"]
     : action === "renew" ? ["version", "operation_id", "pair_binding", "previous_evidence_expires_at_ms", "core_signature_b64url"]
@@ -247,8 +264,14 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const catalog = await db.prepare(`SELECT 1 ${selectedCatalog} LIMIT 1`).bind(input.apns_environment).first();
     need(catalog && live(), "native_transport_apple_policy_unavailable", 503);
     const applePolicyHash = await sha256Hex(canonical(target.apple));
-    const original = canonical(input);
-    const {operation_id: _operation, ...paired} = input;
+    const {expired_predecessor_id: predecessor, expired_predecessor_signature_b64url: recoveryProof,
+     ...registration} = input;
+    if (recoversExpiredEvidence) {
+     id(predecessor);
+     need(input.client_type === "ios" && predecessor !== input.operation_id);
+    }
+    const original = canonical(registration);
+    const {operation_id: _operation, ...paired} = registration;
     const pairedJSON = canonical(paired);
     const pair = [...principal, input.pair_binding, input.pairing_generation];
     const pairSQL = "credential_id=? AND credential_hash=? AND ha_install_id=? AND pair_binding=? AND pairing_generation=?";
@@ -257,34 +280,68 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
      ha_install_id: credential.ha_install_id, install_credential_id: credential.id,
      challenge_id: crypto.randomUUID(), challenge_nonce: base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),
      expires_at_ms: expiry,...profileFields(input.attestation_profile)});
-    await db.batch([
-     db.prepare(`UPDATE native_paired_transport_originals SET retired=1,retirement_reason='expired'
+    const expiredPredecessor = `p.operation_id=? AND ${pairSQL} AND json_remove(p.original_json,'$.operation_id')=?
+     AND p.apple_policy_sha256=? AND ${activeCatalogPair} AND ${expiredAppleEvidence}`;
+    const predecessorScope = [predecessor,...pair,pairedJSON,applePolicyHash];
+    let recoveryParameters: unknown[] = [];
+    let requiresRetiredPredecessor = "";
+    const retirements = [];
+    if (recoversExpiredEvidence) {
+     const previous = await db.prepare(`SELECT p.core_public_spki FROM native_paired_transport_originals p
+      WHERE ${expiredPredecessor} AND (p.retired=0 OR p.retirement_reason='expired') AND ${active}`)
+      .bind(...predecessorScope,...principal).first<{core_public_spki:string|null}>();
+     need(previous?.core_public_spki && live(), "native_transport_original_conflict",409);
+     const spki=decodeBase64(previous.core_public_spki,91);
+     need(spki.length===91,"native_transport_core_proof_required",403);
+     const key=await crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+     need(typeof recoveryProof === "string");
+     const signature=Uint8Array.from(bytes(recoveryProof,64));
+     id(predecessor);
+     hex(input.pair_binding);
+     need(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,
+      pairedTransportRecoveryBytes(input.operation_id,predecessor,input.pair_binding)) && live(),
+      "native_transport_core_proof_required",403);
+     const verifiedPredecessor = expiredPredecessor + " AND p.core_public_spki=?";
+     recoveryParameters = [...predecessorScope,previous.core_public_spki];
+     retirements.push(db.prepare(`UPDATE native_paired_transport_originals AS p SET retired=1,retirement_reason='expired'
+       WHERE ${verifiedPredecessor} AND p.retired=0 AND ${active}`).bind(...recoveryParameters,...principal));
+     requiresRetiredPredecessor = `AND EXISTS(SELECT 1 FROM native_paired_transport_originals p
+       WHERE ${verifiedPredecessor} AND p.retired=1 AND p.retirement_reason='expired')`;
+    }
+    retirements.push(db.prepare(`UPDATE native_paired_transport_originals SET retired=1,retirement_reason='expired'
       WHERE ${pairSQL} AND retired=0 AND json_remove(original_json,'$.operation_id')=? AND ${active}
-      AND receipt_json IS NULL AND challenge_expires_at_ms<=${nowSQL}`)
-      .bind(...pair,pairedJSON,...principal),
+       AND receipt_json IS NULL AND challenge_expires_at_ms<=${nowSQL} ${requiresRetiredPredecessor}`)
+      .bind(...pair,pairedJSON,...principal,...recoveryParameters));
+    await db.batch([
+     ...retirements,
      db.prepare(`INSERT INTO native_paired_transport_originals
       (credential_id,credential_hash,ha_install_id,operation_id,pairing_generation,pair_binding,original_json,challenge_json,
        challenge_expires_at_ms,apple_policy_sha256)
       SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${active} AND ?>${nowSQL} AND ${catalogAvailable}
+       ${requiresRetiredPredecessor}
        AND NOT EXISTS(SELECT 1 FROM native_paired_transport_originals WHERE ${pairSQL}
          AND (retirement_reason='withdrawn' OR json_remove(original_json,'$.operation_id')<>?))
        AND ((SELECT count(*) FROM native_paired_transport_originals WHERE credential_id=? AND retired=0)<64
         OR EXISTS(SELECT 1 FROM native_paired_transport_originals WHERE credential_id=? AND operation_id=? AND retired=0))
       ON CONFLICT DO NOTHING`).bind(...scope,input.pairing_generation,input.pair_binding,original,challenge,expiry,applePolicyHash,
-       ...principal,expiry,input.apns_environment,...pair,pairedJSON,credential.id,credential.id,input.operation_id),
+       ...principal,expiry,input.apns_environment,...recoveryParameters,...pair,pairedJSON,credential.id,credential.id,input.operation_id),
     ]);
     const row = await db.prepare(`SELECT challenge_json,challenge_expires_at_ms FROM native_paired_transport_originals
      WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND challenge_expires_at_ms>${nowSQL}
-      AND original_json=? AND apple_policy_sha256=? AND ${catalogAvailable}`).bind(...scope,...principal,original,applePolicyHash,input.apns_environment).first<OriginalRow>();
+      AND original_json=? AND apple_policy_sha256=? AND ${catalogAvailable} ${requiresRetiredPredecessor}`)
+      .bind(...scope,...principal,original,applePolicyHash,input.apns_environment,...recoveryParameters).first<OriginalRow>();
     need(row && live() && Date.now() < row.challenge_expires_at_ms, "native_transport_original_conflict", 409);
     return Response.json(JSON.parse(row.challenge_json), {headers: responseHeaders});
    }
 
    if (action === "status") {
     hex(input.pair_binding);
+    const contract = request.headers.get("X-DJConnect-Paired-Transport-Status");
     const row = await db.prepare(`SELECT CASE WHEN p.operation_id IS NULL THEN 'absent' WHEN p.retirement_reason='withdrawn' THEN 'retired'
       WHEN ?=1 AND p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}
        AND (p.retired=0 OR p.retirement_reason='expired') THEN 'expired_unregistered'
+      WHEN ?=1 AND json_extract(p.original_json,'$.client_type')='ios' AND ${activeCatalogPair}
+       AND ${expiredAppleEvidence} THEN 'expired_apple_evidence'
       WHEN p.retired=1 OR (p.receipt_json IS NULL AND p.challenge_expires_at_ms<=${nowSQL}) THEN 'expired'
       WHEN p.receipt_json IS NULL THEN 'pending'
       WHEN p.evidence_expires_at_ms IS NULL OR p.evidence_expires_at_ms<=${nowSQL}
@@ -294,7 +351,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
       AND p.ha_install_id=t.ha_install_id AND p.operation_id=? AND p.pair_binding=?
       AND json_extract(p.original_json,'$.attestation_profile') IS ?
      WHERE t.id=? AND t.token_hash=? AND t.ha_install_id=? AND t.disabled=0`)
-     .bind(request.headers.get("X-DJConnect-Paired-Transport-Status") === "2" ? 1 : 0,
+     .bind(contract === "2" || contract === "3" ? 1 : 0, contract === "3" ? 1 : 0,
       input.operation_id,input.pair_binding,input.attestation_profile ?? null,...principal).first<{state:string;expires_at_ms:number|null}>();
     need(row && live(), "native_transport_original_conflict", 409);
     return Response.json({version:1,state:row.state,expires_at_ms:row.expires_at_ms,...profileFields(input.attestation_profile)},{headers:responseHeaders});
