@@ -1,0 +1,94 @@
+{
+  "activation_allowed": false,
+  "base_source": "d7b12add879f00217244441091e828bd9925689d",
+  "baseline_source_map_sha256": "297f8f2028fc111005af77777b3dcedc56bc9e6fe309e1a8d7dc676dfacb627e",
+  "changes": {
+    "src/native-push/paired-transport.ts": {
+      "after": "1f1714386476ff5d9d26d03fdcf9a1f84feaa11ab65cc1072edf14194f479cb0",
+      "before": "113384a7325bf62b7275fedc4a8ed813f4ac36c7ae19c2a526311b9d5cc3efda",
+      "revert": [
+        {
+          "offset": 3367,
+          "remove": 461,
+          "restore": ""
+        },
+        {
+          "offset": 11991,
+          "remove": 344,
+          "restore": ""
+        },
+        {
+          "offset": 14850,
+          "remove": 348,
+          "restore": "   closed(input, action === \"challenge\" ? [...originalFields,...profileExtension]\n"
+        },
+        {
+          "offset": 17439,
+          "remove": 383,
+          "restore": "    const original = canonical(input);\n    const {operation_id: _operation, ...paired} = input;\n"
+        },
+        {
+          "offset": 18475,
+          "remove": 2149,
+          "restore": "    await db.batch([\n     db.prepare(`UPDATE native_paired_transport_originals SET retired=1,retirement_reason='expired'\n"
+        },
+        {
+          "offset": 20725,
+          "remove": 214,
+          "restore": "      AND receipt_json IS NULL AND challenge_expires_at_ms<=${nowSQL}`)\n      .bind(...pair,pairedJSON,...principal),\n"
+        },
+        {
+          "offset": 21269,
+          "remove": 37,
+          "restore": ""
+        },
+        {
+          "offset": 21852,
+          "remove": 140,
+          "restore": "       ...principal,expiry,input.apns_environment,...pair,pairedJSON,credential.id,credential.id,input.operation_id),\n"
+        },
+        {
+          "offset": 22224,
+          "remove": 235,
+          "restore": "      AND original_json=? AND apple_policy_sha256=? AND ${catalogAvailable}`).bind(...scope,...principal,original,applePolicyHash,input.apns_environment).first<OriginalRow>();\n"
+        },
+        {
+          "offset": 22722,
+          "remove": 81,
+          "restore": ""
+        },
+        {
+          "offset": 23112,
+          "remove": 161,
+          "restore": ""
+        },
+        {
+          "offset": 24070,
+          "remove": 83,
+          "restore": "     .bind(request.headers.get(\"X-DJConnect-Paired-Transport-Status\") === \"2\" ? 1 : 0,\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "d7ec9254acd2b3a3057ee699b2a1e913661ca1e597e5fcaa693e43515c93d6bf",
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "after": "65767ad7518650055e85ce5073ed74a3dd841d77a7fccb3bd7d57c1e1bcd8ea3",
+      "before": "803b542c6729dac6a938a565d2d258192259655bf7568e60b5906e642d7d40a3",
+      "revert": [
+        {
+          "offset": 45097,
+          "remove": 656,
+          "restore": ""
+        },
+        {
+          "offset": 56271,
+          "remove": 516,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "schema_version": 1,
+  "scope": "EXPIRED_APPLE_EVIDENCE_RECOVERY_SOURCE_ONLY"
+}

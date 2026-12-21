@@ -601,6 +601,15 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_watch_widget_receipt(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
+            expired_recovery = v.expired_apple_evidence_recovery_delta()
+            pinned[v.EXPIRED_APPLE_EVIDENCE_RECOVERY_PATH] = v.EXPIRED_APPLE_EVIDENCE_RECOVERY_PIN
+            broker_files.append(v.EXPIRED_APPLE_EVIDENCE_RECOVERY_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in expired_recovery[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_expired_apple_evidence_recovery(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -758,6 +767,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        expired_recovery = v.expired_apple_evidence_recovery_delta()
+        self.assertIs(expired_recovery['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), expired_recovery['effective_source_map_sha256'])
+        for name, change in expired_recovery['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), expired_recovery['baseline_source_map_sha256'])
         watch_restore = v.watch_widget_receipt_delta()
         self.assertIs(watch_restore['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), watch_restore['effective_source_map_sha256'])
