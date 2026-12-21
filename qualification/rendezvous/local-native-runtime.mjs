@@ -1178,8 +1178,27 @@ async function wrangler41731ToolchainLayer(){
   sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
  return delta;
 }
+const relayRenewalFailurePhasesPath='docs/rendezvous/relay-renewal-failure-phases-source-delta-v1.json';
+const relayRenewalFailurePhasesPin='ffb27c0584b7ec02dfb5ac344acf822b36613e93acafcfa48897394ab11331f3';
+const relayRenewalFailurePhasesSource='src/native-push/paired-transport.ts';
+const relayRenewalFailurePhasesReference='scripts/test_rendezvous_deployment_plan.py';
+async function relayRenewalFailurePhasesLayer(){
+ const bytes=await readFile(join(repo,relayRenewalFailurePhasesPath));
+ need(sha(bytes)===relayRenewalFailurePhasesPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='RELAY_RENEWAL_FAILURE_PHASES_SOURCE_ONLY'&&
+  delta.base_source==='efb69051d58e8b0e3cffca5ed982e9eb74c54642'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,[relayRenewalFailurePhasesSource])&&
+  sameKeys(delta.reference_changes,[relayRenewalFailurePhasesReference]));
+ return delta;
+}
+async function readBeforeRelayRenewalFailurePhases(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(name!==relayRenewalFailurePhasesSource&&name!==relayRenewalFailurePhasesReference)return bytes;
+ return wrangler4164Previous(name,bytes,delta??await relayRenewalFailurePhasesLayer());
+}
 async function readBeforeWrangler41731Toolchain(name,delta){
- return wrangler4164Previous(name,await readFile(join(repo,name)),delta??await wrangler41731ToolchainLayer());
+ return wrangler4164Previous(name,await readBeforeRelayRenewalFailurePhases(name),delta??await wrangler41731ToolchainLayer());
 }
 async function readBeforeViteToolchain(name,delta){
  return wrangler4164Previous(name,await readBeforeWranglerToolchain(name),delta??await viteToolchainLayer());
@@ -1707,6 +1726,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const relayRenewalPhases=await relayRenewalFailurePhasesLayer();
+ need(plan.reference_hashes[relayRenewalFailurePhasesPath]===relayRenewalFailurePhasesPin&&
+  plan.source_provenance.relay_renewal_failure_phases_delta_sha256===relayRenewalFailurePhasesPin&&
+  mapHash(plan.source_hashes)===relayRenewalPhases.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(relayRenewalPhases[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeRelayRenewalFailurePhases(name,relayRenewalPhases))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[relayRenewalFailurePhasesPath];
+ need(mapHash(plan.source_hashes)===relayRenewalPhases.baseline_source_map_sha256);
  const nextWranglerRefresh=await wrangler41731ToolchainLayer();
  need(plan.reference_hashes[wrangler41731ToolchainPath]===wrangler41731ToolchainPin&&
   plan.source_provenance.wrangler_41731_toolchain_delta_sha256===wrangler41731ToolchainPin&&

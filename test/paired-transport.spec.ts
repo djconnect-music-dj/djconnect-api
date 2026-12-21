@@ -260,21 +260,35 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
    ...select,previous_evidence_expires_at_ms:expiry,core_signature_b64url:base64Url(
     await crypto.subtle.sign(signatureAlgorithm,key,pairedTransportRenewalBytes(operation,binding,expiry))),
   });
-  expect((await post("renew",await renewal(initialExpiry))).status).toBe(409);
+  const failureAt = async (input: unknown, phase: string, status = 409, token = credential.token) => {
+   const warning = vi.spyOn(console,"warn").mockImplementation(() => {});
+   try {
+    const response = await post("renew",input,token);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({error: status === 409 ? "native_transport_apple_renewal_unavailable" :
+     status === 403 ? "native_transport_core_proof_required" : "native_transport_unavailable"});
+    expect(response.headers.has("X-DJConnect-Registration-Diagnostic")).toBe(false);
+    expect(warning.mock.calls).toEqual([[{
+     event:"native_push_registration_failed", lane:"paired_transport", phase,
+     failure: status === 503 ? "internal" : "rejected", httpStatus:status,
+    }]]);
+   } finally { warning.mockRestore(); }
+  };
+  await failureAt(await renewal(initialExpiry),"renewal_retained_apple_status");
   await env.DB.prepare(`INSERT INTO native_paired_transport_apple_status
    (credential_id,operation_id,first_receipt_json,issuer_b64,signer_b64,apple_evidence_expires_at_ms)
    VALUES(?,?,?,?,?,?)`).bind(credential.id,operation,receipt,"AA==","AA==",hardExpiry).run();
   const request = await renewal(initialExpiry);
   expect(await (await post("renew",request)).json()).toEqual({version:1,state:"registered",expires_at_ms:initialExpiry});
   const otherKey = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
-  expect((await post("renew",await renewal(initialExpiry,otherKey.privateKey))).status).toBe(403);
+  await failureAt(await renewal(initialExpiry,otherKey.privateKey),"renewal_core_proof",403);
   const other = await issueInstallToken(env.DB,{ha_install_id:"fixture-install"});
-  expect((await post("renew",request,other.token)).status).toBe(409);
+  await failureAt(request,"renewal_current_pair",409,other.token);
   const expired = Date.now()-1;
   await env.DB.prepare("UPDATE native_paired_transport_originals SET evidence_expires_at_ms=?").bind(expired).run();
   const attempt = await renewal(expired);
-  expect((await post("renew",attempt)).status).toBe(503);
-  expect((await post("renew",attempt)).status).toBe(409);
+  await failureAt(attempt,"renewal_certificate_status",503);
+  await failureAt(attempt,"renewal_retry_snapshot");
   expect(await (await post("status",select)).json()).toEqual({version:1,state:"stale",expires_at_ms:expired});
 
   // The actual Apple kernel has its own signed-status tests. Here the
@@ -283,11 +297,14 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   await reset();
   const refreshed = vi.spyOn(appleEvidence,"refreshAppleReceiptCertificateStatus");
   try {
+   refreshed.mockResolvedValueOnce({checkedAt:Date.now(),expiresAt:expired});
+   await failureAt(attempt,"renewal_expiry_advance");
+   await reset();
    refreshed.mockImplementationOnce(async () => {
     await post("retire",select);
     return {checkedAt:Date.now(),expiresAt:hardExpiry+1};
    });
-   expect((await post("renew",attempt)).status).toBe(409);
+   await failureAt(attempt,"renewal_commit_fence");
    expect(await (await post("status",select)).json()).toEqual({version:1,state:"retired",expires_at_ms:expired});
    // Reset only the fixture to exercise a positive result on a paired row.
    await env.DB.prepare("UPDATE native_paired_transport_originals SET retired=0,retirement_reason=NULL").run();
@@ -300,8 +317,10 @@ describe("Neutral paired transport enrollment, without Widget state", () => {
   }
   expect(await env.DB.prepare("SELECT first_receipt_json FROM native_paired_transport_apple_status").first())
    .toEqual({first_receipt_json:receipt});
+  await env.DB.prepare("UPDATE native_paired_transport_apple_status SET apple_evidence_expires_at_ms=?").bind(expired).run();
+  await failureAt(attempt,"renewal_apple_evidence_expiry");
   await env.DB.prepare("UPDATE ordinary_host_wake_distributions SET retired=1 WHERE run_id='101'").run();
-  expect((await post("renew",attempt)).status).toBe(409);
+  await failureAt(attempt,"renewal_current_catalog");
   await env.DB.prepare("UPDATE install_tokens SET disabled=1 WHERE id=?").bind(credential.id).run();
   expect((await post("renew",attempt)).status).toBe(401);
  });
