@@ -583,22 +583,22 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_wrangler_41731_toolchain(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
-            clock = v.widget_first_key_clock_delta()
-            pinned[v.WIDGET_FIRST_KEY_CLOCK_PATH] = v.WIDGET_FIRST_KEY_CLOCK_PIN
-            broker_files.append(v.WIDGET_FIRST_KEY_CLOCK_PATH)
+            renewal_phases = v.relay_renewal_failure_phases_delta()
+            pinned[v.RELAY_RENEWAL_FAILURE_PHASES_PATH] = v.RELAY_RENEWAL_FAILURE_PHASES_PIN
+            broker_files.append(v.RELAY_RENEWAL_FAILURE_PHASES_PATH)
             for group in ('changes', 'reference_changes'):
-                for name, change in clock[group].items():
+                for name, change in renewal_phases[group].items():
                     self.assertEqual(pinned[name], change['before'])
-                    self.assertEqual(v.digest(v.read_before_widget_first_key_clock(name)), change['before'])
+                    self.assertEqual(v.digest(v.read_before_relay_renewal_failure_phases(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
-            receipt = v.paired_restore_receipt_delta()
-            pinned[v.PAIRED_RESTORE_RECEIPT_PATH] = v.PAIRED_RESTORE_RECEIPT_PIN
-            broker_files.append(v.PAIRED_RESTORE_RECEIPT_PATH)
+            watch_restore = v.watch_widget_receipt_delta()
+            pinned[v.WATCH_WIDGET_RECEIPT_PATH] = v.WATCH_WIDGET_RECEIPT_PIN
+            broker_files.append(v.WATCH_WIDGET_RECEIPT_PATH)
             for group in ('changes', 'reference_changes'):
-                for name, change in receipt[group].items():
+                for name, change in watch_restore[group].items():
                     self.assertEqual(pinned[name], change['before'])
-                    self.assertEqual(v.digest(v.read_before_paired_restore_receipt(name)), change['before'])
+                    self.assertEqual(v.digest(v.read_before_watch_widget_receipt(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
@@ -758,20 +758,21 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
-        receipt = v.paired_restore_receipt_delta()
-        self.assertIs(receipt['activation_allowed'], False)
-        self.assertEqual(v.source_map_digest(current), receipt['effective_source_map_sha256'])
-        for name, change in receipt['changes'].items():
+        watch_restore = v.watch_widget_receipt_delta()
+        self.assertIs(watch_restore['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), watch_restore['effective_source_map_sha256'])
+        for name, change in watch_restore['changes'].items():
             self.assertEqual(current[name], change['after'])
             current[name] = change['before']
-        self.assertEqual(v.source_map_digest(current), receipt['baseline_source_map_sha256'])
-        clock = v.widget_first_key_clock_delta()
-        self.assertIs(clock['activation_allowed'], False)
-        self.assertEqual(v.source_map_digest(current), clock['effective_source_map_sha256'])
-        for name, change in clock['changes'].items():
+        self.assertEqual(v.source_map_digest(current), watch_restore['baseline_source_map_sha256'])
+        renewal_phases = v.relay_renewal_failure_phases_delta()
+        self.assertIs(renewal_phases['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), renewal_phases['effective_source_map_sha256'])
+        for name, change in renewal_phases['changes'].items():
             self.assertEqual(current[name], change['after'])
             current[name] = change['before']
-        self.assertEqual(v.source_map_digest(current), clock['baseline_source_map_sha256'])
+        self.assertEqual(v.source_map_digest(current), renewal_phases['baseline_source_map_sha256'])
+
         wrangler = v.wrangler_41731_toolchain_delta()
         self.assertIs(wrangler['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), wrangler['effective_source_map_sha256'])

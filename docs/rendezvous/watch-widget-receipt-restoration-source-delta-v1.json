@@ -1,7 +1,7 @@
 {
   "activation_allowed": false,
-  "base_source": "efb69051d58e8b0e3cffca5ed982e9eb74c54642",
-  "baseline_source_map_sha256": "0f04afbea5d88681706f223ea88b58b67c352ebc0d6e495afdb64ec2201c995b",
+  "base_source": "0f47bd64fafec37404f4cfd977e00b4554777ec8",
+  "baseline_source_map_sha256": "7fdaac26cc34b04b25646ff77b85ef3a97a0a61d33da977e1ca8efe7cd7e085b",
   "changes": {
     "src/native-push/first-key-service.ts": {
       "after": "b4f8ef535e9e99fc68457f84d5e3efc8f30d17385ee192f1480e2c5479a4af9d",
@@ -53,27 +53,53 @@
           "restore": "\t\t\t\t\treturn decision.expires_at_ms;\n"
         }
       ]
-    }
-  },
-  "effective_source_map_sha256": "7f676fe26f084feeef6d814931f578e0bbcaabb4f21eb1b568c20578ea7ff16a",
-  "reference_changes": {
-    "scripts/test_rendezvous_deployment_plan.py": {
-      "after": "1b0049dfa38435e2cc685215b44cb25fe190de2acac8256fdc4dbccce376dd5a",
-      "before": "117b86b3dabe8ff84c14155800357efeda16231af969acd9c2dd7fb9be698e98",
+    },
+    "src/native-push/paired-transport.ts": {
+      "after": "113384a7325bf62b7275fedc4a8ed813f4ac36c7ae19c2a526311b9d5cc3efda",
+      "before": "ec2b8cc588619b468aad452a5b3728ddb4938c39bb88f50d8caf3e83beafb055",
       "revert": [
         {
-          "offset": 43865,
-          "remove": 589,
+          "offset": 25186,
+          "remove": 143,
           "restore": ""
         },
         {
-          "offset": 54972,
-          "remove": 452,
+          "offset": 26420,
+          "remove": 136,
+          "restore": "    if (exists && live()) return Response.json({version:1,state:\"retained\"},{headers:responseHeaders});\n"
+        },
+        {
+          "offset": 27008,
+          "remove": 1377,
+          "restore": ""
+        },
+        {
+          "offset": 31394,
+          "remove": 131,
+          "restore": "    return Response.json({version:1,state:\"retained\"},{headers:responseHeaders});\n"
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "297f8f2028fc111005af77777b3dcedc56bc9e6fe309e1a8d7dc676dfacb627e",
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "after": "803b542c6729dac6a938a565d2d258192259655bf7568e60b5906e642d7d40a3",
+      "before": "cedcd97ec77046fc0623b262dc9ea5c6c404ce5aba982bfa9a69afcdb3538168",
+      "revert": [
+        {
+          "offset": 44502,
+          "remove": 595,
+          "restore": ""
+        },
+        {
+          "offset": 55615,
+          "remove": 490,
           "restore": ""
         }
       ]
     }
   },
   "schema_version": 1,
-  "scope": "WIDGET_FIRST_KEY_CLOCK_COMPATIBILITY_SOURCE_ONLY"
+  "scope": "WATCH_WIDGET_RECEIPT_RESTORATION_SOURCE_ONLY"
 }

@@ -63,12 +63,13 @@ interface RenewalRow {
  core_public_spki: string;
  distribution_receipt_sha256: string;
  evidence_expires_at_ms: number;
- apple_evidence_expires_at_ms: number;
+ apple_evidence_expires_at_ms: number | null;
  project_release_expires_at_ms: number | null;
  mobile_project_release_expires_at_ms: number | null;
  is_project_release: number;
- issuer_b64: string;
- signer_b64: string;
+ catalog_current: number;
+ issuer_b64: string | null;
+ signer_b64: string | null;
 }
 
 export function pairedTransportRenewalBytes(operation: string, pairBinding: string, previousExpiry: number) {
@@ -80,30 +81,43 @@ export function pairedTransportRenewalBytes(operation: string, pairBinding: stri
 
 async function renewAppleStatus(db: D1Database, scope: [string, string, string, string], pairBinding: string,
  previousExpiry: number, signature: Uint8Array<ArrayBuffer>,
- request: Request, live: () => boolean, macEnabled: boolean, authority?:string) {
+ request: Request, live: () => boolean, macEnabled: boolean, authority: string | undefined,
+ reportPhase: (phase: string) => void) {
  const [credentialId, credentialHash, installation, operation] = scope;
- const exactPair = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.pair_binding=?
+ const currentPair = `p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.pair_binding=?
   AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.core_public_spki IS NOT NULL
   AND EXISTS(SELECT 1 FROM install_tokens t WHERE t.id=p.credential_id AND t.ha_install_id=p.ha_install_id
-   AND t.token_hash=p.credential_hash AND t.disabled=0) AND ${pairReleaseSQL(macEnabled,authority)}`;
+   AND t.token_hash=p.credential_hash AND t.disabled=0)`;
+ const eligible = pairReleaseSQL(macEnabled,authority);
+ const exactPair = `${currentPair} AND ${eligible}`;
  const params = [credentialId,credentialHash,installation,operation,pairBinding];
  const window = new RequestWindow(Date.now, AbortSignal.any([request.signal,AbortSignal.timeout(8_000)]));
  const reply = (expiry: number) => Response.json({
   version: 1, state: "registered", expires_at_ms: expiry,
  }, {headers: responseHeaders});
  try {
+  reportPhase("renewal_current_pair");
   const row = await window.run(()=>db.prepare(`SELECT p.receipt_json,p.core_public_spki,p.distribution_receipt_sha256,p.evidence_expires_at_ms,
-   s.apple_evidence_expires_at_ms,s.issuer_b64,s.signer_b64,
+   s.apple_evidence_expires_at_ms,s.issuer_b64,s.signer_b64,(${eligible}) catalog_current,
    ${projectMacRenewalExpirySQL(authority)} project_release_expires_at_ms,
    ${authority ? projectMobilePairedExpirySQL(authority) : "NULL"} mobile_project_release_expires_at_ms,
    COALESCE(json_extract(p.original_json,'$.attestation_profile')='${projectMacAttestationProfile}',0) is_project_release
-   FROM native_paired_transport_originals p JOIN native_paired_transport_apple_status s
-    ON s.credential_id=p.credential_id AND s.operation_id=p.operation_id WHERE ${exactPair}`)
+   FROM native_paired_transport_originals p LEFT JOIN native_paired_transport_apple_status s
+    ON s.credential_id=p.credential_id AND s.operation_id=p.operation_id WHERE ${currentPair}`)
    .bind(...params).first<RenewalRow>());
   const at = window.check();
-  need(row && live() && at < row.apple_evidence_expires_at_ms &&
-   row.evidence_expires_at_ms <= row.apple_evidence_expires_at_ms &&
-   previousExpiry <= row.evidence_expires_at_ms, "native_transport_apple_renewal_unavailable", 409);
+  need(row && live(), "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_current_catalog");
+  need(row.catalog_current === 1, "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_retained_apple_status");
+  need(row.apple_evidence_expires_at_ms !== null && row.issuer_b64 !== null && row.signer_b64 !== null,
+   "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_apple_evidence_expiry");
+  need(at < row.apple_evidence_expires_at_ms && row.evidence_expires_at_ms <= row.apple_evidence_expires_at_ms,
+   "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_previous_expiry");
+  need(previousExpiry <= row.evidence_expires_at_ms, "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_core_proof");
   const spki = decodeBase64(row.core_public_spki,91);
   need(spki.length === 91,"native_transport_core_proof_required",403);
   const key = await window.run(()=>crypto.subtle.importKey("spki",spki,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]));
@@ -111,11 +125,13 @@ async function renewAppleStatus(db: D1Database, scope: [string, string, string, 
   need(await window.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,transcript)) &&
    live(), "native_transport_core_proof_required",403);
   if (row.evidence_expires_at_ms > at + renewalLeadMs) return reply(row.evidence_expires_at_ms);
+  reportPhase("renewal_previous_expiry");
   need(previousExpiry === row.evidence_expires_at_ms,"native_transport_apple_renewal_unavailable",409);
 
   const snapshot = `${exactPair} AND p.evidence_expires_at_ms=? AND p.receipt_json=? AND p.core_public_spki=?
    AND p.distribution_receipt_sha256=?`;
   const snapshotParams = [...params,row.evidence_expires_at_ms,row.receipt_json,row.core_public_spki,row.distribution_receipt_sha256];
+  reportPhase("renewal_retry_snapshot");
   const claim = await window.run(()=>db.prepare(`UPDATE native_paired_transport_apple_status
    SET retry_after_ms=? WHERE credential_id=? AND operation_id=? AND retry_after_ms<=${nowSQL}
     AND apple_evidence_expires_at_ms=? AND apple_evidence_expires_at_ms>${nowSQL}
@@ -123,11 +139,14 @@ async function renewAppleStatus(db: D1Database, scope: [string, string, string, 
    .bind(at + renewalRetryMs,credentialId,operation,row.apple_evidence_expires_at_ms,...snapshotParams)
    .first<{retry_after_ms:number}>());
   need(claim && live(), "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_certificate_status");
   const status = await refreshAppleReceiptCertificateStatus({issuer_b64:row.issuer_b64,signer_b64:row.signer_b64},window,fetch);
   const expires = Math.min(row.apple_evidence_expires_at_ms,status.expiresAt,
    row.is_project_release ? row.project_release_expires_at_ms??0 : Number.MAX_SAFE_INTEGER,
    row.mobile_project_release_expires_at_ms ?? Number.MAX_SAFE_INTEGER);
+  reportPhase("renewal_expiry_advance");
   need(live() && expires > Math.max(window.check(),row.evidence_expires_at_ms), "native_transport_apple_renewal_unavailable", 409);
+  reportPhase("renewal_commit_fence");
   const receipt = canonical({...JSON.parse(row.receipt_json),evidence_expires_at_ms:expires});
   const updated = await window.run(()=>db.prepare(`UPDATE native_paired_transport_originals AS p
     SET evidence_expires_at_ms=?,receipt_json=? WHERE ${snapshot} AND ?>${nowSQL}
@@ -178,6 +197,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
   const live = () => current() && !request.signal.aborted;
   let registering = false;
   let registrationAuthenticated = false;
+  let renewalAuthenticated = false;
   let phase = "request_validation";
   try {
    const path = new URL(request.url).pathname;
@@ -190,6 +210,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    phase = "installation_authentication";
    const credential = await authenticateInstallation(request, db, live);
    registrationAuthenticated = registering;
+   renewalAuthenticated = action === "renew";
    phase = "request_validation";
    const principal = [credential.id, credential.token_hash, credential.ha_install_id] as const;
    const input = await readFirstKeyBody(request, action === "register" || restore ? 16_384 : 4096, true);
@@ -210,7 +231,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     const expiry = input.previous_evidence_expires_at_ms;
     need(typeof expiry === "number" && Number.isSafeInteger(expiry) && expiry > 0 && typeof input.core_signature_b64url === "string");
     const signature = Uint8Array.from(bytes(input.core_signature_b64url,64));
-    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live,macEnabled,authority);
+    return await renewAppleStatus(db,scope,input.pair_binding,expiry,signature,request,live,macEnabled,authority,
+     value => { phase = value; });
    }
 
    if (action === "challenge") {
@@ -476,7 +498,7 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    logRegistrationCommitted("paired_transport", request);
    return response;
   } catch (error) {
-   const diagnostic = registering ? logRegistrationFailure("paired_transport", phase, error, request) : undefined;
+   const diagnostic = registering || renewalAuthenticated ? logRegistrationFailure("paired_transport", phase, error, request) : undefined;
    const response = Response.json({error: error instanceof SurfaceError ? error.code : "native_transport_unavailable"},
     {status: error instanceof SurfaceError ? error.status : 503, headers: responseHeaders});
    if (registrationAuthenticated && diagnostic) response.headers.set(registrationDiagnosticHeader, diagnostic);
