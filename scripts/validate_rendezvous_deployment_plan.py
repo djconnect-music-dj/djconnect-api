@@ -3638,7 +3638,7 @@ def wrangler_41731_toolchain_delta():
 
 
 APPLE_STATUS_RETRY_PATH = 'docs/rendezvous/apple-status-retry-source-delta-v1.json'
-APPLE_STATUS_RETRY_PIN = '997bda1c74dbdc3fcbbc63a37d04693270bfba5d9679f41f1d4095df38a56371'
+APPLE_STATUS_RETRY_PIN = '9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6'
 APPLE_STATUS_RETRY_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs',)
 APPLE_STATUS_RETRY_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
 SOURCE_PROVENANCE['apple_status_retry_delta_sha256'] = APPLE_STATUS_RETRY_PIN
@@ -3654,13 +3654,13 @@ def apple_status_retry_delta():
             and delta['base_source'] == 'e8e1dbf1403c6822de39d2c9108757d3ae8e0377'
             and delta['activation_allowed'] is False
             and set(delta['changes']) == set(APPLE_STATUS_RETRY_SOURCES)
-            and set(delta['reference_changes']) == {APPLE_STATUS_RETRY_REFERENCE})
+            and set(delta['reference_changes']) == {APPLE_STATUS_RETRY_REFERENCE, 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'})
     return delta
 
 
 def read_before_apple_status_retry(name):
     raw = safe_path(name).read_bytes()
-    if name not in APPLE_STATUS_RETRY_SOURCES + (APPLE_STATUS_RETRY_REFERENCE,):
+    if name not in APPLE_STATUS_RETRY_SOURCES + (APPLE_STATUS_RETRY_REFERENCE, 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'):
         return raw
     delta = apple_status_retry_delta()
     return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])

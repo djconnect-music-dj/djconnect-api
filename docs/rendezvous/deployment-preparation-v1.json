@@ -90,7 +90,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "f468d6d067961ed8782d373ab31879220a628192f8d5bbe8e07fd405fe5db106",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "e2e68ab2976e437f0a73238a72478894dc1c179c45f01b8288b8888383836ce1",
     "coordinator/installation-principal/source-manifest.json": "5e36cf61d57b91db7f48392a3e7391696dd232257efc8e11272b16469ddc0855",
     "coordinator/host-app-wake/source-manifest.json": "cdae55aa50948c825d2417d19d6f74279371a7e07fceb24cbb1cff593c6fcbe6",
     "coordinator/principal-possession/source-manifest.json": "05f0fa5fcf39fd78f0d424169a93b63aa1c5d0edac4ecdb7800df68489b1e4ee",
@@ -330,7 +330,7 @@
     "docs/rendezvous/watch-widget-receipt-restoration-source-delta-v1.json": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
     "docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
     "docs/rendezvous/widget-first-key-successor-source-delta-v1.json": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
-    "docs/rendezvous/apple-status-retry-source-delta-v1.json": "997bda1c74dbdc3fcbbc63a37d04693270bfba5d9679f41f1d4095df38a56371"
+    "docs/rendezvous/apple-status-retry-source-delta-v1.json": "9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6"
   },
   "schema_version": 1,
   "secret_names": [
@@ -743,7 +743,7 @@
     "watch_widget_receipt_delta_sha256": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
     "expired_apple_evidence_recovery_delta_sha256": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
     "widget_first_key_successor_delta_sha256": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
-    "apple_status_retry_delta_sha256": "997bda1c74dbdc3fcbbc63a37d04693270bfba5d9679f41f1d4095df38a56371"
+    "apple_status_retry_delta_sha256": "9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

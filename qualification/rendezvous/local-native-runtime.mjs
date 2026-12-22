@@ -1179,7 +1179,7 @@ async function wrangler41731ToolchainLayer(){
  return delta;
 }
 const appleStatusRetryPath='docs/rendezvous/apple-status-retry-source-delta-v1.json';
-const appleStatusRetryPin='997bda1c74dbdc3fcbbc63a37d04693270bfba5d9679f41f1d4095df38a56371';
+const appleStatusRetryPin='9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6';
 const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs"];
 const appleStatusRetryReference='scripts/test_rendezvous_deployment_plan.py';
 async function appleStatusRetryLayer(){
@@ -1189,12 +1189,12 @@ async function appleStatusRetryLayer(){
  need(delta.schema_version===1&&delta.scope==='APPLE_STATUS_RETRY_SOURCE_ONLY'&&
   delta.base_source==='e8e1dbf1403c6822de39d2c9108757d3ae8e0377'&&delta.activation_allowed===false&&
   sameKeys(delta.changes,appleStatusRetrySources)&&
-  sameKeys(delta.reference_changes,[appleStatusRetryReference]));
+  sameKeys(delta.reference_changes,[appleStatusRetryReference,'coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
  return delta;
 }
 async function readBeforeAppleStatusRetry(name,delta){
  const bytes=await readFile(join(repo,name));
- if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference)return bytes;
+ if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
  return wrangler4164Previous(name,bytes,delta??await appleStatusRetryLayer());
 }
 

@@ -34,6 +34,17 @@
           "restore": ""
         }
       ]
+    },
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "f468d6d067961ed8782d373ab31879220a628192f8d5bbe8e07fd405fe5db106",
+      "after": "e2e68ab2976e437f0a73238a72478894dc1c179c45f01b8288b8888383836ce1",
+      "revert": [
+        {
+          "offset": 10331,
+          "remove": 137,
+          "restore": "    \"coordinator/host-app-wake-receiving/native-apple-evidence.mjs\": \"f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c\",\n"
+        }
+      ]
     }
   }
 }
