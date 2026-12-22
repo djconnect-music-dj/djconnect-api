@@ -4,16 +4,71 @@
   "base_source": "e8e1dbf1403c6822de39d2c9108757d3ae8e0377",
   "activation_allowed": false,
   "baseline_source_map_sha256": "c7216094cb665e6b756d8ac420e1efcb8dba698b198786b7119fdf56a5487d41",
-  "effective_source_map_sha256": "7da0569a05573ac593efe94305252d36dd335d3b79042406db82d92f1c6e7662",
+  "effective_source_map_sha256": "6f9d5114ef9f637cc6bdb02e9cacd46fcd696c601f68131b05b54c122776e3d2",
   "changes": {
     "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": {
       "before": "f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c",
-      "after": "8b76ba156478579da2c68a42c3781287ed57dae913bf4d3a2fd951e2a4533aeb",
+      "after": "e5f246a6cb2923a1c0a568c334bfb6270ba129a556cf31064125bfe2f8fcd651",
       "revert": [
         {
           "offset": 17880,
           "remove": 2125,
           "restore": "  const response=await window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);\n  if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime)throw new NativeReceiptStatusUnavailable();\n  const raw=await readStatusResponse(response,window,signal),status=await window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);\n  if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil)throw new NativeReceiptStatusUnavailable();return {raw,status};\n"
+        },
+        {
+          "offset": 26499,
+          "remove": 500,
+          "restore": "  need(issuanceIsCurrent(now));\n"
+        },
+        {
+          "offset": 28451,
+          "remove": 21,
+          "restore": ""
+        },
+        {
+          "offset": 29635,
+          "remove": 30,
+          "restore": ""
+        },
+        {
+          "offset": 30128,
+          "remove": 27,
+          "restore": ""
+        },
+        {
+          "offset": 30254,
+          "remove": 24,
+          "restore": ""
+        },
+        {
+          "offset": 30818,
+          "remove": 22,
+          "restore": ""
+        },
+        {
+          "offset": 31102,
+          "remove": 28,
+          "restore": ""
+        },
+        {
+          "offset": 31696,
+          "remove": 23,
+          "restore": ""
+        },
+        {
+          "offset": 32119,
+          "remove": 17,
+          "restore": ""
+        },
+        {
+          "offset": 32545,
+          "remove": 26,
+          "restore": ""
+        },
+        {
+          "offset": 33311,
+          "remove": 175,
+          "restore": " }catch(error){window.check();if(error instanceof NativeAppleProofRejected)return null;throw error;}\n"
         }
       ]
     }
@@ -37,7 +92,7 @@
     },
     "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
       "before": "f468d6d067961ed8782d373ab31879220a628192f8d5bbe8e07fd405fe5db106",
-      "after": "e2e68ab2976e437f0a73238a72478894dc1c179c45f01b8288b8888383836ce1",
+      "after": "b3c1a8902879b336381d255fbf523f8c7e81877de2a5fad34aa58b55852cc490",
       "revert": [
         {
           "offset": 10331,

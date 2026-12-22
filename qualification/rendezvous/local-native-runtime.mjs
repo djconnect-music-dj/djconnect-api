@@ -1179,7 +1179,7 @@ async function wrangler41731ToolchainLayer(){
  return delta;
 }
 const appleStatusRetryPath='docs/rendezvous/apple-status-retry-source-delta-v1.json';
-const appleStatusRetryPin='9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6';
+const appleStatusRetryPin='5e8d969a7874ec5b2655b781bc15af197a55322cdc35f9344f66e6ece70c18d3';
 const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs"];
 const appleStatusRetryReference='scripts/test_rendezvous_deployment_plan.py';
 async function appleStatusRetryLayer(){

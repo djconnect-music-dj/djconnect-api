@@ -3638,7 +3638,7 @@ def wrangler_41731_toolchain_delta():
 
 
 APPLE_STATUS_RETRY_PATH = 'docs/rendezvous/apple-status-retry-source-delta-v1.json'
-APPLE_STATUS_RETRY_PIN = '9175cd10b338b059aec08f3c74412e9094a36a6bc5dae04180d542b33cf7ebe6'
+APPLE_STATUS_RETRY_PIN = '5e8d969a7874ec5b2655b781bc15af197a55322cdc35f9344f66e6ece70c18d3'
 APPLE_STATUS_RETRY_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs',)
 APPLE_STATUS_RETRY_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
 SOURCE_PROVENANCE['apple_status_retry_delta_sha256'] = APPLE_STATUS_RETRY_PIN
