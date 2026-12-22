@@ -4363,6 +4363,27 @@ def restore_pinned_dependency_input(raw, change):
     return raw
 
 
+WIDGET_CONTROLLER_POLICY = 'deployment/host-wake/approved-project-release-controllers.json'
+WIDGET_CONTROLLER_POLICY_SHA256 = 'bf78dc6a193f949c2c3921f04eb0f48d58c4756f6893da60a3afdd2c5c30d9a2'
+WIDGET_CONTROLLER_REVISIONS = (
+    ('88b8730524db4068d7d11c5aceef6ba067546769', '494a172db0b738c91b5b4dd77f6a95eadbb57dd7'),
+    ('510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb', '745525081d3d2cfeaad114641cdfcf7ed2cf93c06e9bbbe37e569c7ced000f83'),
+    ('fffb90540f22a2d696c601836add2cc9cc41b5e6e78b2522e8fbfecf7acac4da', 'b0f4a254c3e78b374293c575d2b65541eacd5d97991eaf8c28c34c5ce6d63dfd'),
+)
+SOURCE_PROVENANCE['widget_controller_policy_sha256'] = WIDGET_CONTROLLER_POLICY_SHA256
+
+
+def before_widget_controller(name):
+    raw = safe_path(name).read_bytes()
+    if name != WIDGET_CONTROLLER_POLICY:
+        return raw
+    require(digest(raw) == WIDGET_CONTROLLER_POLICY_SHA256)
+    for old, new in WIDGET_CONTROLLER_REVISIONS:
+        raw = raw.replace(new.encode(), old.encode())
+    require(digest(raw) == '51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5')
+    return raw
+
+
 def baseline():
     sources, refs = baseline_before_wrangler_4164()
     delta = wrangler_4164_delta()
@@ -4901,7 +4922,7 @@ def baseline():
     require(source_map_digest(sources) == project['effective_source_map_sha256'])
     refs[MOBILE_PROJECT_RELEASE_PATH] = MOBILE_PROJECT_RELEASE_PIN
     for name, value in project['reference_additions'].items():
-        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        require(name not in refs and name not in sources and digest(before_widget_controller(name)) == value)
         refs[name] = value
     diagnostics = native_push_diagnostics_delta()
     require(source_map_digest(sources) == diagnostics['baseline_source_map_sha256'])
@@ -5055,6 +5076,8 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[MAC_WIDGET_CDHASH_PATH] = MAC_WIDGET_CDHASH_PIN
+    require(refs[WIDGET_CONTROLLER_POLICY] == digest(before_widget_controller(WIDGET_CONTROLLER_POLICY)))
+    refs[WIDGET_CONTROLLER_POLICY] = WIDGET_CONTROLLER_POLICY_SHA256
     return sources, refs
 
 

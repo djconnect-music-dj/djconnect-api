@@ -311,7 +311,7 @@
     "deployment/host-wake/test_catch_up_project_releases.py": "aaa9c11fdebd7972b4ddea709d7fa242aa2109de102024ef1039120d7e8662a6",
     "deployment/host-wake/test_ingest_project_release.py": "e673fe59ae24028b6c48d245ea5304e4bf53e07af30c22ad2f530de2873cf0f7",
     "docs/rendezvous/mobile-project-release-source-delta-v1.json": "d6e1ff5c7e2255654a05a5c26ad6ff8ab1850f734e87960b254914352d50ca26",
-    "deployment/host-wake/approved-project-release-controllers.json": "51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5",
+    "deployment/host-wake/approved-project-release-controllers.json": "bf78dc6a193f949c2c3921f04eb0f48d58c4756f6893da60a3afdd2c5c30d9a2",
     "deployment/host-wake/project_release_writer_port.py": "43d7ee5a5d23f9159c61e9bba04fe01e647959cf533cbefca6cf151b4114acf6",
     "deployment/host-wake/test_project_release_writer_port.py": "ead776cf5130195b0bd2831d33a3890d5a7370401a8995b8fedb9c1489244e95",
     "src/native-push/project-release-writer-http.ts": "dc2105ca4d69a4a814392b7af2e6ac8a5534044a732a22f2d5e0e35625bea5ac",
@@ -745,6 +745,7 @@
     "expired_apple_evidence_recovery_delta_sha256": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
     "widget_first_key_successor_delta_sha256": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
     "apple_status_retry_delta_sha256": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476",
+    "widget_controller_policy_sha256": "bf78dc6a193f949c2c3921f04eb0f48d58c4756f6893da60a3afdd2c5c30d9a2",
     "mac_widget_cdhash_delta_sha256": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e"
   },
   "status": "NOT_AUTHORIZED",
