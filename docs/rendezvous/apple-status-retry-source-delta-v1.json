@@ -4,7 +4,7 @@
   "base_source": "e8e1dbf1403c6822de39d2c9108757d3ae8e0377",
   "activation_allowed": false,
   "baseline_source_map_sha256": "c7216094cb665e6b756d8ac420e1efcb8dba698b198786b7119fdf56a5487d41",
-  "effective_source_map_sha256": "6f9d5114ef9f637cc6bdb02e9cacd46fcd696c601f68131b05b54c122776e3d2",
+  "effective_source_map_sha256": "443acc54710dfc340b0777f703fbd7653bb67d93e0effac3ac2f87deb1a4fde2",
   "changes": {
     "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": {
       "before": "f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c",
@@ -71,6 +71,42 @@
           "restore": " }catch(error){window.check();if(error instanceof NativeAppleProofRejected)return null;throw error;}\n"
         }
       ]
+    },
+    "src/live-activity/ordinary-update.ts": {
+      "before": "8c2de463ee8288adf2970e47e3e433147f71bcd854ddd04fc56d903957a1b19b",
+      "after": "a64ef37cf080871d32af4402a714c00b9aadba31b1e237de3cdca26d73844eac",
+      "revert": [
+        {
+          "offset": 2822,
+          "remove": 313,
+          "restore": " closed(value,[\"item_id\",\"title\",\"artist\",\"position_ms\",\"duration_ms\",\"is_playing\"]);\n"
+        },
+        {
+          "offset": 3858,
+          "remove": 98,
+          "restore": "  position_ms:position,duration_ms:duration,is_playing:value.is_playing});\n"
+        },
+        {
+          "offset": 3959,
+          "remove": 522,
+          "restore": "function privatePlaybackBody(original:ActivityTargetOriginal,playback:ReturnType<typeof validatedPrivatePlayback>,\n"
+        },
+        {
+          "offset": 4849,
+          "remove": 70,
+          "restore": " const body=canonical({aps:{timestamp:Math.floor(observed/1000),event:\"update\",\n"
+        },
+        {
+          "offset": 8900,
+          "remove": 233,
+          "restore": "   const sourceTimestamp=Math.floor(observed/1000);\n"
+        },
+        {
+          "offset": 16750,
+          "remove": 150,
+          "restore": "   const body=playback ? privatePlaybackBody(original,playback,revision,observed,sourceExpires,guard())\n"
+        }
+      ]
     }
   },
   "reference_changes": {
@@ -98,6 +134,32 @@
           "offset": 10331,
           "remove": 137,
           "restore": "    \"coordinator/host-app-wake-receiving/native-apple-evidence.mjs\": \"f0ef96077b3c819c32d1f911eaa778a519c454e77d35b0b07228121461a9436c\",\n"
+        }
+      ]
+    },
+    "test/ordinary-activitykit-update-runtime.spec.ts": {
+      "before": "882b58dbc9f0ca70842b1c61225c4bf7d6ef8d61d41823a8c72f19a77c898265",
+      "after": "a26178117bca2cd4429d4f227e0081ace709ac481edd80ae298f780218adc8bf",
+      "revert": [
+        {
+          "offset": 365,
+          "remove": 203,
+          "restore": "import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from \"../src/live-activity/ordinary-update\";\n"
+        },
+        {
+          "offset": 12532,
+          "remove": 243,
+          "restore": " const second=makeCommand(2,now-4500);\n"
+        },
+        {
+          "offset": 13294,
+          "remove": 408,
+          "restore": "  if (isPrivate) expect(packet.aps[\"content-state\"].playback).toEqual(playback);\n"
+        },
+        {
+          "offset": 14878,
+          "remove": 645,
+          "restore": ""
         }
       ]
     }

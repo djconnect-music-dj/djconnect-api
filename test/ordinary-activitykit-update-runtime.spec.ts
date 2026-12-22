@@ -3,7 +3,7 @@ import {afterEach,beforeAll,expect,it,vi} from "vitest";
 import {createProtectedProjectReleaseIntake} from "../src/native-push/project-release-catalog";
 import project from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import {dispatchOrdinaryActivityKitRequest} from "../src/live-activity/ordinary-runtime";
-import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
+import {validatedPrivatePlayback,playbackForBuild,ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
 import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
 import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
@@ -155,7 +155,12 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
  expect((await send("",firstProof,{...config,...providerSlots(wrongScope,"JIHGFEDCBA")})).status).toBe(503);
  expect(providerCalls).not.toHaveBeenCalled();
  expect((await send("",firstProof,selectedApi)).status).toBe(200);
- const second=makeCommand(2,now-4500);
+ const second=makeCommand(2,isPrivate?first.source_observed_at_ms:now-4500);
+ if(isPrivate) {
+  Object.assign(second,{playback:{...playback,mood:"energy"}});
+  second.issued_at_ms=now-4000;
+  second.expires_at_ms=second.issued_at_ms+12000;
+ }
  expect((await send("",await proof(second),selectedApi)).status).toBe(200);
  expect(providerCalls).toHaveBeenCalledTimes(2);
  for (const [url,init] of providerCalls.mock.calls) {
@@ -164,7 +169,13 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   expect(new Headers(init!.headers).get("apns-push-type")).toBe("liveactivity");
   const packet=JSON.parse(String(init!.body));
   expect(packet.aps.event).toBe("update");
-  if (isPrivate) expect(packet.aps["content-state"].playback).toEqual(playback);
+  if (isPrivate) {
+   const state=packet.aps["content-state"];
+   expect(state.playback).toEqual(state.revision===2 ? {...playback,mood:"energy"} : playback);
+   expect(state.source_observed_at_ms).toBe(first.source_observed_at_ms);
+   expect(state.source_expires_at_ms).toBe(first.source_expires_at_ms);
+   if(state.revision===2) expect(packet.aps.timestamp).toBe(Math.floor(second.issued_at_ms/1000));
+  }
   else expect(Object.keys(packet.aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);
  }
  const third=await proof(makeCommand(3,now-2000));
@@ -188,3 +199,14 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
 function coreKey() {
  return crypto.subtle.generateKey(keyType,true,["sign","verify"]);
 }
+
+it("limits mood to confirmed values and compatible activity decoders",()=>{
+ const base={item_id:"abcdef012345abcdef012345",title:"Track",artist:"Artist",position_ms:10,duration_ms:300,is_playing:true};
+ for(const mood of ["chill","groove","energy","party"]){
+  const valid=validatedPrivatePlayback({...base,mood});
+  expect(playbackForBuild(valid,"40628")).toEqual(base);
+  expect(playbackForBuild(valid,"40629")).toEqual({...base,mood});
+ }
+ for(const mood of [null,1,"brand","",{},false]) expect(()=>validatedPrivatePlayback({...base,mood})).toThrow();
+ expect(()=>validatedPrivatePlayback({...base,mood:"chill",other:true})).toThrow();
+});

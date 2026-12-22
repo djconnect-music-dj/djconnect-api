@@ -1179,8 +1179,8 @@ async function wrangler41731ToolchainLayer(){
  return delta;
 }
 const appleStatusRetryPath='docs/rendezvous/apple-status-retry-source-delta-v1.json';
-const appleStatusRetryPin='5e8d969a7874ec5b2655b781bc15af197a55322cdc35f9344f66e6ece70c18d3';
-const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs"];
+const appleStatusRetryPin='55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476';
+const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs","src/live-activity/ordinary-update.ts"];
 const appleStatusRetryReference='scripts/test_rendezvous_deployment_plan.py';
 async function appleStatusRetryLayer(){
  const bytes=await readFile(join(repo,appleStatusRetryPath));
@@ -1189,12 +1189,12 @@ async function appleStatusRetryLayer(){
  need(delta.schema_version===1&&delta.scope==='APPLE_STATUS_RETRY_SOURCE_ONLY'&&
   delta.base_source==='e8e1dbf1403c6822de39d2c9108757d3ae8e0377'&&delta.activation_allowed===false&&
   sameKeys(delta.changes,appleStatusRetrySources)&&
-  sameKeys(delta.reference_changes,[appleStatusRetryReference,'coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
+  sameKeys(delta.reference_changes,[appleStatusRetryReference,'test/ordinary-activitykit-update-runtime.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts','coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
  return delta;
 }
 async function readBeforeAppleStatusRetry(name,delta){
  const bytes=await readFile(join(repo,name));
- if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
+ if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
  return wrangler4164Previous(name,bytes,delta??await appleStatusRetryLayer());
 }
 

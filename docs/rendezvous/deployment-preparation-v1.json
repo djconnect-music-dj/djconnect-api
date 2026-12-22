@@ -276,7 +276,7 @@
     "test/moment-outbound-proof.spec.ts": "833126b13f0c491c06b62503136a03378be6c74a73a08d77b42f3841496e57e1",
     "test/native-installation-surface.spec.ts": "c9f475b3994b7ea9a21aaf38651ebd58fc2a01f9abf436a51b3903388d8f49f4",
     "test/ordinary-activitykit-target.spec.ts": "b04e12ea31a36c35bae3dea437b5afbeeaf10e4b4e7a6238a9e2ead7cc8958b7",
-    "test/ordinary-activitykit-update-runtime.spec.ts": "882b58dbc9f0ca70842b1c61225c4bf7d6ef8d61d41823a8c72f19a77c898265",
+    "test/ordinary-activitykit-update-runtime.spec.ts": "a26178117bca2cd4429d4f227e0081ace709ac481edd80ae298f780218adc8bf",
     "test/project-watch-release.spec.ts": "9aa5176be309b82d298a194061a3406888c034ed2b3173d6b96787a6116b61fa",
     "test/surface-provider.spec.ts": "96ae1c9027cc2396ff496f8c1e7734e5e491b18fdf260a399fda45b40233bf54",
     "docs/rendezvous/integrated-five-push-source-delta-v1.json": "fb0546cc382eca5a05d5ae281792fbbd5d0febffe0493748337c122274dd0d3d",
@@ -330,7 +330,7 @@
     "docs/rendezvous/watch-widget-receipt-restoration-source-delta-v1.json": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
     "docs/rendezvous/expired-apple-evidence-recovery-source-delta-v1.json": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
     "docs/rendezvous/widget-first-key-successor-source-delta-v1.json": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
-    "docs/rendezvous/apple-status-retry-source-delta-v1.json": "5e8d969a7874ec5b2655b781bc15af197a55322cdc35f9344f66e6ece70c18d3"
+    "docs/rendezvous/apple-status-retry-source-delta-v1.json": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476"
   },
   "schema_version": 1,
   "secret_names": [
@@ -535,7 +535,7 @@
     "migrations/0037_ordinary_macos_alert_distributions.sql": "063120ef2475f6e1349d0c839e5e45ebc97819e9738f9db2436baf99cf04cc6e",
     "migrations/0038_ordinary_activity_updates.sql": "e36f0f5c45fc6a812686291599b0f7873431d0acdd7a50e001f4d10b2d0c27c7",
     "src/live-activity/ordinary-dispatch-support.ts": "99acd0459617040905d4ae79ebeeefb4c71a19f1f0b74eef08bef568aa8238d5",
-    "src/live-activity/ordinary-update.ts": "8c2de463ee8288adf2970e47e3e433147f71bcd854ddd04fc56d903957a1b19b",
+    "src/live-activity/ordinary-update.ts": "a64ef37cf080871d32af4402a714c00b9aadba31b1e237de3cdca26d73844eac",
     "src/native-push/ordinary-mac-distribution.ts": "6cd61ceeacb1cac35911008a91e70b946022ae2eb983f079867ee0562fc07bee",
     "migrations/0041_native_project_widget_release_roles.sql": "8b8d4fa6f1f31e36c96e82fdc72f33e2e1f8018436fabbb238fd96975baa5ea3",
     "migrations/0042_shared_watch_moment_owners.sql": "c2b781e8c3c6500b7eb32d77fc1dbbc8f14270009dc2b37d5b7937dfd5355e4c",
@@ -743,7 +743,7 @@
     "watch_widget_receipt_delta_sha256": "b7e6fe9c4f2ac6f872631b04dffb11b29080c511bbcb7aac2b9ee8c7d1c90c7d",
     "expired_apple_evidence_recovery_delta_sha256": "90c8a551dc46fad7e8c7f608107dfd328c4a214002fd7fa1e81b6a78877cea21",
     "widget_first_key_successor_delta_sha256": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
-    "apple_status_retry_delta_sha256": "5e8d969a7874ec5b2655b781bc15af197a55322cdc35f9344f66e6ece70c18d3"
+    "apple_status_retry_delta_sha256": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
