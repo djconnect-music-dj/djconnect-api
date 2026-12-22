@@ -1189,12 +1189,12 @@ async function appleStatusRetryLayer(){
  need(delta.schema_version===1&&delta.scope==='APPLE_STATUS_RETRY_SOURCE_ONLY'&&
   delta.base_source==='e8e1dbf1403c6822de39d2c9108757d3ae8e0377'&&delta.activation_allowed===false&&
   sameKeys(delta.changes,appleStatusRetrySources)&&
-  sameKeys(delta.reference_changes,[appleStatusRetryReference,'test/ordinary-activitykit-update-runtime.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts','coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
+  sameKeys(delta.reference_changes,[appleStatusRetryReference,'test/ordinary-activitykit-update-runtime.spec.ts','coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
  return delta;
 }
 async function readBeforeAppleStatusRetry(name,delta){
  const bytes=await readFile(join(repo,name));
- if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
+ if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
  return wrangler4164Previous(name,bytes,delta??await appleStatusRetryLayer());
 }
 
