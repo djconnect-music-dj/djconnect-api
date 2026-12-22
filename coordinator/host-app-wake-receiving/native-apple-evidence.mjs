@@ -228,10 +228,41 @@ async function commonStatus(kind,cert,issuer,root,window,fetcher){
  if(!request||request.role!==expected.role||request.url!==expected.url||request.accept!==expected.mime||request.method!==expected.method)throw new NativeReceiptStatusUnavailable();
  const stage=new AbortController(),timer=setTimeout(()=>stage.abort(),4000),signal=AbortSignal.any([window.signal,stage.signal]);
  try{
-  const response=await window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);
-  if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime)throw new NativeReceiptStatusUnavailable();
-  const raw=await readStatusResponse(response,window,signal),status=await window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
-  if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil)throw new NativeReceiptStatusUnavailable();return {raw,status};
+  // Retry only public certificate lookups, never the enrollment, challenge or DB write.
+  // Both attempts share the original stage deadline and cancellation signal.
+  const lookup=()=>window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);
+  let response;
+  for(let attempt=1;attempt<=2;attempt++){
+   try{
+    response=await lookup();
+   }catch(error){
+    if(signal.aborted||attempt===2||!(error instanceof TypeError))throw error;
+    console.warn({event:'apple_status_retry',kind,phase:'network'});
+    continue;
+   }
+   if(attempt===2||![502,503,504].includes(response.status)||response.redirected||response.headers.has('retry-after'))break;
+   console.warn({event:'apple_status_retry',kind,phase:'http',status:response.status});
+   await window.run(()=>response.body?.cancel()??Promise.resolve(),signal);
+  }
+  if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime){
+   console.warn({event:'apple_status_failed',kind,phase:'headers',status:response.status});
+   throw new NativeReceiptStatusUnavailable();
+  }
+  const raw=await readStatusResponse(response,window,signal);
+  const verify=()=>window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
+  let status=await verify();
+  // A freshly issued response can precede its signed timestamp on this worker.
+  // Recheck the SAME bytes once at real time, without skew allowance or renewed lifetime.
+  if(!status&&kind==='ocsp'){
+   await window.run(()=>new Promise(resolve=>setTimeout(resolve,1050)),signal);
+   status=await verify();
+   if(status)console.info({event:'apple_status_recovered',kind,phase:'recheck'});
+  }
+  if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil){
+   console.warn({event:'apple_status_failed',kind,phase:'signed_status'});
+   throw new NativeReceiptStatusUnavailable();
+  }
+  return {raw,status};
  }finally{clearTimeout(timer);stage.abort();}
 }
 async function checkReceiptCertificateStatus(root,inter,leaf,window,fetcher){

@@ -3637,6 +3637,36 @@ def wrangler_41731_toolchain_delta():
     return delta
 
 
+APPLE_STATUS_RETRY_PATH = 'docs/rendezvous/apple-status-retry-source-delta-v1.json'
+APPLE_STATUS_RETRY_PIN = '997bda1c74dbdc3fcbbc63a37d04693270bfba5d9679f41f1d4095df38a56371'
+APPLE_STATUS_RETRY_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs',)
+APPLE_STATUS_RETRY_REFERENCE = 'scripts/test_rendezvous_deployment_plan.py'
+SOURCE_PROVENANCE['apple_status_retry_delta_sha256'] = APPLE_STATUS_RETRY_PIN
+
+
+def apple_status_retry_delta():
+    delta = pinned_working_proof(APPLE_STATUS_RETRY_PATH, APPLE_STATUS_RETRY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'APPLE_STATUS_RETRY_SOURCE_ONLY'
+            and delta['base_source'] == 'e8e1dbf1403c6822de39d2c9108757d3ae8e0377'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(APPLE_STATUS_RETRY_SOURCES)
+            and set(delta['reference_changes']) == {APPLE_STATUS_RETRY_REFERENCE})
+    return delta
+
+
+def read_before_apple_status_retry(name):
+    raw = safe_path(name).read_bytes()
+    if name not in APPLE_STATUS_RETRY_SOURCES + (APPLE_STATUS_RETRY_REFERENCE,):
+        return raw
+    delta = apple_status_retry_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+
 WIDGET_FIRST_KEY_SUCCESSOR_PATH = 'docs/rendezvous/widget-first-key-successor-source-delta-v1.json'
 WIDGET_FIRST_KEY_SUCCESSOR_PIN = '51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b'
 WIDGET_FIRST_KEY_SUCCESSOR_SOURCES = ('src/native-push/first-key-service.ts',)
@@ -3659,7 +3689,7 @@ def widget_first_key_successor_delta():
 
 
 def read_before_widget_first_key_successor(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_apple_status_retry(name)
     if name not in WIDGET_FIRST_KEY_SUCCESSOR_SOURCES + (WIDGET_FIRST_KEY_SUCCESSOR_REFERENCE,):
         return raw
     delta = widget_first_key_successor_delta()
@@ -4979,6 +5009,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[WIDGET_FIRST_KEY_SUCCESSOR_PATH] = WIDGET_FIRST_KEY_SUCCESSOR_PIN
+    delta = apple_status_retry_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_apple_status_retry(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[APPLE_STATUS_RETRY_PATH] = APPLE_STATUS_RETRY_PIN
     return sources, refs
 
 
