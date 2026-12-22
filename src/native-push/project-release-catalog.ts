@@ -64,6 +64,7 @@ interface Descriptor {
  readonly signed_artifact_sha256: string;
  readonly signed_executable_sha256: string;
  readonly extension_executable_sha256: string | null;
+ readonly mac_cdhash_sha256?: string;
  readonly apns_environment: string;
  readonly app_attest_environment: string;
  readonly roles: readonly string[];
@@ -81,12 +82,18 @@ function decode(raw: string, now: number): Descriptor {
  const nativeWatch=profile==="watch_moments_testflight"||profile==="watch_moments_internal";
  const hasPlayback=Object.hasOwn(d,playbackScopeField);
  need(!hasPlayback || (profile==="ios_internal"||profile==="ios_testflight"),unavailable,403);
- closed(d,hasPlayback ? [...fields,playbackScopeField] : p.extension ? [...fields,"extension_bundle_id","extension_executable_sha256"] : nativeWatch
+ const hasMacHash=Object.hasOwn(d,"mac_cdhash_sha256");
+ need(!hasMacHash || profile==="macos_widget_internal",unavailable,403);
+ const extensionFields=hasMacHash ? ["extension_bundle_id","extension_executable_sha256","mac_cdhash_sha256"]
+  : ["extension_bundle_id","extension_executable_sha256"];
+ closed(d,hasPlayback ? [...fields,playbackScopeField] : p.extension ? [...fields,...extensionFields] : nativeWatch
   ? [...fields,"signed_capability","signed_app_attest_environment_marker"] : fields);
  need(!nativeWatch || d.signed_capability==="watch_moment_app_attest_v1" &&
   d.signed_app_attest_environment_marker===p.attest,unavailable,403);
  need(canonical(d)===raw && d.schema_version===1 && d.kind==="apple_project_push_release_v1"
   && d.app_attest_signing_shape===p.shape,unavailable,403);
+ const macHash=d.mac_cdhash_sha256;
+ need(!hasMacHash || typeof macHash==="string"&&hex.test(macHash),unavailable,403);
  const extension=d.extension_executable_sha256;
  need(p.extension===null || d.extension_bundle_id===p.extension && typeof extension==="string"
   && hex.test(extension) && extension!==d.signed_executable_sha256,unavailable,403);
@@ -103,6 +110,7 @@ function decode(raw: string, now: number): Descriptor {
   roles.every((v,i)=>typeof v==="string"&&p.roles.some(role=>role===v)&&(i===0||roles[i-1]<v))
   && typeof expires==="number"&&Number.isSafeInteger(expires)&&now<expires,unavailable,403);
  return Object.freeze({profile:profile as ProjectReleaseProfile,platform:d.platform,bundle_id:p.bundle,build:d.build,
+  ...(hasMacHash&&typeof macHash==="string"?{mac_cdhash_sha256:macHash}:{}),
   source_sha:d.source_sha,signed_artifact_sha256:d.signed_artifact_sha256,signed_executable_sha256:d.signed_executable_sha256,extension_executable_sha256:typeof extension==="string"?extension:null,
   apns_environment:p.apns,app_attest_environment:p.attest,roles:Object.freeze([...roles]),activitykit_playback_update_scope:hasPlayback?PROJECT_ACTIVITY_PLAYBACK_SCOPE:null,expires_at_ms:expires});
 }
@@ -192,7 +200,8 @@ async function readVerifiedProjectRelease(db: D1Database, lookup: VerifiedProjec
 export async function readProjectReleaseMembership(db:D1Database, lookup:VerifiedProjectReleaseLookup, signal:AbortSignal,
  authority:string, now=Date.now) {
  const row=await readVerifiedProjectRelease(db,lookup,signal,authority,now);
- return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms});
+ return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms,
+  ...(row.descriptor.mac_cdhash_sha256?{macCDHashSha256:row.descriptor.mac_cdhash_sha256}:{})});
 }
 
 export async function readProjectMobileActivityDistribution(db:D1Database, platform:"ios"|"ipados", build:string,
@@ -237,4 +246,33 @@ export async function readNativeWatchMomentProjectRelease(db:D1Database, authori
   apnsEnvironment:policy.apns,appAttestEnvironment:policy.attest,role:"watch_moments"},signal,authority,now);
  need(membership.descriptorDigest===descriptorDigest,unavailable,403);
  return Object.freeze({...membership,signedBuild,distribution:policy.distribution,apns:policy.apns});
+}
+
+/** Resolve only the independently verified Mac App Attest CDHash. Both hash
+ * and build must be unique in the same live catalog snapshot. Legacy rows
+ * remain available for build membership, never for this proof. */
+export async function readProjectMacWidgetReleaseByCDHash(db:D1Database, authority:string,
+ macCDHashSha256:string, signal:AbortSignal, now=Date.now) {
+ const profile="macos_widget_internal", policy=policies[profile];
+ need(typeof authority==="string"&&hex.test(authority)&&typeof macCDHashSha256==="string"
+  &&hex.test(macCDHashSha256)&&!signal.aborted,unavailable,403);
+ const rows=await db.prepare(`WITH live AS (
+  SELECT * FROM apple_project_push_releases
+  WHERE authority=? AND profile=? AND platform='macos' AND bundle=? AND retired=0 AND expires_at>?
+  AND NOT EXISTS (SELECT 1 FROM apple_project_push_release_revoked_authorities WHERE authority=?)
+ ) SELECT q.build,q.descriptor_digest,q.descriptor,q.expires_at,q.source,q.artifact,q.executable,
+  (SELECT count(*) FROM live o WHERE o.build=q.build) AS build_count
+  FROM live q WHERE json_extract(q.descriptor,'$.mac_cdhash_sha256')=? LIMIT 2`)
+  .bind(authority,profile,policy.bundle,now(),authority,macCDHashSha256)
+  .all<{build:string;descriptor_digest:string;descriptor:string;expires_at:number;source:string;
+        artifact:string;executable:string;build_count:number}>();
+ need(rows.success&&rows.results.length===1&&!signal.aborted,unavailable,403);
+ const row=rows.results[0];
+ need(row.build_count===1&&hex.test(row.descriptor_digest)
+  &&await sha256Hex(row.descriptor)===row.descriptor_digest,unavailable,403);
+ const d=decode(row.descriptor,now());
+ need(!signal.aborted&&d.profile===profile&&d.mac_cdhash_sha256===macCDHashSha256
+  &&d.build===row.build&&d.expires_at_ms===row.expires_at&&d.source_sha===row.source
+  &&d.signed_artifact_sha256===row.artifact&&d.signed_executable_sha256===row.executable,unavailable,403);
+ return Object.freeze({signedBuild:d.build,descriptorDigest:row.descriptor_digest,expiresAtMs:d.expires_at_ms});
 }

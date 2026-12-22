@@ -17,6 +17,7 @@ export interface NativeAppleEvidenceWindow {
  run<T>(work:()=>Promise<T>,stage?:AbortSignal):Promise<T>;
 }
 export interface NativeAppleEvidence {
+ readonly mac_cdhash_sha256?:string;
  readonly scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT';
  readonly launch_validation_category_b64:string;
  readonly bundle_version:string;
@@ -40,4 +41,5 @@ export function refreshAppleReceiptCertificateStatus(certificates:AppleReceiptCe
  * No native SDK call, synthetic result port or automatic enrollment is exposed. */
 export function isAppleBuildAtLeast(observed:unknown,minimum:unknown):boolean;
 export function matchesMacFullSecurityAcl(encoded:unknown):boolean;
-export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch,originalChallengeExpiry?:number):Promise<Readonly<NativeAppleEvidence>|null>;
+export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch,originalChallengeExpiry?:number,resolveProjectMacBuild?:(measurement:string,signal:AbortSignal)=>Promise<string>):Promise<Readonly<NativeAppleEvidence>|null>;
+export function projectMacMeasurement(props:unknown,policy:NativeAppleEvidencePolicy):string;

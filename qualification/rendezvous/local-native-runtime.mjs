@@ -1178,6 +1178,25 @@ async function wrangler41731ToolchainLayer(){
   sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
  return delta;
 }
+const macWidgetCDHashPath='docs/rendezvous/mac-widget-cdhash-source-delta-v1.json';
+const macWidgetCDHashPin='5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e';
+const macWidgetCDHashSources=["coordinator/host-app-wake-receiving/native-apple-evidence.d.mts", "coordinator/host-app-wake-receiving/native-apple-evidence.mjs", "coordinator/host-app-wake-receiving/native-assertion-crypto.ts", "src/native-push/first-key-apple.ts", "src/native-push/installation-first-key.ts", "src/native-push/installation-reauthorization.ts", "src/native-push/installation-surface-enrol.ts", "src/native-push/project-mac-widget-role-status.ts", "src/native-push/project-widget-reauthorization.ts", "src/native-push/project-widget-role.ts"];
+const macWidgetCDHashReferences=["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "deployment/host-wake/project_release_actions_evidence.py", "deployment/host-wake/test_project_release_catalog_writer.py", "scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/native-installation-surface.spec.ts"];
+async function macWidgetCDHashLayer(){
+ const bytes=await readFile(join(repo,macWidgetCDHashPath));
+ need(sha(bytes)===macWidgetCDHashPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='MAC_WIDGET_CDHASH_SOURCE_ONLY'&&
+  delta.base_source==='9e8e18a303de8e80767fdc18aa6aaacf92053adf'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,macWidgetCDHashSources)&&sameKeys(delta.reference_changes,macWidgetCDHashReferences));
+ return delta;
+}
+async function readBeforeMacWidgetCDHash(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(!macWidgetCDHashSources.includes(name)&&!macWidgetCDHashReferences.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,delta??await macWidgetCDHashLayer());
+}
+
 const appleStatusRetryPath='docs/rendezvous/apple-status-retry-source-delta-v1.json';
 const appleStatusRetryPin='55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476';
 const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs","src/live-activity/ordinary-update.ts"];
@@ -1193,7 +1212,7 @@ async function appleStatusRetryLayer(){
  return delta;
 }
 async function readBeforeAppleStatusRetry(name,delta){
- const bytes=await readFile(join(repo,name));
+ const bytes=await readBeforeMacWidgetCDHash(name);
  if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
  return wrangler4164Previous(name,bytes,delta??await appleStatusRetryLayer());
 }
@@ -1806,6 +1825,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const macWidget=await macWidgetCDHashLayer();
+ need(plan.reference_hashes[macWidgetCDHashPath]===macWidgetCDHashPin&&
+  plan.source_provenance.mac_widget_cdhash_delta_sha256===macWidgetCDHashPin&&
+  mapHash(plan.source_hashes)===macWidget.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(macWidget[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeMacWidgetCDHash(name,macWidget))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macWidgetCDHashPath];
+ need(mapHash(plan.source_hashes)===macWidget.baseline_source_map_sha256);
  const statusRetry=await appleStatusRetryLayer();
  need(plan.reference_hashes[appleStatusRetryPath]===appleStatusRetryPin&&
   plan.source_provenance.apple_status_retry_delta_sha256===appleStatusRetryPin&&
@@ -2223,7 +2254,7 @@ export async function sourceSnapshot(){
   }
  }
  for(const [name,pin] of Object.entries(renewal.source_additions)){
-  need(plan.source_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.source_hashes[name]===pin && sha(await readBeforePairedTransportRenewal(name))===pin);
   delete plan.source_hashes[name];
  }
  delete plan.reference_hashes[pairedTransportRenewalPath];

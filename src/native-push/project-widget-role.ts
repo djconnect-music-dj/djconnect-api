@@ -1,6 +1,6 @@
 import {widgetInstallationTarget} from "./installation-policy";
 import {need} from "../surface-push/wire";
-import {readProjectReleaseMembership} from "./project-release-catalog";
+import {readProjectMacWidgetReleaseByCDHash,readProjectReleaseMembership} from "./project-release-catalog";
 
 export const projectWidgetRoleVersion="djc-project-widget-role/1" as const;
 /** Mac development signing and sandbox APS do not select the App Attest
@@ -38,6 +38,11 @@ export async function verifyProjectWidgetRole(db:D1Database,authority:string,pla
  const role=projectWidgetRole(platform,realm);
  need(role&&typeof signedBuild==="string","native_project_widget_role_unavailable",403);
  const membership=await readProjectReleaseMembership(db,{...role,signedBuild},signal,authority);
+ if(membership.macCDHashSha256!==undefined){
+  const measured=await readProjectMacWidgetReleaseByCDHash(db,authority,membership.macCDHashSha256,signal);
+  need(role.platform==="macos"&&measured.signedBuild===signedBuild&&measured.descriptorDigest===membership.descriptorDigest,
+   "native_project_widget_role_unavailable",403);
+ }
  return Object.freeze({authority,role,signedBuild,...membership});
 }
 
@@ -45,12 +50,18 @@ export async function verifyProjectWidgetRole(db:D1Database,authority:string,pla
 export function projectWidgetReleaseFence(proof:Awaited<ReturnType<typeof verifyProjectWidgetRole>>,grantExpiry:number) {
  const clock="CAST(unixepoch('subsec')*1000 AS INTEGER)";
  const role=proof.role;
+ const hash=proof.macCDHashSha256;
+ const measurement=hash===undefined?"":`AND json_extract(q.descriptor,'$.mac_cdhash_sha256')=?
+   AND NOT EXISTS (SELECT 1 FROM apple_project_push_releases h WHERE h.authority=q.authority AND h.profile=q.profile
+    AND h.platform=q.platform AND h.bundle=q.bundle AND h.retired=0 AND h.expires_at>${clock}
+    AND h.family<>q.family AND json_extract(h.descriptor,'$.mac_cdhash_sha256')=json_extract(q.descriptor,'$.mac_cdhash_sha256'))`;
  return {
   sql:`EXISTS(SELECT 1 FROM apple_project_push_releases q WHERE q.authority=? AND q.descriptor_digest=?
    AND q.profile=? AND q.platform=? AND q.bundle=? AND q.build=? AND q.retired=0 AND q.expires_at>${clock} AND q.expires_at>=?
    AND json_extract(q.descriptor,'$.apns_environment')=?
    AND json_extract(q.descriptor,'$.app_attest_environment')=?
    AND json_extract(q.descriptor,'$.extension_bundle_id')=? AND json_extract(q.descriptor,'$.roles')=?
+   ${measurement}
    AND NOT EXISTS (SELECT 1 FROM apple_project_push_release_revoked_authorities r WHERE r.authority=q.authority)
    AND NOT EXISTS (SELECT 1 FROM apple_project_push_releases o WHERE o.authority=q.authority AND o.profile=q.profile
     AND o.bundle=q.bundle AND o.build=q.build AND o.retired=0 AND o.expires_at>${clock}
@@ -59,6 +70,6 @@ export function projectWidgetReleaseFence(proof:Awaited<ReturnType<typeof verify
       (o.source<>q.source OR o.artifact<>q.artifact OR o.executable<>q.executable
        OR json_extract(o.descriptor,'$.extension_executable_sha256') IS NOT json_extract(q.descriptor,'$.extension_executable_sha256'))))))`,
   values:[proof.authority,proof.descriptorDigest,role.profile,role.platform,role.bundleId,proof.signedBuild,
-   grantExpiry,role.apnsEnvironment,role.appAttestEnvironment,role.extensionBundle,JSON.stringify([role.role])] as const,
+   grantExpiry,role.apnsEnvironment,role.appAttestEnvironment,role.extensionBundle,JSON.stringify([role.role]),...(hash===undefined?[]:[hash])] as const,
  };
 }

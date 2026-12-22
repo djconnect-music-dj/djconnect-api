@@ -118,8 +118,11 @@ export function createInstallationReauthorization(env:AppEnv & ProjectReleaseRun
    const projectMac=project?.platform==="macos";
    need(projectMac===Object.hasOwn(policy,"verified_app_attest_environment"),
     "native_role_saved_apple_policy_required",403);
+   const measuredMac=Object.hasOwn(policy,"mac_cdhash_sha256");
+   need(!measuredMac||(projectMac&&typeof policy.mac_cdhash_sha256==="string"&&/^[a-f0-9]{64}$/.test(policy.mac_cdhash_sha256)),
+    "native_role_saved_apple_policy_required",403);
    closed(policy,["profile","app_identifier","bundle_version","launch_validation_category_b64",
-    ...(projectMac?["verified_app_attest_environment"]:[])]);
+    ...(projectMac?["verified_app_attest_environment"]:[]),...(measuredMac?["mac_cdhash_sha256"]:[])]);
    need(!projectMac||policy.verified_app_attest_environment==="production","native_role_saved_apple_policy_required",403);
    need(policy.profile==="host_wake_apple_assertion_properties_v2"&&policy.app_identifier===expectedApple.app_identifier&&
     typeof policy.bundle_version === "string" &&
@@ -133,6 +136,12 @@ export function createInstallationReauthorization(env:AppEnv & ProjectReleaseRun
    const qualified=project?await selectProjectWidgetReauthorization(db,authority??null,credential.id,String(native.operation_id),
     project.platform,project.build,delegation,request.signal):undefined;
    if(qualified){
+    // Reusing a build requires the original measurement. A successor must
+    // prove its own independently released measurement in its signed assertion.
+    need(!measuredMac||(qualified.old.macCDHashSha256!==undefined&&qualified.next.macCDHashSha256!==undefined&&
+     (qualified.old.signedBuild!==policy.bundle_version||qualified.old.macCDHashSha256===policy.mac_cdhash_sha256)&&
+     (qualified.next.signedBuild!==policy.bundle_version||qualified.next.macCDHashSha256===policy.mac_cdhash_sha256)),
+     "native_role_saved_apple_policy_required",403);
     guardSQL += ` AND (${qualified.sql})`;
     guardValues.push(...qualified.values);
    } else if(await db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='native_installation_project_widget_roles'").first()){
@@ -187,6 +196,7 @@ export function createInstallationReauthorization(env:AppEnv & ProjectReleaseRun
     {public_key_spki_b64:key.apple_public_key_spki_b64,native_key_id_b64:key.apple_key_id_b64,counter:key.apple_counter},
     {profile:"host_wake_apple_assertion_properties_v2",app_identifier:expectedApple.app_identifier,
      ...(qualified?{bundle_version:qualified.next.signedBuild}:{minimum_bundle_version:policy.bundle_version}),
+     ...(measuredMac?{mac_cdhash_sha256:qualified!.next.macCDHashSha256}:{}),
      launch_validation_category_b64:expectedApple.launch_validation_category_b64},window);
    need(counter!==null&&live(),"native_role_assertion_rejected",403);window.check();
    const keyHash=await thumbprint(delegation.public_key),requestHash=await sha256Hex(new TextDecoder().decode(

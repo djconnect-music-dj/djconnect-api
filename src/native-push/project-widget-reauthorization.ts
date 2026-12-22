@@ -46,7 +46,7 @@ export async function selectProjectWidgetReauthorization(db:D1Database,authority
   prior_descriptor_digest:prior.descriptor_digest,prior_build:prior.signed_build,prior_generation:prior.generation,
   descriptor_digest:next.descriptorDigest,signed_build:targetBuild};
  return {
-  prior,next,role,claimJSON:canonical(claim),
+  prior,old,next,role,claimJSON:canonical(claim),
   sql:`EXISTS(SELECT 1 FROM native_installation_project_widget_roles b JOIN surface_push_delegations d ON d.id=b.delegation_id
    WHERE ${priorWhere} AND b.delegation_id=? AND b.descriptor_digest=? AND b.signed_build=? AND b.generation=?
     AND d.device_binding=? AND d.owner_binding=? AND d.grant_binding=? AND d.source_binding=?

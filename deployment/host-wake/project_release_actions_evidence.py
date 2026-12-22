@@ -237,6 +237,9 @@ def check_transport(read, run_id, attempt, policy, verify_controller=None, *, wr
         target = watch if extension_bundle == WATCH_WIDGET_BUNDLE else widgets if extension_bundle else hosts
         rule = PROFILE_RULES[profile]
         fields = EXTENSION_FIELDS if extension_bundle else frozenset()
+        if profile == "macos_widget_internal" and "mac_cdhash_sha256" in descriptor:
+            require(fits(descriptor["mac_cdhash_sha256"], r"[a-f0-9]{64}"), "invalid_mac_code_directory")
+            fields = {*fields, "mac_cdhash_sha256"}
         if PLAYBACK_SCOPE in descriptor:
             require(policy.private_activity_playback_reviewed and profile in ("ios_internal", "ios_testflight")
                     and descriptor[PLAYBACK_SCOPE] == PRIVATE_PLAYBACK,

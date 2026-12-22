@@ -29,6 +29,7 @@ export const projectMobileWidgetRoleStatusSigningBytes=(receipt:unknown,publicat
 interface CurrentRole {
  key_spki:string;
  apple_build:string;
+ mac_measurement:string|null;
  evidence_until:number;
  status_until:number;
  original_deadline:number;
@@ -47,6 +48,7 @@ interface CurrentRole {
 // requires its current, durable, identity- and revision-bound publication.
 // A publication's initial request deadline is not a new lifetime for a grant.
 const currentRoleSQL=`SELECT k.key_spki,json_extract(k.apple_assertion_policy_json,'$.bundle_version') apple_build,
+ json_extract(k.apple_assertion_policy_json,'$.mac_cdhash_sha256') mac_measurement,
  k.apple_evidence_expires_at_ms evidence_until,k.apple_status_expires_at_ms status_until,k.expires_at_ms original_deadline,
  p.request_expires_at_ms publication_deadline,p.consent_revision,p.pair_binding,
  b.delegation_id linked_delegation,b.signed_build linked_build,b.descriptor_digest linked_descriptor,b.generation linked_generation,
@@ -146,6 +148,11 @@ export function createProjectMacWidgetRoleStatus(env:AppEnv&ProjectReleaseRuntim
    const at=now();
    const target=await verifyProjectWidgetRole(db,authority,role.platform,build,signal,realm);
    const previous=predecessor===null?null:await verifyProjectWidgetRole(db,authority,role.platform,predecessor,signal,realm);
+   if(row.mac_measurement!==null){
+    need(role.platform==="macos"&&typeof row.mac_measurement==="string"&&digestPattern.test(row.mac_measurement)&&
+     target.macCDHashSha256!==undefined&&(build!==row.apple_build||target.macCDHashSha256===row.mac_measurement)&&
+     (predecessor!==row.apple_build||previous?.macCDHashSha256===row.mac_measurement),unavailable,403);
+   }
    need(!previous||(previous.descriptorDigest===row.linked_descriptor&&
     (predecessor!==build||target.descriptorDigest===previous.descriptorDigest)),unavailable,403);
    const grantExpiry=Math.min(row.evidence_until,row.status_until,target.expiresAtMs);

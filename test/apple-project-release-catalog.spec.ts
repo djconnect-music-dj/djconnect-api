@@ -6,7 +6,7 @@ import legacySchema from "../migrations/0037_ordinary_macos_alert_distributions.
 import {verifyProjectWidgetRole} from "../src/native-push/project-widget-role";
 import {canonical} from "../src/surface-push/wire";
 import {sha256Hex} from "../src/crypto";
-import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
+import {readProjectMacWidgetReleaseByCDHash,decodeProjectReleaseDescriptor,createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
  type ProjectReleaseProfile, type ProtectedProjectReleaseProvenance} from "../src/native-push/project-release-catalog";
 
 const labAuthority="0".repeat(64);
@@ -16,6 +16,10 @@ const roles={
  macos_internal:{platform:"macos",bundle_id:"dev.djconnect.mac",apns_environment:"sandbox",
   app_attest_environment:"production",app_attest_signing_shape:"mac_cdhash_no_environment",
   distribution:"development",artifact_format:"djconnect-signed-app-tree-v1",roles:["moments"]},
+ macos_widget_internal:{platform:"macos",bundle_id:"dev.djconnect.mac",apns_environment:"sandbox",
+  app_attest_environment:"production",app_attest_signing_shape:"mac_cdhash_no_environment",
+  distribution:"development",artifact_format:"djconnect-signed-app-tree-v1",roles:["widgetkit"],
+  extension_bundle_id:"dev.djconnect.mac.track-insight-widget",extension_executable_sha256:"e".repeat(64)},
  ios_testflight:{platform:"ios",bundle_id:"dev.djconnect.ios",apns_environment:"production",
   app_attest_environment:"production",app_attest_signing_shape:"production",
   distribution:"testflight",artifact_format:"sha256-ipa-v1",roles:["live_activity","moments"]},
@@ -88,6 +92,54 @@ describe("Unmounted generic Apple project-release receiver using real Worker D1"
    expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject(result);
   }
   expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:2});
+ });
+ const hash="a1".repeat(32);
+ const macBuild=(build:string)=>({...descriptor("macos_widget_internal",build),mac_cdhash_sha256:hash});
+ async function admitMac(d:ReturnType<typeof macBuild>|ReturnType<typeof descriptor>) {
+  const raw=canonical(d);
+  return fixturePort("macos_widget_internal")(raw,await sign(raw),signal());
+ }
+ const resolveMac=(value=hash,authority=labAuthority)=>readProjectMacWidgetReleaseByCDHash(env.DB,authority,value,signal());
+ it("limits the optional CDHash to canonical Mac widget evidence",()=>{
+  for(const profile of Object.keys(roles) as ProjectReleaseProfile[]) {
+   if(profile!=="macos_widget_internal")expect(()=>decodeProjectReleaseDescriptor(
+    canonical({...descriptor(profile,"40100"),mac_cdhash_sha256:hash}),Date.now())).toThrow();
+  }
+  for(const value of [null,12,hash.toUpperCase(),hash.slice(1),hash+"0",hash+"\n"]) {
+   expect(()=>decodeProjectReleaseDescriptor(canonical({...macBuild("40100"),mac_cdhash_sha256:value}),Date.now())).toThrow();
+  }
+ });
+ it("requires a unique, live, verified Mac widget hash and build",async()=>{
+  const legacy=descriptor("macos_widget_internal","40100");
+  await admitMac(legacy);
+  expect(await readProjectReleaseMembership(env.DB,lookup(legacy),signal(),labAuthority)).not.toHaveProperty("macCDHashSha256");
+  await expect(resolveMac()).rejects.toThrow();
+  const d=macBuild("40101"), receipt=await admitMac(d);
+  expect(await readProjectReleaseMembership(env.DB,lookup(d),signal(),labAuthority)).toMatchObject({macCDHashSha256:hash});
+  expect(await resolveMac()).toEqual({...receipt,signedBuild:d.build,expiresAtMs:d.expires_at_ms});
+  await expect(resolveMac(hash.toUpperCase())).rejects.toThrow();
+  await expect(resolveMac(hash,"9".repeat(64))).rejects.toThrow();
+  await expect(readProjectMacWidgetReleaseByCDHash(env.DB,labAuthority,hash,signal(),()=>d.expires_at_ms)).rejects.toThrow();
+  const controller=new AbortController();
+  controller.abort();
+  await expect(readProjectMacWidgetReleaseByCDHash(env.DB,labAuthority,hash,controller.signal)).rejects.toThrow();
+  await admitMac(macBuild("40102"));
+  await expect(resolveMac()).rejects.toThrow();
+  await env.DB.prepare("UPDATE apple_project_push_releases SET retired=1 WHERE build='40102'").run();
+  expect((await resolveMac()).signedBuild).toBe(d.build);
+  await admitMac({...descriptor("macos_widget_internal",d.build),source_sha:"d".repeat(40)});
+  await expect(resolveMac()).rejects.toThrow();
+ });
+ it("rejects a changed descriptor or a revoked Mac catalog authority",async()=>{
+  const d=macBuild("40104");
+  await admitMac(d);
+  await env.DB.prepare("UPDATE apple_project_push_releases SET descriptor=?").bind(canonical({...d,build:"40105"})).run();
+  await expect(resolveMac()).rejects.toThrow();
+  await env.DB.prepare("UPDATE apple_project_push_releases SET descriptor=?").bind(canonical(d)).run();
+  expect((await resolveMac()).signedBuild).toBe(d.build);
+  await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities VALUES (?)").bind(labAuthority).run();
+  try { await expect(resolveMac()).rejects.toThrow(); }
+  finally { await env.DB.prepare("DELETE FROM apple_project_push_release_revoked_authorities WHERE authority=?").bind(labAuthority).run(); }
  });
  it("binds neutral mobile enrollment to an admitted application build in sandbox",async()=>{
   const authority = "e".repeat(64);

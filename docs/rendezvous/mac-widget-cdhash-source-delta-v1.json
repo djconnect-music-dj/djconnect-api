@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "scope": "MAC_WIDGET_CDHASH_SOURCE_ONLY",
+  "base_source": "9e8e18a303de8e80767fdc18aa6aaacf92053adf",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "443acc54710dfc340b0777f703fbd7653bb67d93e0effac3ac2f87deb1a4fde2",
+  "effective_source_map_sha256": "23d0603d8e5c4d38cda2420aa6ea640ac003e4c26f1154e8d8cbfc1822f847c0",
+  "changes": {
+    "coordinator/host-app-wake-receiving/native-apple-evidence.d.mts": {
+      "before": "cde6b1152d48b86fd75478c8277eba3ceaedabefc17877fd71e3ea974b93c11e",
+      "after": "9a5cc264340412702aadf376e0839a40328dd52667f492032961c7eaedd71aaf",
+      "revert": [
+        {
+          "offset": 817,
+          "remove": 37,
+          "restore": ""
+        },
+        {
+          "offset": 2175,
+          "remove": 451,
+          "restore": "export function verifyAppleAttestationEvidence(encoded:Uint8Array,clientData:Uint8Array,keyId:string,policy:Readonly<NativeAppleEvidencePolicy>,window:NativeAppleEvidenceWindow,fetcher:typeof fetch,originalChallengeExpiry?:number):Promise<Readonly<NativeAppleEvidence>|null>;\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": {
+      "before": "e5f246a6cb2923a1c0a568c334bfb6270ba129a556cf31064125bfe2f8fcd651",
+      "after": "3267874ddba52275fa4ea3e33e966abaf15c7b7a01ece8c5931de61ee0fcbc83",
+      "revert": [
+        {
+          "offset": 28168,
+          "remove": 773,
+          "restore": ""
+        },
+        {
+          "offset": 29098,
+          "remove": 149,
+          "restore": "export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher,originalChallengeExpiry){\n"
+        },
+        {
+          "offset": 31926,
+          "remove": 370,
+          "restore": "  const props=closedMap(decodeCbor(bounded(decoded.unused,1,1024)),['apple_bundle_version_01','apple_validation_category_01']);\n  const observedBuild = props.get('apple_bundle_version_01');\n"
+        },
+        {
+          "offset": 32384,
+          "remove": 153,
+          "restore": "  const buildMatches = policy.minimum_bundle_version === undefined\n"
+        },
+        {
+          "offset": 32582,
+          "remove": 74,
+          "restore": "   : isAppleBuildAtLeast(observedBuild, policy.minimum_bundle_version);\n  need(typeof observedBuild === 'string' && buildMatches && categoryValues.includes(observedCategory));\n"
+        },
+        {
+          "offset": 33700,
+          "remove": 915,
+          "restore": "  return {scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,receiptCertificates:receipt.receiptCertificates,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};\n"
+        }
+      ]
+    },
+    "coordinator/host-app-wake-receiving/native-assertion-crypto.ts": {
+      "before": "ea6e5f5f973b053e003ffb2511f33a78379f6160b057337922f5a9075a1688e7",
+      "after": "b894ea11397bc772047b439f01c48b3a0ed8af31d62915b7e2bd5302f21ef099",
+      "revert": [
+        {
+          "offset": 2323,
+          "remove": 162,
+          "restore": " p:{profile:string;app_identifier:string;bundle_version?:string;minimum_bundle_version?:string;launch_validation_category_b64?:string},\n"
+        },
+        {
+          "offset": 3039,
+          "remove": 1398,
+          "restore": "  const props=closedMap(decode(auth.subarray(37)),['apple_bundle_version_01','apple_validation_category_01']);\n  const build = props.get('apple_bundle_version_01');\n  valid(typeof build === 'string' && (p.minimum_bundle_version === undefined\n    ? build === p.bundle_version\n    : p.bundle_version === undefined && isAppleBuildAtLeast(build, p.minimum_bundle_version)));\n"
+        }
+      ]
+    },
+    "src/native-push/first-key-apple.ts": {
+      "before": "4692225e40de7a60d8f15168a4e8b54af30af4cd99ace4143ccb5a5986b4bb3e",
+      "after": "002a41d8a9fce1ea55eae278f4904c6210d17d255166aa697034fb80198079f2",
+      "revert": [
+        {
+          "offset": 1370,
+          "remove": 139,
+          "restore": " return JSON.parse(original.key.policy_json) as {bundle_version:string;verified_app_attest_environment?:string};\n"
+        },
+        {
+          "offset": 2582,
+          "remove": 87,
+          "restore": ""
+        },
+        {
+          "offset": 3530,
+          "remove": 556,
+          "restore": "\t\t\tconst evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch, restoration?.originalChallengeExpiry);\n\t\t\tif (!evidence || !Number.isSafeInteger(evidence.expires) || !Number.isSafeInteger(evidence.statusExpiresAt) ||\n"
+        },
+        {
+          "offset": 4814,
+          "remove": 107,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/installation-first-key.ts": {
+      "before": "4d4d0776c00de89ab735334c0a3c7607ae699f1d8f9289c74c5c111b57f46fed",
+      "after": "13d5bad277d6622dfb57d90ad0f617f59f18f5c197cffeb2ff29af601c9c1e4c",
+      "revert": [
+        {
+          "offset": 266,
+          "remove": 79,
+          "restore": ""
+        },
+        {
+          "offset": 5143,
+          "remove": 240,
+          "restore": "   const projectMacVerifier=projectAuthority&&createWidgetFirstKeyAppleVerifier(projectMacWidgetApplePolicy,undefined,true);\n"
+        },
+        {
+          "offset": 6472,
+          "remove": 185,
+          "restore": "       await verifyProjectWidgetRole(db,projectAuthority,\"macos\",exact.bundle_version,proof[4]);\n"
+        }
+      ]
+    },
+    "src/native-push/installation-reauthorization.ts": {
+      "before": "415cbb8d9852d3a574be22092598dc88ac55eaeff91a8ea9692142eab5518c78",
+      "after": "2e84af455f2cf446fd4d4ab7dc8a9c16c8f32023a8ffb288389897b96dd6248c",
+      "revert": [
+        {
+          "offset": 10164,
+          "remove": 245,
+          "restore": ""
+        },
+        {
+          "offset": 10505,
+          "remove": 104,
+          "restore": "    ...(projectMac?[\"verified_app_attest_environment\"]:[])]);\n"
+        },
+        {
+          "offset": 11742,
+          "remove": 557,
+          "restore": ""
+        },
+        {
+          "offset": 17309,
+          "remove": 78,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/installation-surface-enrol.ts": {
+      "before": "ca5895154bf5808446e098b424c7e1f660ed4f66e95ca454e0f62a709e28fb09",
+      "after": "9487d71bfd595bcb26f6dc872da5b32dc4c08205556a0c0648e58dc075ee54d1",
+      "revert": [
+        {
+          "offset": 5250,
+          "remove": 168,
+          "restore": "     \"json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL\"}\n"
+        },
+        {
+          "offset": 8359,
+          "remove": 222,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/project-mac-widget-role-status.ts": {
+      "before": "1d7a19d1d9915bcb4b961af52d7a475aba220c2ca0d69866bf4300b3fbfd7156",
+      "after": "903a1c3eea259667257ddf1ba3e763b0583a9cbcd0b835c40f2a2be33e576630",
+      "revert": [
+        {
+          "offset": 2002,
+          "remove": 30,
+          "restore": ""
+        },
+        {
+          "offset": 2708,
+          "remove": 84,
+          "restore": ""
+        },
+        {
+          "offset": 11354,
+          "remove": 374,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/project-widget-reauthorization.ts": {
+      "before": "6ad90a84669ed8a32b767a62b98fde165d86699af890c78e810f3a1f38d8b609",
+      "after": "0ea38f71892aecec7e54718625b142a65061f21cd0ca6490b10f06be5da0d6f4",
+      "revert": [
+        {
+          "offset": 4012,
+          "remove": 50,
+          "restore": "  prior,next,role,claimJSON:canonical(claim),\n"
+        }
+      ]
+    },
+    "src/native-push/project-widget-role.ts": {
+      "before": "e40ffc4fa1b0659f973e79f4e575c72b30a07181822bdf5924e131cf1a850d59",
+      "after": "c2b9d4a4ac51b4805fdce99888eda7ac4ced261cc503fe079c238f30516ba0ba",
+      "revert": [
+        {
+          "offset": 107,
+          "remove": 108,
+          "restore": "import {readProjectReleaseMembership} from \"./project-release-catalog\";\n"
+        },
+        {
+          "offset": 3007,
+          "remove": 331,
+          "restore": ""
+        },
+        {
+          "offset": 3699,
+          "remove": 473,
+          "restore": ""
+        },
+        {
+          "offset": 4636,
+          "remove": 18,
+          "restore": ""
+        },
+        {
+          "offset": 5470,
+          "remove": 154,
+          "restore": "   grantExpiry,role.apnsEnvironment,role.appAttestEnvironment,role.extensionBundle,JSON.stringify([role.role])] as const,\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "b3c1a8902879b336381d255fbf523f8c7e81877de2a5fad34aa58b55852cc490",
+      "after": "e09ff570766609df8b60a60e60d4bcd02c50791adb9f6b25978ebe778dfb5ec3",
+      "revert": [
+        {
+          "offset": 10192,
+          "remove": 414,
+          "restore": "    \"coordinator/host-app-wake-receiving/native-apple-evidence.d.mts\": \"cde6b1152d48b86fd75478c8277eba3ceaedabefc17877fd71e3ea974b93c11e\",\n    \"coordinator/host-app-wake-receiving/native-apple-evidence.mjs\": \"e5f246a6cb2923a1c0a568c334bfb6270ba129a556cf31064125bfe2f8fcd651\",\n    \"coordinator/host-app-wake-receiving/native-assertion-crypto.ts\": \"ea6e5f5f973b053e003ffb2511f33a78379f6160b057337922f5a9075a1688e7\",\n"
+        }
+      ]
+    },
+    "deployment/host-wake/project_release_actions_evidence.py": {
+      "before": "1173e4fa6deda2dbc34540e7708402307dd2a5e0de9f891a88b7b9335d6f408d",
+      "after": "e30f50e0badacc59d65847fcce09fec7619fb92ca0d95d3ee507d0ecbe657e1f",
+      "revert": [
+        {
+          "offset": 15833,
+          "remove": 243,
+          "restore": ""
+        }
+      ]
+    },
+    "deployment/host-wake/test_project_release_catalog_writer.py": {
+      "before": "819e92c4905870e8f0ac61f46225c1934d2f7b39fa852741876d207cfb4853f3",
+      "after": "cae8ca4c57ca1f81fe72fa214a053cb3d9f39a519f1ae4e7fce4d30111de9ce0",
+      "revert": [
+        {
+          "offset": 2045,
+          "remove": 1109,
+          "restore": ""
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "b595bd60fa101d865da8462e880dbcbd27ba9b96e1dfc9e2aaac8aa4918163a2",
+      "after": "650fea4928925a8e1e85ed3493c19d62aaf94f07c1fcfa7b3a5e9f92798abd48",
+      "revert": [
+        {
+          "offset": 46967,
+          "remove": 574,
+          "restore": ""
+        },
+        {
+          "offset": 58059,
+          "remove": 472,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/project-release-catalog.ts": {
+      "before": "b85136ddfb1d7cd469f8177efb05ab91a6c95679b37eb0b3df41badb1f5da0c1",
+      "after": "fee538af9c9c761bf12b954658de9426256c9d2fd26b74c8d6ba8ef3f75b4c9c",
+      "revert": [
+        {
+          "offset": 4586,
+          "remove": 38,
+          "restore": ""
+        },
+        {
+          "offset": 5529,
+          "remove": 414,
+          "restore": " closed(d,hasPlayback ? [...fields,playbackScopeField] : p.extension ? [...fields,\"extension_bundle_id\",\"extension_executable_sha256\"] : nativeWatch\n"
+        },
+        {
+          "offset": 6328,
+          "remove": 120,
+          "restore": ""
+        },
+        {
+          "offset": 7869,
+          "remove": 77,
+          "restore": ""
+        },
+        {
+          "offset": 14471,
+          "remove": 200,
+          "restore": " return Object.freeze({descriptorDigest:row.descriptorDigest,expiresAtMs:row.descriptor.expires_at_ms});\n"
+        },
+        {
+          "offset": 18081,
+          "remove": 2035,
+          "restore": ""
+        }
+      ]
+    },
+    "test/apple-project-release-catalog.spec.ts": {
+      "before": "bb06eb50664637bd7c0043e45991e9346e93f818d6607da60f76bf22869a1698",
+      "after": "9578c2c9ec3b45377fab7c6b6b7935e6b304d830447700c3ee76ab751a8b0591",
+      "revert": [
+        {
+          "offset": 568,
+          "remove": 171,
+          "restore": "import {createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,\n"
+        },
+        {
+          "offset": 1347,
+          "remove": 396,
+          "restore": ""
+        },
+        {
+          "offset": 7469,
+          "remove": 3239,
+          "restore": ""
+        }
+      ]
+    },
+    "test/native-installation-surface.spec.ts": {
+      "before": "c9f475b3994b7ea9a21aaf38651ebd58fc2a01f9abf436a51b3903388d8f49f4",
+      "after": "d36256e94561e0b5273cdad75cd8feeb144ce62e0249307631c4aa0408f9dde3",
+      "revert": [
+        {
+          "offset": 13272,
+          "remove": 122,
+          "restore": "it.each([\"ios\",\"ipados\",\"watchos\",\"macos\",\"ios_internal\",\"ipados_internal\",\"watchos_internal\"] as const)\n"
+        },
+        {
+          "offset": 13589,
+          "remove": 193,
+          "restore": " const platform=lane===\"ios_internal\"?\"ios\":lane===\"ipados_internal\"?\"ipados\":lane===\"watchos_internal\"?\"watchos\":lane;\n"
+        },
+        {
+          "offset": 16455,
+          "remove": 114,
+          "restore": "  return {bundle_version:build,public_key_spki_b64:appleSPKI,\n"
+        },
+        {
+          "offset": 17472,
+          "remove": 55,
+          "restore": ""
+        },
+        {
+          "offset": 25190,
+          "remove": 566,
+          "restore": ""
+        },
+        {
+          "offset": 31287,
+          "remove": 145,
+          "restore": " const d2={...d,build:newer,source_sha:\"e\".repeat(40),signed_artifact_sha256:\"7\".repeat(64),\n"
+        },
+        {
+          "offset": 34891,
+          "remove": 669,
+          "restore": " const makeAssertion=async(challenge:Record<string,unknown>,claimedBuild=newer,observedCategory=category,counter=1,next=renew)=>{\n  const props=cbor.encode(new Map<string,unknown>([[\"apple_bundle_version_01\",claimedBuild],[\"apple_validation_category_01\",Buffer.from([observedCategory,0,0,0])]]));\n"
+        },
+        {
+          "offset": 37129,
+          "remove": 461,
+          "restore": ""
+        }
+      ]
+    }
+  }
+}
