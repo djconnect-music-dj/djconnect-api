@@ -3660,7 +3660,7 @@ def mac_widget_cdhash_delta():
 
 
 def read_before_mac_widget_cdhash(name):
-    raw = safe_path(name).read_bytes()
+    raw = before_widget_controller(name)
     if name not in MAC_WIDGET_CDHASH_SOURCES + MAC_WIDGET_CDHASH_REFERENCES:
         return raw
     delta = mac_widget_cdhash_delta()
@@ -4363,6 +4363,27 @@ def restore_pinned_dependency_input(raw, change):
     return raw
 
 
+WIDGET_CONTROLLER_POLICY = 'deployment/host-wake/approved-project-release-controllers.json'
+WIDGET_CONTROLLER_DELTA = 'docs/rendezvous/widget-controller-policy-delta-v1.json'
+WIDGET_CONTROLLER_PIN = 'e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4'
+SOURCE_PROVENANCE['widget_controller_delta_sha256'] = WIDGET_CONTROLLER_PIN
+
+
+def widget_controller_delta():
+    delta = pinned_working_proof(WIDGET_CONTROLLER_DELTA, WIDGET_CONTROLLER_PIN)
+    require(delta['schema_version'] == 1 and delta['activation_allowed'] is False)
+    require(delta['base_source'] == 'e883423b7619518ea7242c9ea53335b6bd422e1a' and delta['changes'] == {})
+    require(set(delta['reference_changes']) == {WIDGET_CONTROLLER_POLICY, 'scripts/test_rendezvous_deployment_plan.py'})
+    return delta
+
+
+def before_widget_controller(name):
+    raw = safe_path(name).read_bytes()
+    if name not in (WIDGET_CONTROLLER_POLICY, 'scripts/test_rendezvous_deployment_plan.py'):
+        return raw
+    return restore_pinned_dependency_input(raw, widget_controller_delta()['reference_changes'][name])
+
+
 def baseline():
     sources, refs = baseline_before_wrangler_4164()
     delta = wrangler_4164_delta()
@@ -4901,7 +4922,7 @@ def baseline():
     require(source_map_digest(sources) == project['effective_source_map_sha256'])
     refs[MOBILE_PROJECT_RELEASE_PATH] = MOBILE_PROJECT_RELEASE_PIN
     for name, value in project['reference_additions'].items():
-        require(name not in refs and name not in sources and digest(safe_path(name).read_bytes()) == value)
+        require(name not in refs and name not in sources and digest(before_widget_controller(name)) == value)
         refs[name] = value
     diagnostics = native_push_diagnostics_delta()
     require(source_map_digest(sources) == diagnostics['baseline_source_map_sha256'])
@@ -5055,6 +5076,10 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[MAC_WIDGET_CDHASH_PATH] = MAC_WIDGET_CDHASH_PIN
+    for name, change in widget_controller_delta()['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(before_widget_controller(name)))
+        refs[name] = change['after']
+    refs[WIDGET_CONTROLLER_DELTA] = WIDGET_CONTROLLER_PIN
     return sources, refs
 
 
