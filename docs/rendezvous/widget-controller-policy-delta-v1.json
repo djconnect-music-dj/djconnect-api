@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "base_source": "e883423b7619518ea7242c9ea53335b6bd422e1a",
+  "activation_allowed": false,
+  "changes": {},
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "650fea4928925a8e1e85ed3493c19d62aaf94f07c1fcfa7b3a5e9f92798abd48",
+      "after": "c98972155f9e6595b7e70c9e1017da1864848d04406f1960b40ac70707236c21",
+      "revert": [
+        {
+          "offset": 40231,
+          "remove": 270,
+          "restore": ""
+        },
+        {
+          "offset": 47811,
+          "remove": 411,
+          "restore": ""
+        }
+      ]
+    },
+    "deployment/host-wake/approved-project-release-controllers.json": {
+      "before": "51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5",
+      "after": "bf78dc6a193f949c2c3921f04eb0f48d58c4756f6893da60a3afdd2c5c30d9a2",
+      "revert": [
+        {
+          "offset": 138,
+          "remove": 73,
+          "restore": "        \"controller_commit\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 786,
+          "remove": 75,
+          "restore": "          \"verifier_revision\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 1488,
+          "remove": 86,
+          "restore": "            \"sha256:510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb\"\n"
+        },
+        {
+          "offset": 1790,
+          "remove": 86,
+          "restore": "            \"sha256:fffb90540f22a2d696c601836add2cc9cc41b5e6e78b2522e8fbfecf7acac4da\"\n"
+        },
+        {
+          "offset": 1931,
+          "remove": 55,
+          "restore": "            \"88b8730524db4068d7d11c5aceef6ba067546769\"\n"
+        },
+        {
+          "offset": 2148,
+          "remove": 73,
+          "restore": "        \"controller_commit\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 2791,
+          "remove": 75,
+          "restore": "          \"verifier_revision\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 3493,
+          "remove": 86,
+          "restore": "            \"sha256:510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb\"\n"
+        },
+        {
+          "offset": 3795,
+          "remove": 86,
+          "restore": "            \"sha256:fffb90540f22a2d696c601836add2cc9cc41b5e6e78b2522e8fbfecf7acac4da\"\n"
+        },
+        {
+          "offset": 3936,
+          "remove": 55,
+          "restore": "            \"88b8730524db4068d7d11c5aceef6ba067546769\"\n"
+        },
+        {
+          "offset": 4167,
+          "remove": 73,
+          "restore": "        \"controller_commit\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 4885,
+          "remove": 75,
+          "restore": "          \"verifier_revision\": \"88b8730524db4068d7d11c5aceef6ba067546769\",\n"
+        },
+        {
+          "offset": 5587,
+          "remove": 86,
+          "restore": "            \"sha256:510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb\"\n"
+        },
+        {
+          "offset": 5889,
+          "remove": 86,
+          "restore": "            \"sha256:fffb90540f22a2d696c601836add2cc9cc41b5e6e78b2522e8fbfecf7acac4da\"\n"
+        },
+        {
+          "offset": 6030,
+          "remove": 55,
+          "restore": "            \"88b8730524db4068d7d11c5aceef6ba067546769\"\n"
+        }
+      ]
+    }
+  }
+}

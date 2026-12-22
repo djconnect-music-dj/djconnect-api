@@ -1182,6 +1182,17 @@ const macWidgetCDHashPath='docs/rendezvous/mac-widget-cdhash-source-delta-v1.jso
 const macWidgetCDHashPin='5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e';
 const macWidgetCDHashSources=["coordinator/host-app-wake-receiving/native-apple-evidence.d.mts", "coordinator/host-app-wake-receiving/native-apple-evidence.mjs", "coordinator/host-app-wake-receiving/native-assertion-crypto.ts", "src/native-push/first-key-apple.ts", "src/native-push/installation-first-key.ts", "src/native-push/installation-reauthorization.ts", "src/native-push/installation-surface-enrol.ts", "src/native-push/project-mac-widget-role-status.ts", "src/native-push/project-widget-reauthorization.ts", "src/native-push/project-widget-role.ts"];
 const macWidgetCDHashReferences=["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "deployment/host-wake/project_release_actions_evidence.py", "deployment/host-wake/test_project_release_catalog_writer.py", "scripts/test_rendezvous_deployment_plan.py", "src/native-push/project-release-catalog.ts", "test/apple-project-release-catalog.spec.ts", "test/native-installation-surface.spec.ts"];
+const controllerPath='docs/rendezvous/widget-controller-policy-delta-v1.json';
+const controllerPin='e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4';
+const controllerRefs=['scripts/test_rendezvous_deployment_plan.py','deployment/host-wake/approved-project-release-controllers.json'];
+async function widgetControllerLayer(){
+ const bytes=await readFile(join(repo,controllerPath));
+ need(sha(bytes)===controllerPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.activation_allowed===false&&delta.base_source==='e883423b7619518ea7242c9ea53335b6bd422e1a'&&
+  sameKeys(delta.changes,[])&&sameKeys(delta.reference_changes,controllerRefs));
+ return delta;
+}
 async function macWidgetCDHashLayer(){
  const bytes=await readFile(join(repo,macWidgetCDHashPath));
  need(sha(bytes)===macWidgetCDHashPin);
@@ -1192,7 +1203,8 @@ async function macWidgetCDHashLayer(){
  return delta;
 }
 async function readBeforeMacWidgetCDHash(name,delta){
- const bytes=await readFile(join(repo,name));
+ let bytes=await readFile(join(repo,name));
+ if(controllerRefs.includes(name))bytes=wrangler4164Previous(name,bytes,await widgetControllerLayer());
  if(!macWidgetCDHashSources.includes(name)&&!macWidgetCDHashReferences.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await macWidgetCDHashLayer());
 }
@@ -1825,6 +1837,13 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const controllerDelta=await widgetControllerLayer();
+ need(plan.reference_hashes[controllerPath]===controllerPin&&plan.source_provenance.widget_controller_delta_sha256===controllerPin);
+ for(const [name,change] of Object.entries(controllerDelta.reference_changes)){
+  need(plan.reference_hashes[name]===change.after&&sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[controllerPath];
  const macWidget=await macWidgetCDHashLayer();
  need(plan.reference_hashes[macWidgetCDHashPath]===macWidgetCDHashPin&&
   plan.source_provenance.mac_widget_cdhash_delta_sha256===macWidgetCDHashPin&&
@@ -1988,7 +2007,7 @@ export async function sourceSnapshot(){
  delete plan.reference_hashes[mobileProjectReleasePath];
  need(mapHash(plan.source_hashes)===projectDelta.baseline_source_map_sha256);
  for(const [name,value] of Object.entries(projectDelta.reference_additions)){
-  need(plan.reference_hashes[name]===value && sha(await readFile(join(repo,name)))===value);
+  need(plan.reference_hashes[name]===value && sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===value);
   delete plan.reference_hashes[name];
  }
  const internalDelta=await internalWatchLayer();

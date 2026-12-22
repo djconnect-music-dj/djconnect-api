@@ -3660,7 +3660,7 @@ def mac_widget_cdhash_delta():
 
 
 def read_before_mac_widget_cdhash(name):
-    raw = safe_path(name).read_bytes()
+    raw = before_widget_controller(name)
     if name not in MAC_WIDGET_CDHASH_SOURCES + MAC_WIDGET_CDHASH_REFERENCES:
         return raw
     delta = mac_widget_cdhash_delta()
@@ -4364,24 +4364,24 @@ def restore_pinned_dependency_input(raw, change):
 
 
 WIDGET_CONTROLLER_POLICY = 'deployment/host-wake/approved-project-release-controllers.json'
-WIDGET_CONTROLLER_POLICY_SHA256 = 'bf78dc6a193f949c2c3921f04eb0f48d58c4756f6893da60a3afdd2c5c30d9a2'
-WIDGET_CONTROLLER_REVISIONS = (
-    ('88b8730524db4068d7d11c5aceef6ba067546769', '494a172db0b738c91b5b4dd77f6a95eadbb57dd7'),
-    ('510495799a233f335d0b389fc3b74a4b0046e3e65523ca802707b573122f05cb', '745525081d3d2cfeaad114641cdfcf7ed2cf93c06e9bbbe37e569c7ced000f83'),
-    ('fffb90540f22a2d696c601836add2cc9cc41b5e6e78b2522e8fbfecf7acac4da', 'b0f4a254c3e78b374293c575d2b65541eacd5d97991eaf8c28c34c5ce6d63dfd'),
-)
-SOURCE_PROVENANCE['widget_controller_policy_sha256'] = WIDGET_CONTROLLER_POLICY_SHA256
+WIDGET_CONTROLLER_DELTA = 'docs/rendezvous/widget-controller-policy-delta-v1.json'
+WIDGET_CONTROLLER_PIN = 'e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4'
+SOURCE_PROVENANCE['widget_controller_delta_sha256'] = WIDGET_CONTROLLER_PIN
+
+
+def widget_controller_delta():
+    delta = pinned_working_proof(WIDGET_CONTROLLER_DELTA, WIDGET_CONTROLLER_PIN)
+    require(delta['schema_version'] == 1 and delta['activation_allowed'] is False)
+    require(delta['base_source'] == 'e883423b7619518ea7242c9ea53335b6bd422e1a' and delta['changes'] == {})
+    require(set(delta['reference_changes']) == {WIDGET_CONTROLLER_POLICY, 'scripts/test_rendezvous_deployment_plan.py'})
+    return delta
 
 
 def before_widget_controller(name):
     raw = safe_path(name).read_bytes()
-    if name != WIDGET_CONTROLLER_POLICY:
+    if name not in (WIDGET_CONTROLLER_POLICY, 'scripts/test_rendezvous_deployment_plan.py'):
         return raw
-    require(digest(raw) == WIDGET_CONTROLLER_POLICY_SHA256)
-    for old, new in WIDGET_CONTROLLER_REVISIONS:
-        raw = raw.replace(new.encode(), old.encode())
-    require(digest(raw) == '51f9eabd915b34e310f5304289c4cdfe2f08aa88bbb1882c239b8a20f629a9d5')
-    return raw
+    return restore_pinned_dependency_input(raw, widget_controller_delta()['reference_changes'][name])
 
 
 def baseline():
@@ -5076,8 +5076,10 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[MAC_WIDGET_CDHASH_PATH] = MAC_WIDGET_CDHASH_PIN
-    require(refs[WIDGET_CONTROLLER_POLICY] == digest(before_widget_controller(WIDGET_CONTROLLER_POLICY)))
-    refs[WIDGET_CONTROLLER_POLICY] = WIDGET_CONTROLLER_POLICY_SHA256
+    for name, change in widget_controller_delta()['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(before_widget_controller(name)))
+        refs[name] = change['after']
+    refs[WIDGET_CONTROLLER_DELTA] = WIDGET_CONTROLLER_PIN
     return sources, refs
 
 

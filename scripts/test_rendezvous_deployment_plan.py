@@ -528,6 +528,10 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_mobile_project_release(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
+            controller = v.widget_controller_delta()
+            policy = v.WIDGET_CONTROLLER_POLICY
+            self.assertEqual(pinned[policy], controller['reference_changes'][policy]['after'])
+            pinned[policy] = v.digest(v.before_widget_controller(policy))
             for name, value in project['reference_additions'].items():
                 self.assertEqual(pinned[name], value)
                 broker_files.append(name)
@@ -637,6 +641,12 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_mac_widget_cdhash(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
+            for name, change in controller['reference_changes'].items():
+                self.assertEqual(pinned[name], change['before'])
+                self.assertEqual(v.digest(v.before_widget_controller(name)), change['before'])
+                pinned[name] = change['after']
+            pinned[v.WIDGET_CONTROLLER_DELTA] = v.WIDGET_CONTROLLER_PIN
+            broker_files.append(v.WIDGET_CONTROLLER_DELTA)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
