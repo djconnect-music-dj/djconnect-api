@@ -23,7 +23,7 @@ export function readVerifiedFirstKeyApplePolicy(value:unknown) {
  if(value===null||typeof value!=="object")return null;
  const original=originals.get(value as VerifiedFirstKeyApple);
  if(!original||Date.now()>=Math.min(original.deadline,original.key.evidence_expires_at_ms,original.key.status_expires_at_ms))return null;
- return JSON.parse(original.key.policy_json) as {bundle_version:string;verified_app_attest_environment?:string};
+ return JSON.parse(original.key.policy_json) as {bundle_version:string;verified_app_attest_environment?:string;mac_cdhash_sha256?:string};
 }
 
 /** Only the actual verifier continuation below can produce this one-use input.
@@ -43,6 +43,7 @@ export function createWidgetFirstKeyAppleVerifier(
 	policy: Readonly<NativeAppleEvidencePolicy>,
 	restoration?: Readonly<{originalChallengeExpiry: number}>,
 	recordProjectMacRealm = false,
+    resolveProjectMacBuild?: (measurement:string,signal:AbortSignal)=>Promise<string>,
 ): WidgetFirstKeyPolicy["verifyApple"] {
 	const selected = Object.freeze({
 		...policy,
@@ -58,8 +59,12 @@ export function createWidgetFirstKeyAppleVerifier(
 		const window = new RequestWindow(Date.now, deadline);
 		try {
 			// The existing verifier hashes the raw transcript for App Attest.
-			const evidence = await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch, restoration?.originalChallengeExpiry);
-			if (!evidence || !Number.isSafeInteger(evidence.expires) || !Number.isSafeInteger(evidence.statusExpiresAt) ||
+			const evidence = recordProjectMacRealm && resolveProjectMacBuild
+                ? await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch,
+                    restoration?.originalChallengeExpiry, resolveProjectMacBuild)
+                : await verifyAppleAttestationEvidence(attestation, transcript, keyId, selected, window, fetch,
+                    restoration?.originalChallengeExpiry);
+            if (!evidence || !Number.isSafeInteger(evidence.expires) || !Number.isSafeInteger(evidence.statusExpiresAt) ||
                 Date.now() >= Math.min(expiresAt, evidence.expires, evidence.statusExpiresAt) || deadline.aborted) return false;
             const result = Object.freeze({kind: "native_first_key_apple_crypto_only" as const});
             originals.set(result, {transcript: Uint8Array.from(transcript), deadline: expiresAt,
@@ -67,6 +72,7 @@ export function createWidgetFirstKeyAppleVerifier(
                     policy_json: canonical({profile: "host_wake_apple_assertion_properties_v2",
                         app_identifier: selected.app_identifier, bundle_version: evidence.bundle_version,
                         launch_validation_category_b64: evidence.launch_validation_category_b64,
+                        ...(evidence.mac_cdhash_sha256?{mac_cdhash_sha256:evidence.mac_cdhash_sha256}:{}),
                         ...(recordProjectMacRealm?{verified_app_attest_environment:"production"}:{})}),
                     evidence_expires_at_ms: evidence.expires, status_expires_at_ms: evidence.statusExpiresAt,
                     receipt_certificates: evidence.receiptCertificates,

@@ -1,6 +1,7 @@
 import { installationNativePolicy, widgetAppleAttestationPolicies } from "./installation-policy";
 import { canonical } from "../surface-push/wire";
 import type { NativeAppleEvidencePolicy } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
+import {readProjectMacWidgetReleaseByCDHash} from "./project-release-catalog";
 import {projectMacWidgetApplePolicy,verifyProjectWidgetRole} from "./project-widget-role";
 import { createWidgetFirstKeyAppleVerifier,readVerifiedFirstKeyApplePolicy } from "./first-key-apple";
 import { createWidgetFirstKeyHandler, createWidgetFirstKeyRetirementHandler, type WidgetFirstKeyPolicy } from "./first-key-service";
@@ -76,7 +77,8 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
      ...(retirementDeadline === undefined ? [] : [retirementDeadline])],
    });
    const verifyApple = widgetAppleAttestationPolicies.map(policy => createWidgetFirstKeyAppleVerifier(policy));
-   const projectMacVerifier=projectAuthority&&createWidgetFirstKeyAppleVerifier(projectMacWidgetApplePolicy,undefined,true);
+   const projectMacVerifier=projectAuthority&&createWidgetFirstKeyAppleVerifier(projectMacWidgetApplePolicy,undefined,true,
+    async (hash,signal)=>(await readProjectMacWidgetReleaseByCDHash(db,projectAuthority,hash,signal)).signedBuild);
    const policy: WidgetFirstKeyPolicy = {
     id: selected.id, expiresAt: selected.expiresAt, isCurrent: live,
     async isPairCurrent(credentialId, original) {
@@ -99,7 +101,8 @@ export function createInstallationFirstKey(db: D1Database, origin: string, curre
       const exact=readVerifiedFirstKeyApplePolicy(evidence);
       if(!exact||exact.verified_app_attest_environment!=="production")return false;
       try {
-       await verifyProjectWidgetRole(db,projectAuthority,"macos",exact.bundle_version,proof[4]);
+       const release=await verifyProjectWidgetRole(db,projectAuthority,"macos",exact.bundle_version,proof[4]);
+       if(exact.mac_cdhash_sha256!==release.macCDHashSha256)return false;
        return live()?evidence:false;
       } catch {return false;}
      }

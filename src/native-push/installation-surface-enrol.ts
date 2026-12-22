@@ -65,7 +65,7 @@ export function createInstallationSurfaceEnrol(env: AppEnv&ProjectReleaseRuntime
     AND json_extract(k.apple_assertion_policy_json,'$.app_identifier')=?
     AND json_extract(k.apple_assertion_policy_json,'$.launch_validation_category_b64')=?
     AND ${projectMac?"json_extract(k.apple_assertion_policy_json,'$.verified_app_attest_environment')='production'":
-     "json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL"}
+     "json_type(k.apple_assertion_policy_json,'$.verified_app_attest_environment') IS NULL AND json_type(k.apple_assertion_policy_json,'$.mac_cdhash_sha256') IS NULL"}
     AND k.apple_evidence_expires_at_ms>${nowSQL} AND k.apple_status_expires_at_ms>${nowSQL}
     AND json_extract(k.original_request,'$.pairing_generation')=p.pairing_generation
     AND json_extract(k.original_request,'$.pair_binding')=p.pair_binding
@@ -96,6 +96,8 @@ export function createInstallationSurfaceEnrol(env: AppEnv&ProjectReleaseRuntime
     need(signed?.app_identifier===expectedApple.app_identifier && signed?.launch_validation_category_b64===expectedApple.launch_validation_category_b64,
      "native_project_widget_role_unavailable",403);
     projectProof=await verifyProjectWidgetRole(db,authority,projectRole.platform,signed.bundle_version,request.signal,p.apns_environment);
+    need(!Object.hasOwn(signed,"mac_cdhash_sha256") || (projectMac&&typeof signed.mac_cdhash_sha256==="string"&&
+     signed.mac_cdhash_sha256===projectProof.macCDHashSha256),"native_project_widget_role_unavailable",403);
     need(live()&&p.original_grant_expires_at_ms<=projectProof.expiresAtMs,"native_project_widget_role_unavailable",403);
     const fence=projectWidgetReleaseFence(projectProof,p.original_grant_expires_at_ms);
     guardSQL+=` AND EXISTS(SELECT 1 FROM native_installation_first_key WHERE credential_id=? AND operation_id=?

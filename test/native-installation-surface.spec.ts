@@ -163,10 +163,11 @@ beforeEach(async () => {
    activity_profile: null, external_content_allowed: false, original_grant_expires_at_ms: Date.now() + 180_000,
    max_operations: 10, max_events: 5, max_challenges: 4 } };
 });
-it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watchos_internal"] as const)
+it.each(["ios","ipados","watchos","macos","macos_measured","ios_internal","ipados_internal","watchos_internal"] as const)
 ("uses actual native first-key, protected project role and final Widget APNs fence (%s)",async lane=>{
  const internal=lane==="ios_internal"||lane==="ipados_internal"||lane==="watchos_internal";
- const platform=lane==="ios_internal"?"ios":lane==="ipados_internal"?"ipados":lane==="watchos_internal"?"watchos":lane;
+ const measured=lane==="macos_measured";
+ const platform=lane==="macos_measured"?"macos":lane==="ios_internal"?"ios":lane==="ipados_internal"?"ipados":lane==="watchos_internal"?"watchos":lane;
  const role=projectWidgetRole(platform,internal?"sandbox":undefined)!;
  const sandbox=role.apnsEnvironment==="sandbox";
  const build={ios:"7612391",ipados:"7843219",watchos:"9947821",macos:"8725831"}[platform];
@@ -204,7 +205,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
  await db.prepare("DELETE FROM native_installation_first_key WHERE credential_id=?").bind(credential.id).run();
  const verifier=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockImplementation(async (_a,_b,_c,policy)=>{
   if(policy.app_identifier!==app||policy.app_attest_environment!==role.appAttestEnvironment||policy.launch_validation_category_b64!==categoryB64)return null;
-  return {bundle_version:build,public_key_spki_b64:appleSPKI,
+  return {bundle_version:build,...(measured?{mac_cdhash_sha256:"1".repeat(64)}:{}),public_key_spki_b64:appleSPKI,
    launch_validation_category_b64:categoryB64,expires:Date.now()+240000,statusExpiresAt:Date.now()+240000,
    receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
  });
@@ -217,6 +218,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
    authorization:"Bearer "+credential.token,"x-djc-first-key-currentness":canonical(decision)},body:canonical(body)});
  };
  const d={schema_version:1,kind:"apple_project_push_release_v1",profile:role.profile,platform,
+  ...(measured?{mac_cdhash_sha256:"1".repeat(64)}:{}),
   bundle_id:role.bundleId,team_id:"ZEML4LPXH4",build,source_sha:"a".repeat(40),signed_artifact_sha256:"b".repeat(64),
   signed_executable_sha256:"c".repeat(64),artifact_format:sandbox?"djconnect-signed-app-tree-v1":"sha256-ipa-v1",distribution:sandbox?"development":"testflight",apns_environment:realm,
   app_attest_environment:role.appAttestEnvironment,app_attest_signing_shape:mac?"mac_cdhash_no_environment":role.appAttestEnvironment,roles:[role.role],
@@ -302,6 +304,14 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
  if(mac){
   const saved=await db.prepare("SELECT apple_assertion_policy_json FROM native_installation_first_key").first<string>("apple_assertion_policy_json");
   expect(JSON.parse(saved!)).toMatchObject({app_identifier:app,launch_validation_category_b64:"AwAAAA==",verified_app_attest_environment:"production"});
+  if(measured){
+   expect(JSON.parse(saved!).mac_cdhash_sha256).toBe("1".repeat(64));
+   await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=json_set(apple_assertion_policy_json,'$.mac_cdhash_sha256',?)")
+    .bind("2".repeat(64)).run();
+   expect((await run(post(installationEnrolPath,await projectEnrol(),credential.token))).status).toBe(403);
+   expect((await roleStatus(await statusBody())).status).toBe(403);
+   await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=?").bind(saved).run();
+  }
   // Static signed CDhash/bin catalogue and a development category do not
   // prove production App Attest: the saved verifier realm is mandatory.
   await db.prepare("UPDATE native_installation_first_key SET apple_assertion_policy_json=json_remove(apple_assertion_policy_json,'$.verified_app_attest_environment')").run();
@@ -373,7 +383,7 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
  }
  const firstDelegation=declaration.delegation_id;
  const newer=String(BigInt(build)+1003n);
- const d2={...d,build:newer,source_sha:"e".repeat(40),signed_artifact_sha256:"7".repeat(64),
+ const d2={...d,...(measured?{mac_cdhash_sha256:"2".repeat(64)}:{}),build:newer,source_sha:"e".repeat(40),signed_artifact_sha256:"7".repeat(64),
   signed_executable_sha256:"8".repeat(64),extension_executable_sha256:"9".repeat(64)};
  const raw2=canonical(d2),digest2=await sha256Hex(raw2);
  const write2=createProtectedProjectReleaseIntake(db,pin,async(bytes,evidence)=>{
@@ -417,8 +427,14 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
  const requested=await start();
  const approvedChallenge=await requested.json() as Record<string,unknown>;
  expect(requested.status,JSON.stringify(approvedChallenge)).toBe(200);
- const makeAssertion=async(challenge:Record<string,unknown>,claimedBuild=newer,observedCategory=category,counter=1,next=renew)=>{
-  const props=cbor.encode(new Map<string,unknown>([["apple_bundle_version_01",claimedBuild],["apple_validation_category_01",Buffer.from([observedCategory,0,0,0])]]));
+ const makeAssertion=async(challenge:Record<string,unknown>,claimedBuild=newer,observedCategory=category,counter=1,next=renew,shape="standard")=>{
+  const properties=new Map<string,unknown>([["apple_validation_category_01",Buffer.from([observedCategory,0,0,0])]]);
+  if(measured&&shape!=="buildOnly"){
+   properties.set("apple_cd_hash_hash_01",Buffer.from((claimedBuild===newer?"2":"1").repeat(64),"hex"));
+   properties.set("apple_cd_hash_type_01",shape==="integer"?2:Buffer.from([2]));
+   if(shape==="mixed")properties.set("apple_bundle_version_01",claimedBuild);
+  }else properties.set("apple_bundle_version_01",claimedBuild);
+  const props=cbor.encode(properties);
   const auth=new Uint8Array(37+props.length);
   auth.set(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(app))));
   auth[32]=0xc0;new DataView(auth.buffer).setUint32(33,counter,false);auth.set(props,37);
@@ -437,6 +453,15 @@ it.each(["ios","ipados","watchos","macos","ios_internal","ipados_internal","watc
  const wrongRealm=await start(await pub("realm"));
  expect(wrongRealm.status).toBe(200);
  expect((await register(await makeAssertion(await wrongRealm.json() as Record<string,unknown>,newer,sandbox?2:3))).status).toBe(403);
+ if(measured){
+  for(const shape of ["integer","buildOnly","mixed"]){
+   const response=await start(await pub(shape));
+   expect(response.status).toBe(200);
+   const malformed=await makeAssertion(await response.json() as Record<string,unknown>,newer,category,1,renew,shape);
+   expect((await register(malformed)).status).toBe(403);
+  }
+  expect(await db.prepare("SELECT apple_counter FROM native_installation_first_key").first()).toEqual({apple_counter:0});
+ }
  // Introduce independently conflicting release bytes after the challenge.
  // Even a correct same-key/realm/build proof must not pass the final catalogue fence.
  const racingResponse=await start(await pub("ambiguous"));

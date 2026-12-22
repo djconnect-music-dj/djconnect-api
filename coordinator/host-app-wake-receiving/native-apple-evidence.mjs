@@ -365,9 +365,20 @@ export function isAppleBuildAtLeast(observed, minimum) {
 }
 function decodeCbor(encoded,extended=false){return parseCall(()=>cbor.decodeFirstSync(Buffer.from(encoded),{preventDuplicateKeys:true,preferMap:true,max_depth:8,extendedResults:extended}));}
 function closedMap(value,keys){need(value instanceof Map&&value.size===keys.length&&keys.every(k=>value.has(k)));return value;}
+// A measurement is not a grant. Only a verified project release can supply
+// the build for this exact Mac development binary after Apple verification.
+export function projectMacMeasurement(props,policy) {
+ need(policy.app_identifier==='ZEML4LPXH4.dev.djconnect.mac' &&
+  policy.profile==='host_wake_apple_properties_attestation_v2' &&
+  policy.app_attest_environment==='production' && policy.launch_validation_category_b64==='AwAAAA==');
+ closedMap(props,['apple_cd_hash_type_01','apple_cd_hash_hash_01','apple_validation_category_01']);
+ need(bounded(props.get('apple_cd_hash_type_01'),1,1)[0]===2 &&
+  toB64(bounded(props.get('apple_validation_category_01'),4,4))==='AwAAAA==');
+ return Buffer.from(bounded(props.get('apple_cd_hash_hash_01'),32,32)).toString('hex');
+}
 /** Raw Apple evidence only. The trusted TS caller supplies its actual saved
  * policy/job; only its separate opaque receipt/atomic D1 writer may enroll. */
-export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher,originalChallengeExpiry){
+export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher,originalChallengeExpiry,resolveProjectMacBuild){
  let phase="policy";
  try{
   window.check();bounded(encoded,1,9216);bounded(clientData,1,8192);need((policy.profile==='host_wake_apple_properties_attestation_v2'||policy.profile==='host_wake_apple_properties_attestation_v3')&&(policy.app_attest_environment==='development'||policy.app_attest_environment==='production')&&typeof policy.app_identifier==='string'&&(policy.minimum_bundle_version === undefined
@@ -392,13 +403,19 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
   const decoded=decodeCbor(auth.subarray(87),true),cose=closedMap(decoded.value,[1,3,-1,-2,-3]);need(cose.get(1)===2&&cose.get(3)===-7&&cose.get(-1)===1);
   const point=concat(new Uint8Array([4]),concat(bounded(cose.get(-2),32,32),bounded(cose.get(-3),32,32)));
   phase="build_properties";
-  const props=closedMap(decodeCbor(bounded(decoded.unused,1,1024)),['apple_bundle_version_01','apple_validation_category_01']);
-  const observedBuild = props.get('apple_bundle_version_01');
+  const props=decodeCbor(bounded(decoded.unused,1,1024));
+  let macHash;
+  if (resolveProjectMacBuild && props instanceof Map && props.has('apple_cd_hash_hash_01')) {
+   macHash=projectMacMeasurement(props,policy);
+  } else {
+   closedMap(props,['apple_bundle_version_01','apple_validation_category_01']);
+  }
+  let observedBuild = props.get('apple_bundle_version_01');
   const observedCategory=toB64(bounded(props.get('apple_validation_category_01'),4,4));
-  const buildMatches = policy.minimum_bundle_version === undefined
+  need(categoryValues.includes(observedCategory));
+  if(!macHash) need(typeof observedBuild === 'string' && (policy.minimum_bundle_version === undefined
    ? observedBuild === policy.bundle_version
-   : isAppleBuildAtLeast(observedBuild, policy.minimum_bundle_version);
-  need(typeof observedBuild === 'string' && buildMatches && categoryValues.includes(observedCategory));
+   : isAppleBuildAtLeast(observedBuild, policy.minimum_bundle_version)));
   phase="key_binding";
   const leaf=path.leaf;need(same(point,leaf.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)&&same(await hash(point),credential));
   if (policy.app_identifier.endsWith('.dev.djconnect.mac')) {
@@ -411,7 +428,13 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
   need(same(new Uint8Array(nonce.toBER(false)),found[0].extnValue.valueBlock.valueHexView));
   phase="signed_receipt";
   const receipt=await receiptEvidence(receiptBytes,leafBytes,clientData,policy,window,fetcher,originalChallengeExpiry);window.check();need(window.check()<path.expires);
-  return {scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,receiptCertificates:receipt.receiptCertificates,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};
+  if(macHash) {
+   phase="mac_widget_release";
+   observedBuild=await window.run(()=>resolveProjectMacBuild(macHash,window.signal));
+   need(isAppleBuildAtLeast(observedBuild,policy.minimum_bundle_version));
+   need(window.check()<Math.min(path.expires,receipt.expires,receipt.statusExpiresAt));
+  }
+  return {...(macHash?{mac_cdhash_sha256:macHash}:{}),scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,receiptCertificates:receipt.receiptCertificates,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};
  }catch(error){window.check();if(error instanceof NativeAppleProofRejected){
   console.warn({event:'native_push_registration_rejected',phase});
   return null;

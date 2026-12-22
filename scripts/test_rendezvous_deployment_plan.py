@@ -628,6 +628,15 @@ class PreparationTests(unittest.TestCase):
                     self.assertEqual(v.digest(v.read_before_apple_status_retry(name)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
+            mac_widget = v.mac_widget_cdhash_delta()
+            pinned[v.MAC_WIDGET_CDHASH_PATH] = v.MAC_WIDGET_CDHASH_PIN
+            broker_files.append(v.MAC_WIDGET_CDHASH_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in mac_widget[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_mac_widget_cdhash(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -785,6 +794,13 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        mac_widget = v.mac_widget_cdhash_delta()
+        self.assertIs(mac_widget['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), mac_widget['effective_source_map_sha256'])
+        for name, change in mac_widget['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), mac_widget['baseline_source_map_sha256'])
         status_retry = v.apple_status_retry_delta()
         self.assertIs(status_retry['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), status_retry['effective_source_map_sha256'])

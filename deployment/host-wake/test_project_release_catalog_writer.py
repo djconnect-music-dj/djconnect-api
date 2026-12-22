@@ -41,6 +41,27 @@ class ProjectReleaseCatalogWriter(unittest.TestCase):
     def ingest(self, *, attempt=2):
         return ingest_exact_project_release(self.approved, 79, attempt, read=self.fixture.read, query=self.query)
 
+    def test_full_mac_code_directory_is_bound_to_the_widget_descriptor(self):
+        digest = "a1" * 32
+        self.package(widget_fields={"mac_cdhash_sha256": digest})
+        digests = self.ingest()
+        rows = list(self.db.execute("SELECT * FROM apple_project_push_releases ORDER BY profile"))
+        self.assertNotIn("mac_cdhash_sha256", rows[0]["descriptor"])
+        self.assertEqual(rows[1]["descriptor"], canonical(self.widget).decode("ascii"))
+        self.assertIn(sha256(canonical(self.widget)), digests)
+        self.package(widget_fields={"mac_cdhash_sha256": "b" * 64})
+        self.assert_denied(row_count=2)
+
+    def test_bad_or_misplaced_code_directories_cannot_be_published(self):
+        for bad in (None, 42, "a" * 40, "a" * 63, "A" * 64, "a" * 65, "g" * 64):
+            self.package(widget_fields={"mac_cdhash_sha256": bad})
+            self.assert_denied()
+        self.package()
+        self.fixture.descriptor["mac_cdhash_sha256"] = "a" * 64
+        self.fixture.package(extra_descriptors=(self.widget,))
+        self.assert_denied()
+        self.assertEqual(self.queries, [])
+
     def test_exact_paired_family_provenance_matches_runtime_codec(self):
         digests = self.ingest()
         self.assertEqual(len(self.queries), 1)

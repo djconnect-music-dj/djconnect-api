@@ -3637,6 +3637,36 @@ def wrangler_41731_toolchain_delta():
     return delta
 
 
+MAC_WIDGET_CDHASH_PATH = 'docs/rendezvous/mac-widget-cdhash-source-delta-v1.json'
+MAC_WIDGET_CDHASH_PIN = '5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e'
+MAC_WIDGET_CDHASH_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.d.mts', 'coordinator/host-app-wake-receiving/native-apple-evidence.mjs', 'coordinator/host-app-wake-receiving/native-assertion-crypto.ts', 'src/native-push/first-key-apple.ts', 'src/native-push/installation-first-key.ts', 'src/native-push/installation-reauthorization.ts', 'src/native-push/installation-surface-enrol.ts', 'src/native-push/project-mac-widget-role-status.ts', 'src/native-push/project-widget-reauthorization.ts', 'src/native-push/project-widget-role.ts')
+MAC_WIDGET_CDHASH_REFERENCES = ('coordinator/host-app-wake-receiving/runtime/source-inputs.json', 'deployment/host-wake/project_release_actions_evidence.py', 'deployment/host-wake/test_project_release_catalog_writer.py', 'scripts/test_rendezvous_deployment_plan.py', 'src/native-push/project-release-catalog.ts', 'test/apple-project-release-catalog.spec.ts', 'test/native-installation-surface.spec.ts')
+SOURCE_PROVENANCE['mac_widget_cdhash_delta_sha256'] = MAC_WIDGET_CDHASH_PIN
+
+
+def mac_widget_cdhash_delta():
+    delta = pinned_working_proof(MAC_WIDGET_CDHASH_PATH, MAC_WIDGET_CDHASH_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'MAC_WIDGET_CDHASH_SOURCE_ONLY'
+            and delta['base_source'] == '9e8e18a303de8e80767fdc18aa6aaacf92053adf'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(MAC_WIDGET_CDHASH_SOURCES)
+            and set(delta['reference_changes']) == set(MAC_WIDGET_CDHASH_REFERENCES))
+    return delta
+
+
+
+def read_before_mac_widget_cdhash(name):
+    raw = safe_path(name).read_bytes()
+    if name not in MAC_WIDGET_CDHASH_SOURCES + MAC_WIDGET_CDHASH_REFERENCES:
+        return raw
+    delta = mac_widget_cdhash_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
 APPLE_STATUS_RETRY_PATH = 'docs/rendezvous/apple-status-retry-source-delta-v1.json'
 APPLE_STATUS_RETRY_PIN = '55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476'
 APPLE_STATUS_RETRY_SOURCES = ('coordinator/host-app-wake-receiving/native-apple-evidence.mjs', 'src/live-activity/ordinary-update.ts')
@@ -3659,7 +3689,7 @@ def apple_status_retry_delta():
 
 
 def read_before_apple_status_retry(name):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_mac_widget_cdhash(name)
     if name not in APPLE_STATUS_RETRY_SOURCES + (APPLE_STATUS_RETRY_REFERENCE, 'test/ordinary-activitykit-update-runtime.spec.ts', 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'):
         return raw
     delta = apple_status_retry_delta()
@@ -4698,7 +4728,7 @@ def baseline():
             require(mapping[name] == change['before'] == digest(read_before_paired_transport_renewal(name)))
             mapping[name] = change['after']
     for name, pin in renewal['source_additions'].items():
-        require(name not in sources and digest(safe_path(name).read_bytes()) == pin)
+        require(name not in sources and digest(read_before_paired_transport_renewal(name)) == pin)
         sources[name] = pin
     require(source_map_digest(sources) == PAIRED_TRANSPORT_RENEWAL_MAP)
     refs[PAIRED_TRANSPORT_RENEWAL_PATH] = PAIRED_TRANSPORT_RENEWAL_PIN
@@ -5017,6 +5047,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[APPLE_STATUS_RETRY_PATH] = APPLE_STATUS_RETRY_PIN
+    delta = mac_widget_cdhash_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mac_widget_cdhash(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[MAC_WIDGET_CDHASH_PATH] = MAC_WIDGET_CDHASH_PIN
     return sources, refs
 
 
