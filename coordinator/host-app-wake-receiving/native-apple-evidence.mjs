@@ -228,10 +228,41 @@ async function commonStatus(kind,cert,issuer,root,window,fetcher){
  if(!request||request.role!==expected.role||request.url!==expected.url||request.accept!==expected.mime||request.method!==expected.method)throw new NativeReceiptStatusUnavailable();
  const stage=new AbortController(),timer=setTimeout(()=>stage.abort(),4000),signal=AbortSignal.any([window.signal,stage.signal]);
  try{
-  const response=await window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);
-  if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime)throw new NativeReceiptStatusUnavailable();
-  const raw=await readStatusResponse(response,window,signal),status=await window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
-  if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil)throw new NativeReceiptStatusUnavailable();return {raw,status};
+  // Retry only public certificate lookups, never the enrollment, challenge or DB write.
+  // Both attempts share the original stage deadline and cancellation signal.
+  const lookup=()=>window.run(()=>fetcher(expected.url,{method:expected.method,body:request.body,headers:{accept:expected.mime,...(kind==='ocsp'?{'content-type':'application/ocsp-request'}:{})},redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',signal}),signal);
+  let response;
+  for(let attempt=1;attempt<=2;attempt++){
+   try{
+    response=await lookup();
+   }catch(error){
+    if(signal.aborted||attempt===2||!(error instanceof TypeError))throw error;
+    console.warn({event:'apple_status_retry',kind,phase:'network'});
+    continue;
+   }
+   if(attempt===2||![502,503,504].includes(response.status)||response.redirected||response.headers.has('retry-after'))break;
+   console.warn({event:'apple_status_retry',kind,phase:'http',status:response.status});
+   await window.run(()=>response.body?.cancel()??Promise.resolve(),signal);
+  }
+  if(response.status!==200||response.redirected||response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!==expected.mime){
+   console.warn({event:'apple_status_failed',kind,phase:'headers',status:response.status});
+   throw new NativeReceiptStatusUnavailable();
+  }
+  const raw=await readStatusResponse(response,window,signal);
+  const verify=()=>window.run(()=>qualifyCommonStatus(kind,raw,cert,issuer,root),signal);
+  let status=await verify();
+  // A freshly issued response can precede its signed timestamp on this worker.
+  // Recheck the SAME bytes once at real time, without skew allowance or renewed lifetime.
+  if(!status&&kind==='ocsp'){
+   await window.run(()=>new Promise(resolve=>setTimeout(resolve,1050)),signal);
+   status=await verify();
+   if(status)console.info({event:'apple_status_recovered',kind,phase:'recheck'});
+  }
+  if(!status||window.check()<status.checkedAt||window.check()>=status.cacheUntil){
+   console.warn({event:'apple_status_failed',kind,phase:'signed_status'});
+   throw new NativeReceiptStatusUnavailable();
+  }
+  return {raw,status};
  }finally{clearTimeout(timer);stage.abort();}
 }
 async function checkReceiptCertificateStatus(root,inter,leaf,window,fetcher){
@@ -311,7 +342,15 @@ async function receiptEvidence(encoded,attestedCert,clientData,policy,window,fet
   const issuanceIsCurrent=at=>at>=created&&at<expires&&(originalChallengeExpiry===undefined
    ? at-created<=300000
    : Number.isSafeInteger(originalChallengeExpiry)&&created>=originalChallengeExpiry-120000&&created<=originalChallengeExpiry);
-  need(issuanceIsCurrent(now));
+  // The issuer can be just ahead of the worker. Wait inside the original
+  // request window, then enforce the original signed bounds at real time.
+  const wait=created-window.check();
+  if(wait>0&&wait<=1000)await window.run(()=>new Promise(resolve=>setTimeout(resolve,wait+1)));
+  const checkedAt=window.check();
+  if(!issuanceIsCurrent(checkedAt)){
+   console.warn({event:'native_push_registration_rejected',phase:checkedAt<created?'receipt_not_yet_valid':'receipt_window'});
+   need(false);
+  }
   const status=await checkReceiptCertificateStatus(root,inter,leaf,window,fetcher);
   const after=window.check();need(issuanceIsCurrent(after));
   const certificateExpiresAt=Math.min(...[leaf,inter,root].map(c=>c.notAfter.value.getTime()));need(after<certificateExpiresAt);
@@ -329,6 +368,7 @@ function closedMap(value,keys){need(value instanceof Map&&value.size===keys.leng
 /** Raw Apple evidence only. The trusted TS caller supplies its actual saved
  * policy/job; only its separate opaque receipt/atomic D1 writer may enroll. */
 export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,policy,window,fetcher,originalChallengeExpiry){
+ let phase="policy";
  try{
   window.check();bounded(encoded,1,9216);bounded(clientData,1,8192);need((policy.profile==='host_wake_apple_properties_attestation_v2'||policy.profile==='host_wake_apple_properties_attestation_v3')&&(policy.app_attest_environment==='development'||policy.app_attest_environment==='production')&&typeof policy.app_identifier==='string'&&(policy.minimum_bundle_version === undefined
     ? typeof policy.bundle_version === 'string'
@@ -336,17 +376,22 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
   const categorySelection=policy.profile==='host_wake_apple_properties_attestation_v2'?[policy.launch_validation_category_b64]:policy.allowed_launch_validation_categories_b64;
   need(Array.isArray(categorySelection)&&categorySelection.length>=1&&categorySelection.length<=4);const categoryValues=Object.freeze([...categorySelection]);let previous=0;
   for(const value of categoryValues){const bytes=fromB64(value);need(bytes.length===4&&toB64(bytes)===value);const n=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0,true);need([2,3,4,5].includes(n)&&n>previous);previous=n;}
+  phase="attestation_format";
   const credential=fromB64(keyId);need(credential.length===32&&toB64(credential)===keyId);
   const obj=closedMap(decodeCbor(encoded),['fmt','attStmt','authData']);need(obj.get('fmt')==='apple-appattest');
   const statement=closedMap(obj.get('attStmt'),['x5c','receipt']),chain=statement.get('x5c');need(Array.isArray(chain)&&chain.length===2);
   const [leafBytes,interBytes]=chain.map(v=>bounded(v,1,8192)),receiptBytes=bounded(statement.get('receipt'),1,16384);
+  phase="app_certificate";
   const path=await appPath(leafBytes,interBytes,window),auth=bounded(obj.get('authData'),88,2048);
+  phase="app_identity";
   need(auth[32]===0xc0&&same(auth.subarray(0,32),await hash(new TextEncoder().encode(policy.app_identifier))));
   need(new DataView(auth.buffer,auth.byteOffset,auth.byteLength).getUint32(33,false)===0);
   const aaguid=policy.app_attest_environment==='development'?new TextEncoder().encode('appattestdevelop'):concat(new TextEncoder().encode('appattest'),new Uint8Array(7));
   need(same(auth.subarray(37,53),aaguid)&&new DataView(auth.buffer,auth.byteOffset,auth.byteLength).getUint16(53,false)===32&&same(auth.subarray(55,87),credential));
+  phase="credential";
   const decoded=decodeCbor(auth.subarray(87),true),cose=closedMap(decoded.value,[1,3,-1,-2,-3]);need(cose.get(1)===2&&cose.get(3)===-7&&cose.get(-1)===1);
   const point=concat(new Uint8Array([4]),concat(bounded(cose.get(-2),32,32),bounded(cose.get(-3),32,32)));
+  phase="build_properties";
   const props=closedMap(decodeCbor(bounded(decoded.unused,1,1024)),['apple_bundle_version_01','apple_validation_category_01']);
   const observedBuild = props.get('apple_bundle_version_01');
   const observedCategory=toB64(bounded(props.get('apple_validation_category_01'),4,4));
@@ -354,15 +399,21 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
    ? observedBuild === policy.bundle_version
    : isAppleBuildAtLeast(observedBuild, policy.minimum_bundle_version);
   need(typeof observedBuild === 'string' && buildMatches && categoryValues.includes(observedCategory));
+  phase="key_binding";
   const leaf=path.leaf;need(same(point,leaf.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)&&same(await hash(point),credential));
   if (policy.app_identifier.endsWith('.dev.djconnect.mac')) {
     const acl = leaf.extensions.find(extension => extension.extnID === PATH_OID.keyAcl);
     need(acl && !acl.critical && matchesMacFullSecurityAcl(acl.extnValue.valueBlock.valueHexView));
   }
+  phase="nonce";
   const found=leaf.extensions.filter(e=>e.extnID===PATH_OID.nonce);need(found.length===1&&!found[0].critical);
   const expected=await hash(concat(auth,await hash(clientData))),nonce=new asn.Sequence({value:[new asn.Constructed({idBlock:{tagClass:3,tagNumber:1},value:[new asn.OctetString({valueHex:expected})]})]});
   need(same(new Uint8Array(nonce.toBER(false)),found[0].extnValue.valueBlock.valueHexView));
+  phase="signed_receipt";
   const receipt=await receiptEvidence(receiptBytes,leafBytes,clientData,policy,window,fetcher,originalChallengeExpiry);window.check();need(window.check()<path.expires);
   return {scope:'APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT',launch_validation_category_b64:observedCategory,bundle_version:observedBuild,public_key_spki_b64:toB64(new Uint8Array(leaf.subjectPublicKeyInfo.toSchema().toBER(false))),receipt:receipt.receipt,receiptCreated:receipt.created,expires:Math.min(path.expires,receipt.certificateExpiresAt,receipt.expires),attestationPathScope:path.scope,receiptScope:receipt.scope,receiptCertificates:receipt.receiptCertificates,statusCheckedAt:receipt.statusCheckedAt,statusExpiresAt:receipt.statusExpiresAt};
- }catch(error){window.check();if(error instanceof NativeAppleProofRejected)return null;throw error;}
+ }catch(error){window.check();if(error instanceof NativeAppleProofRejected){
+  console.warn({event:'native_push_registration_rejected',phase});
+  return null;
+ }throw error;}
 }

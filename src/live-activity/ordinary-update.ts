@@ -38,7 +38,10 @@ export function activityPlaybackSigningBytes(challenge:unknown,request:unknown):
 }
 
 export function validatedPrivatePlayback(value:unknown) {
- closed(value,["item_id","title","artist","position_ms","duration_ms","is_playing"]);
+ const hasMood=value!==null && typeof value==="object" && Object.hasOwn(value,"mood");
+ closed(value,["item_id","title","artist","position_ms","duration_ms","is_playing",...(hasMood?["mood"]:[])]);
+ const mood=value.mood;
+ need(!hasMood || mood==="chill" || mood==="groove" || mood==="energy" || mood==="party");
  const encoder=new TextEncoder();
  const text=(v:unknown):v is string=>typeof v==="string" && v.length>0 && v.trim()===v &&
   encoder.encode(v).length<=256 && !/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u.test(v);
@@ -48,16 +51,24 @@ export function validatedPrivatePlayback(value:unknown) {
   typeof duration==="number" && Number.isSafeInteger(duration) && 0<=position && position<=duration &&
   duration>0 && duration<=86_400_000 && typeof value.is_playing==="boolean");
  return Object.freeze({item_id:value.item_id,title:value.title,artist:value.artist,
-  position_ms:position,duration_ms:duration,is_playing:value.is_playing});
+  position_ms:position,duration_ms:duration,is_playing:value.is_playing,...(hasMood?{mood}:{})});
 }
 
-function privatePlaybackBody(original:ActivityTargetOriginal,playback:ReturnType<typeof validatedPrivatePlayback>,
+// Earlier signed clients require exactly six playback fields. Never infer
+// decoder support from a client-supplied build or the requested colour.
+export function playbackForBuild(playback:ReturnType<typeof validatedPrivatePlayback>,build:string) {
+ if (/^[1-9][0-9]{4,8}$/.test(build) && Number(build)>=40629) return playback;
+ const {mood:_,...legacy}=playback;
+ return legacy;
+}
+
+function privatePlaybackBody(original:ActivityTargetOriginal,sourceTimestamp:number,playback:ReturnType<typeof validatedPrivatePlayback>,
  revision:number,observed:number,expires:number,at:number):string {
  need(at>=observed && Math.floor(expires/1000)>Math.floor(at/1000));
  const state={schema:"djc_activity_playback/1",presentation_id:original.presentation_id,
   presentation_generation:original.presentation_generation,revision,source_observed_at_ms:observed,
   source_expires_at_ms:expires,playback};
- const body=canonical({aps:{timestamp:Math.floor(observed/1000),event:"update",
+ const body=canonical({aps:{timestamp:sourceTimestamp,event:"update",
   "stale-date":Math.floor(expires/1000),"content-state":state}});
  // Reserve substantial headroom for the original signed native attributes.
  need(new TextEncoder().encode(body).length<=3072,"surface_content_too_large",413);
@@ -111,7 +122,9 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     typeof sourceExpires==="number" && Number.isSafeInteger(sourceExpires) && observed<sourceExpires &&
     sourceExpires-observed<=120_000 && (!privatePlayback || expires<=sourceExpires) &&
     Math.floor(sourceExpires/1000)>Math.floor(w.check()/1000));
-   const sourceTimestamp=Math.floor(observed/1000);
+   // A mood change has its own update time. Keep the original position
+   // sample and its expiry intact so the timer never resets on a colour change.
+   const sourceTimestamp=Math.floor((playback?.mood ? issued : observed)/1000);
    const target=[credential.id,value.transport_operation_id,value.activity_id];
    const attempt=[...target,value.operation_id];
    const updateIdentity=[...target,value.consent_generation];
@@ -209,7 +222,7 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    const token=await w.run(()=>unseal(exact.token_ciphertext,exact.token_nonce,encryptionKey(),
     activityTargetTokenAAD(credential.id,exact.original_json)));
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
-   const body=playback ? privatePlaybackBody(original,playback,revision,observed,sourceExpires,guard())
+   const body=playback ? privatePlaybackBody(original,sourceTimestamp,playbackForBuild(playback,exact.build),revision,observed,sourceExpires,guard())
     : neutralBody(exact.attributes_utf8_b64u,observed,sourceExpires,guard());
    const provider=openRealmProvider(release.environment,config,guard);
    let authorization:string;

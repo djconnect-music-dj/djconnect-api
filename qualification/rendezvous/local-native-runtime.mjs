@@ -1178,6 +1178,26 @@ async function wrangler41731ToolchainLayer(){
   sameKeys(delta.reference_additions,[wrangler41731ToolchainProvenance]));
  return delta;
 }
+const appleStatusRetryPath='docs/rendezvous/apple-status-retry-source-delta-v1.json';
+const appleStatusRetryPin='55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476';
+const appleStatusRetrySources=["coordinator/host-app-wake-receiving/native-apple-evidence.mjs","src/live-activity/ordinary-update.ts"];
+const appleStatusRetryReference='scripts/test_rendezvous_deployment_plan.py';
+async function appleStatusRetryLayer(){
+ const bytes=await readFile(join(repo,appleStatusRetryPath));
+ need(sha(bytes)===appleStatusRetryPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1&&delta.scope==='APPLE_STATUS_RETRY_SOURCE_ONLY'&&
+  delta.base_source==='e8e1dbf1403c6822de39d2c9108757d3ae8e0377'&&delta.activation_allowed===false&&
+  sameKeys(delta.changes,appleStatusRetrySources)&&
+  sameKeys(delta.reference_changes,[appleStatusRetryReference,'test/ordinary-activitykit-update-runtime.spec.ts','coordinator/host-app-wake-receiving/runtime/source-inputs.json']));
+ return delta;
+}
+async function readBeforeAppleStatusRetry(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(!appleStatusRetrySources.includes(name)&&name!==appleStatusRetryReference&&name!=='test/ordinary-activitykit-update-runtime.spec.ts'&&name!=='coordinator/host-app-wake-receiving/runtime/source-inputs.json')return bytes;
+ return wrangler4164Previous(name,bytes,delta??await appleStatusRetryLayer());
+}
+
 const widgetFirstKeySuccessorPath='docs/rendezvous/widget-first-key-successor-source-delta-v1.json';
 const widgetFirstKeySuccessorPin='51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b';
 const widgetFirstKeySuccessorSources=["src/native-push/first-key-service.ts"];
@@ -1193,7 +1213,7 @@ async function widgetFirstKeySuccessorLayer(){
  return delta;
 }
 async function readBeforeWidgetFirstKeySuccessor(name,delta){
- const bytes=await readFile(join(repo,name));
+ const bytes=await readBeforeAppleStatusRetry(name);
  if(!widgetFirstKeySuccessorSources.includes(name)&&name!==widgetFirstKeySuccessorReference)return bytes;
  return wrangler4164Previous(name,bytes,delta??await widgetFirstKeySuccessorLayer());
 }
@@ -1786,6 +1806,18 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const statusRetry=await appleStatusRetryLayer();
+ need(plan.reference_hashes[appleStatusRetryPath]===appleStatusRetryPin&&
+  plan.source_provenance.apple_status_retry_delta_sha256===appleStatusRetryPin&&
+  mapHash(plan.source_hashes)===statusRetry.effective_source_map_sha256);
+ for(const [mapping,group] of [[plan.source_hashes,'changes'],[plan.reference_hashes,'reference_changes']]){
+  for(const [name,change] of Object.entries(statusRetry[group])){
+   need(mapping[name]===change.after&&sha(await readBeforeAppleStatusRetry(name,statusRetry))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[appleStatusRetryPath];
+ need(mapHash(plan.source_hashes)===statusRetry.baseline_source_map_sha256);
  const widgetSuccessor=await widgetFirstKeySuccessorLayer();
  need(plan.reference_hashes[widgetFirstKeySuccessorPath]===widgetFirstKeySuccessorPin&&
   plan.source_provenance.widget_first_key_successor_delta_sha256===widgetFirstKeySuccessorPin&&
