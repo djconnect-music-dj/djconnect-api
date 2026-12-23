@@ -4397,19 +4397,46 @@ def moment_copy_delta():
     return delta
 
 
-def read_before_moment_copy(name):
-    raw = safe_path(name).read_bytes()
-    if name not in MOMENT_COPY_REFERENCES:
-        return raw
+DJ_CONTRIBUTION_DELTA = 'docs/rendezvous/dj-contribution-title-source-delta-v1.json'
+DJ_CONTRIBUTION_PIN = '1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4'
+DJ_CONTRIBUTION_REFERENCES = frozenset(('qualification/watch-moment/source-manifest.json', 'src/watch-moment/title-catalogue.ts', 'test/watch-moment.spec.ts'))
+SOURCE_PROVENANCE['dj_contribution_title_delta_sha256'] = DJ_CONTRIBUTION_PIN
+
+
+def dj_contribution_delta():
+    delta = pinned_working_proof(DJ_CONTRIBUTION_DELTA, DJ_CONTRIBUTION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed', 'reference_changes'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_DJ_CONTRIBUTION_TITLE_SOURCE_ONLY'
+            and delta['base_source'] == '4e2756557ad90e4cfa2c23b0a67f572e8ce4edc9'
+            and delta['activation_allowed'] is False
+            and set(delta['reference_changes']) == DJ_CONTRIBUTION_REFERENCES)
+    return delta['reference_changes']
+
+
+def restore_pinned_moment_copy_input(raw, change):
     import base64
 
-    change = moment_copy_delta()['reference_changes'][name]
     require(set(change) == {'before', 'after', 'previous_bytes_b64'}
             and digest(raw) == change['after'] and change['before'] != change['after'])
     previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
     require(digest(previous) == change['before']
             and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
     return previous
+
+
+def read_before_dj_contribution(name):
+    raw = safe_path(name).read_bytes()
+    if name not in DJ_CONTRIBUTION_REFERENCES:
+        return raw
+    return restore_pinned_moment_copy_input(raw, dj_contribution_delta()[name])
+
+
+def read_before_moment_copy(name):
+    raw = read_before_dj_contribution(name)
+    if name not in MOMENT_COPY_REFERENCES:
+        return raw
+    return restore_pinned_moment_copy_input(raw, moment_copy_delta()['reference_changes'][name])
 
 
 def before_widget_controller(name):
@@ -5120,9 +5147,13 @@ def baseline():
         require(refs[name] == change['before'] == digest(read_before_moment_copy(name)))
         refs[name] = change['after']
     for name, value in delta['reference_additions'].items():
-        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == value)
+        require(name not in sources and name not in refs and digest(read_before_dj_contribution(name)) == value)
         refs[name] = value
     refs[MOMENT_COPY_PATH] = MOMENT_COPY_PIN
+    for name, change in dj_contribution_delta().items():
+        require(refs[name] == change['before'] == digest(read_before_dj_contribution(name)))
+        refs[name] = change['after']
+    refs[DJ_CONTRIBUTION_DELTA] = DJ_CONTRIBUTION_PIN
     return sources, refs
 
 

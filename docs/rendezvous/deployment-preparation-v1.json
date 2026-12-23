@@ -105,7 +105,7 @@
     "coordinator/installation-registry/source-manifest.json": "356039f38fd530043db419176ad9d8ee5d511ff3f11d4258530a5e2ce7991862",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "24fbc9867470e1a98183757a66ca2b736c0e128d5ed982e1ecc1ef96ed2a4b8f",
+    "qualification/watch-moment/source-manifest.json": "05e3523c4e6f0ff7fc47bab2809dc2f1c2b4a00f894cf21072339356018e619d",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -334,8 +334,9 @@
     "docs/rendezvous/mac-widget-cdhash-source-delta-v1.json": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e",
     "docs/rendezvous/widget-controller-policy-delta-v1.json": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
     "docs/rendezvous/moment-notification-copy-source-delta-v1.json": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f",
-    "src/watch-moment/title-catalogue.ts": "436e2b6f61c6ba52d76214836e3a19c66dca5a297c002e37094f6deed66a484d",
-    "test/watch-moment.spec.ts": "07ff85dfc4fcab17a8fdbded61a28932317a267af54906fa1ef158981e15133c"
+    "src/watch-moment/title-catalogue.ts": "1912a9fa8f30f6556ee1fa303cfcb266a9c0945866f65b82751ac0928c94f345",
+    "test/watch-moment.spec.ts": "2c556629744202a8c336f6b2e50259f8b600e9e2566c095c27eb2420d366070e",
+    "docs/rendezvous/dj-contribution-title-source-delta-v1.json": "1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4"
   },
   "schema_version": 1,
   "secret_names": [
@@ -751,7 +752,8 @@
     "apple_status_retry_delta_sha256": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476",
     "mac_widget_cdhash_delta_sha256": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e",
     "widget_controller_delta_sha256": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
-    "moment_notification_copy_delta_sha256": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f"
+    "moment_notification_copy_delta_sha256": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f",
+    "dj_contribution_title_delta_sha256": "1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
