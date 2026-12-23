@@ -666,6 +666,19 @@ class PreparationTests(unittest.TestCase):
                 broker_files.append(name)
             pinned[v.DJ_CONTRIBUTION_DELTA] = v.DJ_CONTRIBUTION_PIN
             broker_files.append(v.DJ_CONTRIBUTION_DELTA)
+            retry = v.apple_push_retry_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in retry[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_apple_push_retry(name, retry)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            for name, pin in retry['reference_additions'].items():
+                self.assertNotIn(name, pinned)
+                pinned[name] = pin
+                broker_files.append(name)
+            pinned[v.APPLE_PUSH_RETRY_PATH] = v.APPLE_PUSH_RETRY_PIN
+            broker_files.append(v.APPLE_PUSH_RETRY_PATH)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],

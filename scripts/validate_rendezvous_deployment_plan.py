@@ -4425,8 +4425,46 @@ def restore_pinned_moment_copy_input(raw, change):
     return previous
 
 
-def read_before_dj_contribution(name):
+APPLE_PUSH_RETRY_PATH = 'docs/rendezvous/apple-push-retry-source-delta-v1.json'
+APPLE_PUSH_RETRY_PIN = 'f6a1b0477baaf8aa1a707764ced97f3373229def8dd8cdf0c4c769da26bbb6e0'
+APPLE_PUSH_RETRY_INPUTS = {
+    'changes': frozenset(('src/apns.ts', 'src/handlers/push.ts', 'src/live-activity/ordinary-update.ts',
+                          'src/ordinary-alerts/ask-dj-outbound.ts', 'src/watch-moment/outbound-proof.ts')),
+    'reference_changes': frozenset(('qualification/watch-moment/source-manifest.json',
+                                   'scripts/test_rendezvous_deployment_plan.py', 'src/watch-moment/service.ts',
+                                   'src/watch-moment/store.ts', 'test/moment-outbound-proof.spec.ts',
+                                   'test/ordinary-activitykit-target.spec.ts', 'test/ordinary-activitykit-update-runtime.spec.ts')),
+    'reference_additions': frozenset(('migrations/0048_ordinary_ask_dj_transient_retries.sql', 'test/index.spec.ts')),
+}
+APPLE_PUSH_RETRY_MAP = '53669394b009fdbc2834ff1a0d8f157a511ffb0764e8dcee9c1fa0081ce5911a'
+SOURCE_PROVENANCE.update(apple_push_retry_delta_sha256=APPLE_PUSH_RETRY_PIN,
+                         apple_push_retry_source_map_sha256=APPLE_PUSH_RETRY_MAP)
+
+
+def apple_push_retry_delta():
+    delta = pinned_working_proof(APPLE_PUSH_RETRY_PATH, APPLE_PUSH_RETRY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', *APPLE_PUSH_RETRY_INPUTS}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PUSH_RETRY_SOURCE_ONLY'
+            and delta['base_source'] == '73ebb45a929b0de07d30a2e70f919253fdbbaf58'
+            and delta['activation_allowed'] is False
+            and delta['effective_source_map_sha256'] == APPLE_PUSH_RETRY_MAP
+            and all(set(delta[role]) == names for role, names in APPLE_PUSH_RETRY_INPUTS.items()))
+    return delta
+
+
+def read_before_apple_push_retry(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_RETRY_INPUTS['changes'] and name not in APPLE_PUSH_RETRY_INPUTS['reference_changes']:
+        return raw
+    delta = delta if delta is not None else apple_push_retry_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_dj_contribution(name):
+    raw = read_before_apple_push_retry(name)
     if name not in DJ_CONTRIBUTION_REFERENCES:
         return raw
     return restore_pinned_moment_copy_input(raw, dj_contribution_delta()[name])
@@ -5154,6 +5192,17 @@ def baseline():
         require(refs[name] == change['before'] == digest(read_before_dj_contribution(name)))
         refs[name] = change['after']
     refs[DJ_CONTRIBUTION_DELTA] = DJ_CONTRIBUTION_PIN
+    delta = apple_push_retry_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_apple_push_retry(name, delta)))
+            mapping[name] = change['after']
+    for name, pin in delta['reference_additions'].items():
+        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+        refs[name] = pin
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[APPLE_PUSH_RETRY_PATH] = APPLE_PUSH_RETRY_PIN
     return sources, refs
 
 
