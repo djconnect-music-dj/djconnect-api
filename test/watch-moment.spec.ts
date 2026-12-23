@@ -206,10 +206,18 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		expect(send).toHaveBeenCalledOnce();
 		const payload = send.mock.calls[0]![1];
 		expect(payload).toMatchObject({
-			aps: { alert: { title: "DJConnect · Opnameverhaal", body: "Je thuis-dj" } },
+			aps: { alert: { title: "DJConnect · Je thuis-dj", body: "Opnameverhaal" } },
 			open_target: "dj_moment", session_id: e.session_id, moment_id: e.moment_id,
 		});
 		expect(payload).not.toHaveProperty("moment_title_kind");
+	});
+	it("puts the Festival DJ name above the music announcement", async () => {
+		const notification = await buildMomentNotification(decodeEvent(event({
+			locale: "nl-NL", dj_persona: "festival_dj", moment_title_kind: "music_announcement",
+		})), "recipient", NOW + 1000);
+		expect(notification.payload.aps.alert).toEqual({
+			title: "DJConnect · Je festival-dj", body: "Muziek aankondiging",
+		});
 	});
 	it.each(["en", "nl", "de", "fr", "es"])("uses a generic original locale (%s)", async locale => {
 		const n = await buildMomentNotification(event({ locale }), "b".repeat(64), NOW + 60_000);
@@ -221,11 +229,11 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		["artist_story", "Artiestenverhaal"], ["album_story", "Albumverhaal"],
 		["genre_context", "Genrecontext"], ["music_announcement", "Muziek aankondiging"],
 		["dj_contribution", "DJ-bijdrage"],
-	] as const)("uses the Dutch catalogue title for %s", async (moment_title_kind, title) => {
+	] as const)("uses the Dutch catalogue description for %s", async (moment_title_kind, description) => {
 		const n = await buildMomentNotification(decodeEvent(event({ locale: "nl-NL", moment_title_kind })),
 			"b".repeat(64), NOW + 60_000);
-		expect(n.payload.aps.alert.title).toBe(`DJConnect · ${title}`);
-		expect(n.payload.aps.alert.body).toBe("Je DJ heeft iets nieuws voor je.");
+		expect(n.payload.aps.alert.title).toBe("DJConnect · Je DJ");
+		expect(n.payload.aps.alert.body).toBe(description);
 		expect(n.payload).not.toHaveProperty("moment_title_kind");
 		expect(n.payload.open_target).toBe("dj_moment");
 	});
@@ -235,7 +243,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	])("localizes an announcement for %s", async (locale, title) => {
 		const n = await buildMomentNotification(event({ locale, moment_title_kind: "music_announcement" }),
 			"b".repeat(64), NOW + 60_000);
-		expect(n.payload.aps.alert.title).toBe(`DJConnect · ${title}`);
+		expect(n.payload.aps.alert.body).toBe(title);
 	});
 	it.each([
 	["nl-NL", "home_dj", "Je thuis-dj"],
@@ -249,7 +257,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 ] as const)("uses the DJ name in %s for %s", async (locale, dj_persona, body) => {
 	const n = await buildMomentNotification(decodeEvent(event({ locale, dj_persona })),
 		"recipient", NOW + 1000);
-	expect(n.payload.aps.alert.body).toBe(body);
+	expect(n.payload.aps.alert.title).toBe(`DJConnect · ${body}`);
 	expect(n.payload).not.toHaveProperty("dj_persona");
 });
 

@@ -4398,8 +4398,8 @@ def moment_copy_delta():
 
 
 DJ_CONTRIBUTION_DELTA = 'docs/rendezvous/dj-contribution-title-source-delta-v1.json'
-DJ_CONTRIBUTION_PIN = '5442d16f2e302a30644d0ac2cedbb466539d93214b4b03559c4ff2ba6ae9276e'
-DJ_CONTRIBUTION_REFERENCES = frozenset(('qualification/watch-moment/source-manifest.json', 'src/watch-moment/title-catalogue.ts', 'test/watch-moment.spec.ts', 'scripts/test_rendezvous_deployment_plan.py'))
+DJ_CONTRIBUTION_PIN = '70b8893c1eaa728fa450469a1e1db8e0a648aef22e69bd4ecc9e13185587884c'
+DJ_CONTRIBUTION_REFERENCES = frozenset(('qualification/watch-moment/source-manifest.json', 'src/watch-moment/title-catalogue.ts', 'test/watch-moment.spec.ts', 'scripts/test_rendezvous_deployment_plan.py', 'src/watch-moment/payload.ts'))
 SOURCE_PROVENANCE['dj_contribution_title_delta_sha256'] = DJ_CONTRIBUTION_PIN
 
 

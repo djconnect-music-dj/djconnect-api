@@ -53,7 +53,7 @@
     "src/watch-lifecycle/restore-dispatch.ts": "773e7bf63339459fb678a832bfe4191c0e78bc2a42675f107e0eee0507a73845",
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
     "src/watch-moment/index.ts": "912a51b86a68d6ba0376874bc8229a75d86caf26253be9821d8bd9aba0b3cccb",
-    "src/watch-moment/payload.ts": "2e3fe95a35bceee06d8ae31afee6e8e3defb625c888cd5e407347d26dcca77b7",
+    "src/watch-moment/payload.ts": "c82076901a094a72c198d1fd1ae350175dab05650a3de1f6425f4cc57cc2a59b",
     "src/watch-moment/relay.ts": "b26f6c927cad14d21d0f3cd65bae3b8551d2774447f398ca6daf1bc26dfbffdf",
     "src/watch-moment/schema.sql": "5085069dd97cf0eefc53a8c84272ffb3e089fd88be1b59093c804ff8eb389431",
     "src/watch-moment/service.ts": "dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838",
@@ -62,7 +62,7 @@
     "src/watch-moment/wire.ts": "c365c3d7dc41f05689cae0ec93423e075eabd702b8fd9d873a5edefe3df9988c",
     "test/fixtures/watch-moment-native-original-v1.json": "69d87b39d898351a615526b31740397a5a804810a81bb077db42d42946a510b8",
     "test/watch-moment-native-admission.spec.ts": "aedd25178fc8897d013a0a43cc34229da56148c707f3771b51f9267b3cc4e331",
-    "test/watch-moment.spec.ts": "2c556629744202a8c336f6b2e50259f8b600e9e2566c095c27eb2420d366070e",
+    "test/watch-moment.spec.ts": "091061548cafe7966f9b2d3cb9396b02d0e8789938f4a0150e425c1b1b4973a5",
     "tsconfig.json": "b9af33bf62df4bb042dac95a67505f2500c3588bdea9286d6627d0cf68a47d40",
     "worker-configuration.d.ts": "2cf93f7d373e93286f13ec2c953905e14ff95e91da7096b8aedc1bcfc888de7e"
   }
