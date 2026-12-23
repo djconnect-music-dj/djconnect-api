@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "bb7b13ecc2abc4d7766d8600a7b9003b500b854b3d8df202878b7b043f00d804",
+    "scripts/test_rendezvous_deployment_plan.py": "3d3ea6783278bfd5735278ac9c452a1a7154a5efa18a828457f6bc1fe01bb24c",
     "src/native-push/project-release-catalog.ts": "fee538af9c9c761bf12b954658de9426256c9d2fd26b74c8d6ba8ef3f75b4c9c",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -336,7 +336,7 @@
     "docs/rendezvous/moment-notification-copy-source-delta-v1.json": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f",
     "src/watch-moment/title-catalogue.ts": "1912a9fa8f30f6556ee1fa303cfcb266a9c0945866f65b82751ac0928c94f345",
     "test/watch-moment.spec.ts": "2c556629744202a8c336f6b2e50259f8b600e9e2566c095c27eb2420d366070e",
-    "docs/rendezvous/dj-contribution-title-source-delta-v1.json": "1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4"
+    "docs/rendezvous/dj-contribution-title-source-delta-v1.json": "5442d16f2e302a30644d0ac2cedbb466539d93214b4b03559c4ff2ba6ae9276e"
   },
   "schema_version": 1,
   "secret_names": [
@@ -753,7 +753,7 @@
     "mac_widget_cdhash_delta_sha256": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e",
     "widget_controller_delta_sha256": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
     "moment_notification_copy_delta_sha256": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f",
-    "dj_contribution_title_delta_sha256": "1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4"
+    "dj_contribution_title_delta_sha256": "5442d16f2e302a30644d0ac2cedbb466539d93214b4b03559c4ff2ba6ae9276e"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

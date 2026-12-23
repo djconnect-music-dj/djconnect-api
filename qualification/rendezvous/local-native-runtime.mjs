@@ -1216,8 +1216,8 @@ async function momentCopyLayer(){
  return delta;
 }
 const djContributionPath='docs/rendezvous/dj-contribution-title-source-delta-v1.json';
-const djContributionPin='1132110cec50df6d68e76efe0930420097324b21c4f5edf08fd6cd1e7a1f0ae4';
-const djContributionReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/title-catalogue.ts", "test/watch-moment.spec.ts"];
+const djContributionPin='5442d16f2e302a30644d0ac2cedbb466539d93214b4b03559c4ff2ba6ae9276e';
+const djContributionReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/title-catalogue.ts", "test/watch-moment.spec.ts", "scripts/test_rendezvous_deployment_plan.py"];
 async function djContributionLayer(){
  const bytes=await readFile(join(repo,djContributionPath));
  need(sha(bytes)===djContributionPin);
