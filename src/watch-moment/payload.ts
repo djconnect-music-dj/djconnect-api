@@ -1,4 +1,6 @@
 import { sha256Hex } from "../crypto";
+import { resolveSupportedLanguage } from "../messages";
+import { momentDJNames, momentTitles } from "./title-catalogue";
 import type { MomentEvent } from "./wire";
 
 const copy = {
@@ -11,8 +13,10 @@ const copy = {
 
 /** API proposes a structured internal destination, never a URL or an access grant. */
 export async function buildMomentNotification(event: MomentEvent, recipientBinding: string, expiresAt: number) {
-	const language = event.locale.toLowerCase().split(/[-_]/)[0] as keyof typeof copy;
-	const [title, body] = copy[language] ?? copy.en;
+	const language = resolveSupportedLanguage(event.locale);
+	const [legacyTitle, legacyBody] = copy[language];
+	const title = event.moment_title_kind === undefined ? legacyTitle : momentTitles[event.moment_title_kind][language];
+	const body = event.dj_persona === undefined ? legacyBody : momentDJNames[event.dj_persona][language];
 	const collapse = await sha256Hex(JSON.stringify([recipientBinding, event.ha_install_id, event.session_id, event.moment_id]));
 	const thread = await sha256Hex(JSON.stringify([recipientBinding, event.ha_install_id, event.session_id]));
 	const payload = {

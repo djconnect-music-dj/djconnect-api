@@ -1202,8 +1202,31 @@ async function macWidgetCDHashLayer(){
   sameKeys(delta.changes,macWidgetCDHashSources)&&sameKeys(delta.reference_changes,macWidgetCDHashReferences));
  return delta;
 }
+const momentCopyPath='docs/rendezvous/moment-notification-copy-source-delta-v1.json';
+const momentCopyPin='8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f';
+const momentCopyReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/payload.ts", "src/watch-moment/wire.ts", "scripts/test_rendezvous_deployment_plan.py"];
+const momentCopyAdditions=["src/watch-moment/title-catalogue.ts", "test/watch-moment.spec.ts"];
+async function momentCopyLayer(){
+ const bytes=await readFile(join(repo,momentCopyPath));
+ need(sha(bytes)===momentCopyPin);
+ const delta=JSON.parse(bytes);
+ need(delta.schema_version===1 && delta.scope==='EXACT_MOMENT_NOTIFICATION_COPY_SOURCE_ONLY' &&
+      delta.base_source==='6274944022c6a09eed32dd9eccd3eb8de0d647cc' && delta.activation_allowed===false &&
+      sameKeys(delta.reference_changes,momentCopyReferences) && sameKeys(delta.reference_additions,momentCopyAdditions));
+ return delta;
+}
+async function readBeforeMomentCopy(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(!momentCopyReferences.includes(name))return bytes;
+ const change=(delta??await momentCopyLayer()).reference_changes[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(bytes)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before &&
+      change.before!==change.after);
+ return previous;
+}
 async function readBeforeMacWidgetCDHash(name,delta){
- let bytes=await readFile(join(repo,name));
+ let bytes=await readBeforeMomentCopy(name);
  if(controllerRefs.includes(name))bytes=wrangler4164Previous(name,bytes,await widgetControllerLayer());
  if(!macWidgetCDHashSources.includes(name)&&!macWidgetCDHashReferences.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await macWidgetCDHashLayer());
@@ -1837,10 +1860,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const momentCopy=await momentCopyLayer();
+ need(plan.reference_hashes[momentCopyPath]===momentCopyPin &&
+      plan.source_provenance.moment_notification_copy_delta_sha256===momentCopyPin);
+ for(const [name,change] of Object.entries(momentCopy.reference_changes)){
+  need(plan.reference_hashes[name]===change.after && sha(await readBeforeMomentCopy(name,momentCopy))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ for(const [name,pin] of Object.entries(momentCopy.reference_additions)){
+  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[momentCopyPath];
  const controllerDelta=await widgetControllerLayer();
  need(plan.reference_hashes[controllerPath]===controllerPin&&plan.source_provenance.widget_controller_delta_sha256===controllerPin);
  for(const [name,change] of Object.entries(controllerDelta.reference_changes)){
-  need(plan.reference_hashes[name]===change.after&&sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===change.before);
+  need(plan.reference_hashes[name]===change.after&&sha(wrangler4164Previous(name,await readBeforeMomentCopy(name,momentCopy),controllerDelta))===change.before);
   plan.reference_hashes[name]=change.before;
  }
  delete plan.reference_hashes[controllerPath];
@@ -2007,7 +2042,7 @@ export async function sourceSnapshot(){
  delete plan.reference_hashes[mobileProjectReleasePath];
  need(mapHash(plan.source_hashes)===projectDelta.baseline_source_map_sha256);
  for(const [name,value] of Object.entries(projectDelta.reference_additions)){
-  need(plan.reference_hashes[name]===value && sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===value);
+  need(plan.reference_hashes[name]===value && sha(wrangler4164Previous(name,await readBeforeMomentCopy(name,momentCopy),controllerDelta))===value);
   delete plan.reference_hashes[name];
  }
  const internalDelta=await internalWatchLayer();
