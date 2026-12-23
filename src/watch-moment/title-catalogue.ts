@@ -14,6 +14,7 @@ export const momentTitles = {
 	producer_recommendation: { en: "Explore a producer", nl: "Ontdek een producer", de: "Einen Produzenten entdecken", fr: "Découvrir un producteur", es: "Descubrir un productor" },
 	album_continuity: { en: "Back to this album", nl: "Terug naar dit album", de: "Zurück zu diesem Album", fr: "Retour à cet album", es: "Volver a este álbum" },
 	dj_bulletin: { en: "DJ Bulletin", nl: "DJ Bulletin", de: "DJ-Bulletin", fr: "Bulletin du DJ", es: "Boletín del DJ" },
+	dj_contribution: { en: "DJ contribution", nl: "DJ-bijdrage", de: "DJ-Beitrag", fr: "Contribution du DJ", es: "Aportación del DJ" },
 	music_announcement: { en: "Music announcement", nl: "Muziek aankondiging", de: "Musikankündigung", fr: "Annonce musicale", es: "Anuncio musical" },
 } as const satisfies Record<string, Record<SupportedLanguage, string>>;
 

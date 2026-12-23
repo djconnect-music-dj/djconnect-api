@@ -220,6 +220,7 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		["recording_story", "Opnameverhaal"], ["work_composers", "De componisten"],
 		["artist_story", "Artiestenverhaal"], ["album_story", "Albumverhaal"],
 		["genre_context", "Genrecontext"], ["music_announcement", "Muziek aankondiging"],
+		["dj_contribution", "DJ-bijdrage"],
 	] as const)("uses the Dutch catalogue title for %s", async (moment_title_kind, title) => {
 		const n = await buildMomentNotification(decodeEvent(event({ locale: "nl-NL", moment_title_kind })),
 			"b".repeat(64), NOW + 60_000);
