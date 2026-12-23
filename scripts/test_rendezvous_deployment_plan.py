@@ -647,6 +647,17 @@ class PreparationTests(unittest.TestCase):
                 pinned[name] = change['after']
             pinned[v.WIDGET_CONTROLLER_DELTA] = v.WIDGET_CONTROLLER_PIN
             broker_files.append(v.WIDGET_CONTROLLER_DELTA)
+            moment_copy = v.moment_copy_delta()
+            for name, change in moment_copy['reference_changes'].items():
+                self.assertEqual(v.digest(v.read_before_moment_copy(name)), change['before'])
+                self.assertEqual(self.plan['reference_hashes'][name], change['after'])
+                pinned[name] = change['after']
+                broker_files.append(name)
+            for name, pin in moment_copy['reference_additions'].items():
+                self.assertEqual(pinned[name], pin)
+                broker_files.append(name)
+            pinned[v.MOMENT_COPY_PATH] = v.MOMENT_COPY_PIN
+            broker_files.append(v.MOMENT_COPY_PATH)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],

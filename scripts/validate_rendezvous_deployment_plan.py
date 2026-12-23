@@ -4378,8 +4378,8 @@ def widget_controller_delta():
 
 
 MOMENT_COPY_PATH = 'docs/rendezvous/moment-notification-copy-source-delta-v1.json'
-MOMENT_COPY_PIN = '36b095bf96c7f5c38856f1c4e93cfec97eb4f7704e5a2d2cc1f18a20f8a4388a'
-MOMENT_COPY_REFERENCES = ('qualification/watch-moment/source-manifest.json', 'src/watch-moment/payload.ts', 'src/watch-moment/wire.ts')
+MOMENT_COPY_PIN = '8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f'
+MOMENT_COPY_REFERENCES = ('qualification/watch-moment/source-manifest.json', 'src/watch-moment/payload.ts', 'src/watch-moment/wire.ts', 'scripts/test_rendezvous_deployment_plan.py')
 MOMENT_COPY_ADDITIONS = ('src/watch-moment/title-catalogue.ts', 'test/watch-moment.spec.ts')
 SOURCE_PROVENANCE['moment_notification_copy_delta_sha256'] = MOMENT_COPY_PIN
 

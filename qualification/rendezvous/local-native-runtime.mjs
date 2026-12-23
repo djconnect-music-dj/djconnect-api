@@ -1203,8 +1203,8 @@ async function macWidgetCDHashLayer(){
  return delta;
 }
 const momentCopyPath='docs/rendezvous/moment-notification-copy-source-delta-v1.json';
-const momentCopyPin='36b095bf96c7f5c38856f1c4e93cfec97eb4f7704e5a2d2cc1f18a20f8a4388a';
-const momentCopyReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/payload.ts", "src/watch-moment/wire.ts"];
+const momentCopyPin='8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f';
+const momentCopyReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/payload.ts", "src/watch-moment/wire.ts", "scripts/test_rendezvous_deployment_plan.py"];
 const momentCopyAdditions=["src/watch-moment/title-catalogue.ts", "test/watch-moment.spec.ts"];
 async function momentCopyLayer(){
  const bytes=await readFile(join(repo,momentCopyPath));
