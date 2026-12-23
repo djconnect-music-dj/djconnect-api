@@ -1229,7 +1229,7 @@ async function djContributionLayer(){
  return delta.reference_changes;
 }
 const applePushRetryPath='docs/rendezvous/apple-push-retry-source-delta-v1.json';
-const applePushRetryPin='f6a1b0477baaf8aa1a707764ced97f3373229def8dd8cdf0c4c769da26bbb6e0';
+const applePushRetryPin='b0816e3e2c2d65b631ec4447080952efcbdcd64d09bc44a90e54f3b8ae406a33';
 const applePushRetryInputs={
  changes:['src/apns.ts','src/handlers/push.ts','src/live-activity/ordinary-update.ts',
   'src/ordinary-alerts/ask-dj-outbound.ts','src/watch-moment/outbound-proof.ts'],

@@ -250,8 +250,16 @@ class PreparationTests(unittest.TestCase):
                          *v.CORE_GOVERNANCE_AUXILIARY,
                          'docs/rendezvous/PUBLIC_TESTFLIGHT_TRIAL_V1.md', v.API_41_DELTA_PATH, v.API_41_MANIFEST_DELTA_PATH, *v.API_41_WORKFLOWS, *v.API_41_VERSION_SOURCES)
             transition = json.loads((canonical / v.CORE_GOVERNANCE_TRANSITION_PATH).read_bytes())
-            pinned = {**self.plan['source_hashes'], **self.plan['reference_hashes'],
-                      **{name: change['after'] for name, change in transition['workflow_changes'].items()},
+            current = {**self.plan['source_hashes'], **self.plan['reference_hashes']}
+            retry = v.apple_push_retry_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in retry[group].items():
+                    self.assertEqual(current[name], change['after'])
+                    current[name] = change['before']
+            for name, pin in retry['reference_additions'].items():
+                self.assertEqual(current.pop(name), pin)
+            self.assertEqual(current.pop(v.APPLE_PUSH_RETRY_PATH), v.APPLE_PUSH_RETRY_PIN)
+            pinned = {**current, **{name: change['after'] for name, change in transition['workflow_changes'].items()},
                       **{name: change['after'] for name, change in transition['auxiliary_changes'].items()},
                       **{name: change['after'] for name, change in json.loads((canonical / v.API_SHARED_GOVERNANCE_DELTA_PATH).read_bytes())['workflow_changes'].items()},
                       **{name: change['after'] for name, change in json.loads((canonical / v.API_SHARED_GOVERNANCE_DELTA_PATH).read_bytes())['manifest_changes'].items()},
@@ -661,14 +669,14 @@ class PreparationTests(unittest.TestCase):
             broker_files.append(v.MOMENT_COPY_PATH)
             for name, change in v.dj_contribution_delta().items():
                 self.assertEqual(pinned[name], change['before'])
-                self.assertEqual(self.plan['reference_hashes'][name], change['after'])
+                self.assertEqual(v.digest(v.read_before_apple_push_retry(name)), change['after'])
                 pinned[name] = change['after']
                 broker_files.append(name)
             pinned[v.DJ_CONTRIBUTION_DELTA] = v.DJ_CONTRIBUTION_PIN
             broker_files.append(v.DJ_CONTRIBUTION_DELTA)
-            retry = v.apple_push_retry_delta()
-            for group in ('changes', 'reference_changes'):
+            for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in retry[group].items():
+                    self.assertEqual(self.plan[plan_key][name], change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_apple_push_retry(name, retry)), change['before'])
                     pinned[name] = change['after']
@@ -836,6 +844,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        retry = v.apple_push_retry_delta()
+        self.assertIs(retry['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), retry['effective_source_map_sha256'])
+        for name, change in retry['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_apple_push_retry(name, retry)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), retry['baseline_source_map_sha256'])
         mac_widget = v.mac_widget_cdhash_delta()
         self.assertIs(mac_widget['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), mac_widget['effective_source_map_sha256'])

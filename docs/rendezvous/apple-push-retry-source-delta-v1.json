@@ -225,11 +225,26 @@
     },
     "scripts/test_rendezvous_deployment_plan.py": {
       "before": "3d3ea6783278bfd5735278ac9c452a1a7154a5efa18a828457f6bc1fe01bb24c",
-      "after": "00d4a2cea2ab7326295650237a47ea4fcb1deb1683a0c927e5f8420df5e1f425",
+      "after": "a9adef7dda4cb2ed6eba159f240749483a0bd566bd1fcb5147a9b856dd55d9f6",
       "revert": [
         {
-          "offset": 49403,
-          "remove": 757,
+          "offset": 18693,
+          "remove": 706,
+          "restore": "            pinned = {**self.plan['source_hashes'], **self.plan['reference_hashes'],\n                      **{name: change['after'] for name, change in transition['workflow_changes'].items()},\n"
+        },
+        {
+          "offset": 49615,
+          "remove": 98,
+          "restore": "                self.assertEqual(self.plan['reference_hashes'][name], change['after'])\n"
+        },
+        {
+          "offset": 49927,
+          "remove": 842,
+          "restore": ""
+        },
+        {
+          "offset": 61287,
+          "remove": 548,
           "restore": ""
         }
       ]

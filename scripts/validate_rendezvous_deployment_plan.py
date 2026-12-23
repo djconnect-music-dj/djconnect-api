@@ -4426,7 +4426,7 @@ def restore_pinned_moment_copy_input(raw, change):
 
 
 APPLE_PUSH_RETRY_PATH = 'docs/rendezvous/apple-push-retry-source-delta-v1.json'
-APPLE_PUSH_RETRY_PIN = 'f6a1b0477baaf8aa1a707764ced97f3373229def8dd8cdf0c4c769da26bbb6e0'
+APPLE_PUSH_RETRY_PIN = 'b0816e3e2c2d65b631ec4447080952efcbdcd64d09bc44a90e54f3b8ae406a33'
 APPLE_PUSH_RETRY_INPUTS = {
     'changes': frozenset(('src/apns.ts', 'src/handlers/push.ts', 'src/live-activity/ordinary-update.ts',
                           'src/ordinary-alerts/ask-dj-outbound.ts', 'src/watch-moment/outbound-proof.ts')),

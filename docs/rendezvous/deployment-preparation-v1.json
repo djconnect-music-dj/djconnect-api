@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "00d4a2cea2ab7326295650237a47ea4fcb1deb1683a0c927e5f8420df5e1f425",
+    "scripts/test_rendezvous_deployment_plan.py": "a9adef7dda4cb2ed6eba159f240749483a0bd566bd1fcb5147a9b856dd55d9f6",
     "src/native-push/project-release-catalog.ts": "fee538af9c9c761bf12b954658de9426256c9d2fd26b74c8d6ba8ef3f75b4c9c",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -339,7 +339,7 @@
     "docs/rendezvous/dj-contribution-title-source-delta-v1.json": "70b8893c1eaa728fa450469a1e1db8e0a648aef22e69bd4ecc9e13185587884c",
     "migrations/0048_ordinary_ask_dj_transient_retries.sql": "240ca49ea3ebff202fb16127a1f271169e326203d91481b4f7a8ab84ab121da2",
     "test/index.spec.ts": "bf31f8151763cd99115cc4d90bfc21e645e5a86196bf1cb4aeb1960fb207ad45",
-    "docs/rendezvous/apple-push-retry-source-delta-v1.json": "f6a1b0477baaf8aa1a707764ced97f3373229def8dd8cdf0c4c769da26bbb6e0"
+    "docs/rendezvous/apple-push-retry-source-delta-v1.json": "b0816e3e2c2d65b631ec4447080952efcbdcd64d09bc44a90e54f3b8ae406a33"
   },
   "schema_version": 1,
   "secret_names": [
@@ -757,7 +757,7 @@
     "widget_controller_delta_sha256": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
     "moment_notification_copy_delta_sha256": "8f754435c199e173ce27aebebc8dd996b9bfcf5cff4a08c7fc5051cf4fa1cb7f",
     "dj_contribution_title_delta_sha256": "70b8893c1eaa728fa450469a1e1db8e0a648aef22e69bd4ecc9e13185587884c",
-    "apple_push_retry_delta_sha256": "f6a1b0477baaf8aa1a707764ced97f3373229def8dd8cdf0c4c769da26bbb6e0",
+    "apple_push_retry_delta_sha256": "b0816e3e2c2d65b631ec4447080952efcbdcd64d09bc44a90e54f3b8ae406a33",
     "apple_push_retry_source_map_sha256": "53669394b009fdbc2834ff1a0d8f157a511ffb0764e8dcee9c1fa0081ce5911a"
   },
   "status": "NOT_AUTHORIZED",
