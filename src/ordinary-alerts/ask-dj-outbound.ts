@@ -16,7 +16,7 @@ import {ordinaryAlertNowSQL as nowSQL, resolveOrdinaryPairedAlertIdentity} from 
 import {ordinaryMobileAlertSender} from "./provider";
 
 type State="pending"|"reserved"|"dispatching"|"provider_accepted"|"provider_rejected"|"withheld";
-type ReceiptRow={state:Exclude<State,"pending">;provider_status:number|null};
+type ReceiptRow={state:Exclude<State,"pending">;provider_status:number|null;retry_at_ms?:number|null};
 const origin="https://api.djconnect.dev";
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"};
 const noAdmission="ordinary_ask_dj_recipient_unavailable";
@@ -24,6 +24,7 @@ const conflict="ordinary_ask_dj_delivery_conflict";
 const statusGraceMs=300_000;
 const maxJournalRows=4096;
 const maxInstallRows=64;
+const maxProviderAttempts=3;
 const exactJournal="publication_key=? AND ha_install_id=? AND credential_id=? AND transport_operation_id=?"
  +" AND pairing_generation=? AND original_sha256=? AND expires_at_ms=? AND nonce_sha256=? AND challenge_deadline_ms=?";
 const livePublication="expires_at_ms>"+nowSQL+" AND challenge_deadline_ms>"+nowSQL;
@@ -72,6 +73,10 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
     proof?.originalSha256 ?? sha256Hex(canonical(original))]);
    const journal=[key,original.ha_install_id,identity.credential.id,original.transport_operation_id,
     original.pairing_generation,digest,original.expires_at_ms];
+   // A Relay rollout without migration retains the existing one-shot contract.
+   const retrySchema=request.headers.get("X-DJConnect-Push-Retry")==="1"
+    && await db.prepare(`SELECT count(*) AS present FROM pragma_table_info('ordinary_ask_dj_deliveries')
+     WHERE name IN ('provider_attempts','retry_at_ms','retry_recipient_sha256')`).first<number>("present").catch(()=>0)===3;
 
    async function currentRecipient(original:AskDJOriginal) {
     const recipient=await db.prepare(`SELECT r.* FROM ordinary_alert_profile_bindings b JOIN registrations r ON r.id=b.registration_id
@@ -85,7 +90,11 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
      pairingGeneration:original.pairing_generation,profileBinding:original.profile_binding,
     },{channel:"ask_dj",privateReply:original.notification.kind==="private_reply"},recipient,authority);
     need(decision && current() && !signal.aborted && original.created_at_ms>=decision.committed_at_ms,noAdmission,403);
-    return {recipient,fence:decision.providerFence};
+    const retryRecipient=retrySchema ? await sha256Hex(canonical([
+     recipient.id,recipient.apns_token_hash,recipient.apns_token_nonce,
+     decision.recipient_generation,decision.sequence,decision.consent_generation,decision.committed_at_ms,
+    ])) : null;
+    return {recipient,fence:decision.providerFence,retryRecipient};
    }
 
    if (issuing) {
@@ -93,7 +102,7 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
      .bind(...authorityValues,original.ha_install_id,original.device_id).first();
     time();
     need(!unclaimed,"ordinary_ask_dj_unclaimed",404);
-    const {fence}=await currentRecipient(original);
+    const {fence,retryRecipient}=await currentRecipient(original);
     const nonce=base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
     const nonceHash=await sha256Hex(nonce);
     const deadline=Math.min(time()+outboundAskDJChallengeMs,original.expires_at_ms,identity.pair.evidence_expires_at_ms);
@@ -106,10 +115,14 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
        ((SELECT count(*) FROM ordinary_ask_dj_deliveries)<? AND
         (SELECT count(*) FROM ordinary_ask_dj_deliveries WHERE ha_install_id=?)<?))
       ON CONFLICT(publication_key) DO UPDATE SET nonce_sha256=excluded.nonce_sha256,challenge_deadline_ms=excluded.challenge_deadline_ms
-      WHERE state='pending' AND original_sha256=excluded.original_sha256 AND credential_id=excluded.credential_id
+       ${retrySchema?",state='pending',provider_status=NULL,retry_at_ms=NULL":""}
+      WHERE original_sha256=excluded.original_sha256 AND credential_id=excluded.credential_id
        AND transport_operation_id=excluded.transport_operation_id AND pairing_generation=excluded.pairing_generation
-       AND challenge_deadline_ms<=${nowSQL}`)
-      .bind(...journal,nonceHash,deadline,...authorityValues,...fence.values,deadline,key,maxJournalRows,original.ha_install_id,maxInstallRows),
+       AND ((state='pending' AND challenge_deadline_ms<=${nowSQL}) ${retrySchema?`OR
+        (state='provider_rejected' AND (provider_status=429 OR provider_status BETWEEN 500 AND 599)
+         AND retry_at_ms<=${nowSQL} AND provider_attempts<${maxProviderAttempts} AND retry_recipient_sha256=?)`:""})`)
+      .bind(...journal,nonceHash,deadline,...authorityValues,...fence.values,deadline,key,maxJournalRows,original.ha_install_id,maxInstallRows,
+       ...(retrySchema?[retryRecipient]:[])),
     ]);
     need(written.meta.changes===1 && time()<deadline,conflict,409);
     const challenge:AskDJChallenge={version:1,audience:outboundAskDJAudience,original_sha256:digest,nonce,deadline_ms:deadline};
@@ -124,13 +137,14 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    const nonceHash=await sha256Hex(proof.challenge.nonce);
    const exact=[...journal,nonceHash,proof.challenge.deadline_ms];
    async function readReceipt() {
-    const row=await db.prepare(`SELECT state,provider_status FROM ordinary_ask_dj_deliveries
+    const row=await db.prepare(`SELECT state,provider_status${retrySchema?",retry_at_ms":""} FROM ordinary_ask_dj_deliveries
      WHERE (${exactJournal}) AND state<>'pending' AND expires_at_ms>${nowSQL}-? AND ${authoritySQL}`)
      .bind(...exact,statusGraceMs,...authorityValues).first<ReceiptRow>();
     need(row,outboundAskDJUnavailable,403);
     time();
     const state=row.state==="reserved" || row.state==="dispatching" ? "unknown" : row.state;
-    return Response.json({version:1,state,provider_status:row.provider_status},{headers});
+    return Response.json({version:1,state,provider_status:row.provider_status,
+     ...(state==="provider_rejected" && row.retry_at_ms!=null ? {retry_at_ms:row.retry_at_ms} : {})},{headers});
    }
    if (reading) return await readReceipt();
 
@@ -138,14 +152,20 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    const claimAt=time();
    need(claimAt<deadline && deadline<=Math.min(original.expires_at_ms,identity.pair.evidence_expires_at_ms,
     claimAt+outboundAskDJChallengeMs),conflict,409);
-   const {recipient,fence}=await currentRecipient(original);
+   const {recipient,fence,retryRecipient}=await currentRecipient(original);
    const send=ordinaryMobileAlertSender(env,recipient.apns_environment,now,fetcher);
    need(send,outboundAskDJUnavailable,503);
    const claimSQL="("+exactJournal+") AND ("+livePublication+") AND "+authoritySQL+" AND "+fence.sql;
    const claimValues=[...exact,...authorityValues,...fence.values];
-   const reserved=await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state='reserved'
-    WHERE state='pending' AND ${claimSQL}`).bind(...claimValues).run();
-   need(reserved.meta.changes===1,conflict,409);
+   const reserved=retrySchema
+    ? await db.prepare(`UPDATE ordinary_ask_dj_deliveries
+     SET state='reserved',provider_attempts=provider_attempts+1,retry_recipient_sha256=?
+     WHERE state='pending' AND ${claimSQL} AND provider_attempts<${maxProviderAttempts}
+      AND (retry_recipient_sha256 IS NULL OR retry_recipient_sha256=?) RETURNING provider_attempts`)
+     .bind(retryRecipient,...claimValues,retryRecipient).first<number>("provider_attempts")
+    : (await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state='reserved'
+      WHERE state='pending' AND ${claimSQL}`).bind(...claimValues).run()).meta.changes;
+   need(reserved,conflict,409);
 
    const notification=original.notification;
    const privateReply=notification.kind==="private_reply";
@@ -162,6 +182,7 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
    // belong to the same statement after decryption and immediately before APNs.
    let providerStatus:number|null=null;
    let invalidRecipient=false;
+   let providerDelayMs=0;
    try {
     const reply=await boundedWork(send(recipient,payload,{
      expiresAt:Math.min(deadline,original.expires_at_ms),
@@ -179,6 +200,9 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
     if (Number.isSafeInteger(reply.status) && reply.status>=100 && reply.status<=599) {
      providerStatus=reply.status;
      invalidRecipient=isInvalidTokenReason(reply.status,reply.reason);
+     const retryAfter=reply.retryAfterMs;
+     if (retryAfter!==undefined && Number.isSafeInteger(retryAfter) && retryAfter>=0 && retryAfter<=300_001)
+      providerDelayMs=retryAfter;
     }
    } catch {
     // Nothing can return a reserved or entered effect to pending.
@@ -187,9 +211,13 @@ export function dispatchOrdinaryAskDJRequest(request:Request, environment:unknow
     await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state='withheld' WHERE state='reserved' AND (${exactJournal})`)
      .bind(...exact).run();
    } else {
-    await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state=?,provider_status=?
+    const retryCandidate=Date.now()+Math.max(reserved*1000,providerDelayMs);
+    const retryAt=retrySchema && reserved<maxProviderAttempts && !invalidRecipient
+     && (providerStatus===429 || (providerStatus>=500 && providerStatus<=599))
+     && retryCandidate<Math.min(original.expires_at_ms,identity.pair.evidence_expires_at_ms) ? retryCandidate : null;
+    await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state=?,provider_status=?${retrySchema?",retry_at_ms=?":""}
      WHERE state='dispatching' AND (${exactJournal})`)
-     .bind(providerStatus===200?"provider_accepted":"provider_rejected",providerStatus,...exact).run();
+     .bind(providerStatus===200?"provider_accepted":"provider_rejected",providerStatus,...(retrySchema?[retryAt]:[]),...exact).run();
     // Invalidate only the exact encrypted registration that APNs rejected.
     if (invalidRecipient) await markRegistrationError(db,recipient,"InvalidOrdinaryPushToken",true);
    }

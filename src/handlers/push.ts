@@ -93,5 +93,7 @@ export async function sendPushEvent(request: Request, env: AppEnv, ctx: Executio
 	const credentialId = await requireInstallAuth(request, env, input.ha_install_id);
 	const result = await deliverPushEvent(env, input, credentialId, targeted ? input.target_device_id : undefined);
 	ctx.waitUntil(result.audit);
-	return json({ ok: true, matched: result.matched, delivered: result.delivered, failed: result.failed });
+	return json({ ok: true, matched: result.matched, delivered: result.delivered, failed: result.failed,
+		provider_state: result.delivered > 0 ? (result.failed > 0 ? "partially_accepted" : "accepted")
+			: result.failed > 0 ? "not_accepted" : "no_attempt" });
 }

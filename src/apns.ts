@@ -74,6 +74,33 @@ const APNS_REASONS = new Set([
 	"TooManyRequests", "InternalServerError", "ServiceUnavailable", "Shutdown",
 ]);
 
+export async function readApnsRejectionReason(response: Response): Promise<string> {
+	const fallback = `HTTP_${response.status}`;
+	if (response.status < 400 || response.status > 599) {
+		void response.body?.cancel().catch(() => undefined);
+		return fallback;
+	}
+	const reader = response.body?.getReader();
+	if (!reader) return fallback;
+	const bytes = new Uint8Array(1024);
+	let offset = 0;
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (value.length > bytes.length - offset) return fallback;
+			bytes.set(value, offset);
+			offset += value.length;
+		}
+		const body = JSON.parse(new TextDecoder().decode(bytes.subarray(0, offset))) as { reason?: unknown } | null;
+		return typeof body?.reason === "string" && APNS_REASONS.has(body.reason) ? body.reason : fallback;
+	} catch {
+		return fallback;
+	} finally {
+		void reader.cancel().catch(() => undefined);
+	}
+}
+
 export async function sendApns(
 	env: AppEnv,
 	registration: Registration,
@@ -121,15 +148,7 @@ export async function sendApns(
 
 	// APNs has exactly one success status. Transport success is not device delivery.
 	if (response.status === 200) return { ok: true, status: 200 };
-	// Do not read an unexpected response body (or follow a Location header).
-	if (response.status < 400 || response.status > 599) {
-		void response.body?.cancel().catch(() => undefined);
-		return { ok: false, status: response.status, reason: `HTTP_${response.status}` };
-	}
-	const body = (await response.json().catch(() => undefined)) as { reason?: unknown } | undefined;
-	const reason = typeof body?.reason === "string" && APNS_REASONS.has(body.reason)
-		? body.reason : `HTTP_${response.status}`;
-	return { ok: false, status: response.status, reason };
+	return { ok: false, status: response.status, reason: await readApnsRejectionReason(response) };
 }
 
 async function registrationApnsToken(env: AppEnv, registration: Registration): Promise<string | null> {
