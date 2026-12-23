@@ -4377,8 +4377,43 @@ def widget_controller_delta():
     return delta
 
 
-def before_widget_controller(name):
+MOMENT_COPY_PATH = 'docs/rendezvous/moment-notification-copy-source-delta-v1.json'
+MOMENT_COPY_PIN = '36b095bf96c7f5c38856f1c4e93cfec97eb4f7704e5a2d2cc1f18a20f8a4388a'
+MOMENT_COPY_REFERENCES = ('qualification/watch-moment/source-manifest.json', 'src/watch-moment/payload.ts', 'src/watch-moment/wire.ts')
+MOMENT_COPY_ADDITIONS = ('src/watch-moment/title-catalogue.ts', 'test/watch-moment.spec.ts')
+SOURCE_PROVENANCE['moment_notification_copy_delta_sha256'] = MOMENT_COPY_PIN
+
+
+def moment_copy_delta():
+    delta = pinned_working_proof(MOMENT_COPY_PATH, MOMENT_COPY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'reference_changes', 'reference_additions'}
+            and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_MOMENT_NOTIFICATION_COPY_SOURCE_ONLY'
+            and delta['base_source'] == '6274944022c6a09eed32dd9eccd3eb8de0d647cc'
+            and delta['activation_allowed'] is False
+            and set(delta['reference_changes']) == set(MOMENT_COPY_REFERENCES)
+            and set(delta['reference_additions']) == set(MOMENT_COPY_ADDITIONS))
+    return delta
+
+
+def read_before_moment_copy(name):
     raw = safe_path(name).read_bytes()
+    if name not in MOMENT_COPY_REFERENCES:
+        return raw
+    import base64
+
+    change = moment_copy_delta()['reference_changes'][name]
+    require(set(change) == {'before', 'after', 'previous_bytes_b64'}
+            and digest(raw) == change['after'] and change['before'] != change['after'])
+    previous = base64.b64decode(change['previous_bytes_b64'], validate=True)
+    require(digest(previous) == change['before']
+            and base64.b64encode(previous).decode('ascii') == change['previous_bytes_b64'])
+    return previous
+
+
+def before_widget_controller(name):
+    raw = read_before_moment_copy(name)
     if name not in (WIDGET_CONTROLLER_POLICY, 'scripts/test_rendezvous_deployment_plan.py'):
         return raw
     return restore_pinned_dependency_input(raw, widget_controller_delta()['reference_changes'][name])
@@ -5080,6 +5115,14 @@ def baseline():
         require(refs[name] == change['before'] == digest(before_widget_controller(name)))
         refs[name] = change['after']
     refs[WIDGET_CONTROLLER_DELTA] = WIDGET_CONTROLLER_PIN
+    delta = moment_copy_delta()
+    for name, change in delta['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(read_before_moment_copy(name)))
+        refs[name] = change['after']
+    for name, value in delta['reference_additions'].items():
+        require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == value)
+        refs[name] = value
+    refs[MOMENT_COPY_PATH] = MOMENT_COPY_PIN
     return sources, refs
 
 

@@ -105,7 +105,7 @@
     "coordinator/installation-registry/source-manifest.json": "356039f38fd530043db419176ad9d8ee5d511ff3f11d4258530a5e2ce7991862",
     "docs/rendezvous/toolchain-development-dependency-refresh-v1.json": "be5be570e953b72f87707d9feea4d6747fdfc2d3dca50cae3ca626953dc92142",
     "qualification/rendezvous/compatible-runtime-dependency-provenance-v5.json": "92d73772ffbd5f387b9b2a9e8249f0587ffdfbf8e5a0e636e7c1ba51561035db",
-    "qualification/watch-moment/source-manifest.json": "b360d413cf0306879bc363d8120429ddddea0ff5eaaa1592ca8b4244355f42c2",
+    "qualification/watch-moment/source-manifest.json": "24fbc9867470e1a98183757a66ca2b736c0e128d5ed982e1ecc1ef96ed2a4b8f",
     "docs/rendezvous/api-maintenance-source-delta-v1.json": "cd9128297a6aa9332e71bf3c2a3ce25dcd7cd4499cb68d79dd5d3905f63dc0be",
     "docs/rendezvous/stable-api-release-source-delta-v1.json": "accd67d7b485632be51264120fe63cb2c8fd889e26ca1be77ad45bcdd5140d41",
     "docs/rendezvous/push-erasure-source-delta-v1.json": "61f5b3cb80baf70921ea0e1397d4b6cfb4f5f0065f2aea8e1e3cd9a1f017fcf9",
@@ -183,11 +183,11 @@
     "src/watch-lifecycle/registry-scope.ts": "3f373a5b9a55ec433a4962b511664cdec071961e9901f59a942b8e2d4bf9d8b2",
     "src/watch-lifecycle/restore-authority.ts": "77ee2c2f66d739954b5e7b6f1a06fd1084149db7ff7e0ea1f952272f0042e652",
     "src/watch-moment/http.ts": "a8ce74e4964a44724787385318c75198f11fcf10060ed6ccf1d3d3dbcb6fc098",
-    "src/watch-moment/payload.ts": "1f86511528493ccd9f1472f0192ea6e89d2e139641e9235bb1a3f3978e4dafd8",
+    "src/watch-moment/payload.ts": "2e3fe95a35bceee06d8ae31afee6e8e3defb625c888cd5e407347d26dcca77b7",
     "src/watch-moment/relay.ts": "b26f6c927cad14d21d0f3cd65bae3b8551d2774447f398ca6daf1bc26dfbffdf",
     "src/watch-moment/service.ts": "dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838",
     "src/watch-moment/store.ts": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
-    "src/watch-moment/wire.ts": "913f61c03efa12982313312048e00be3b68102d9a049fbc2146b485a3cf86c6d",
+    "src/watch-moment/wire.ts": "c365c3d7dc41f05689cae0ec93423e075eabd702b8fd9d873a5edefe3df9988c",
     "docs/rendezvous/apple-push-delivery-wiring-source-delta-v1.json": "61b77d4da1371751786c7cc94228f10d99a99957707ced36d348afce32708346",
     "docs/rendezvous/ordinary-push-revocation-source-delta-v1.json": "b754ccfde00ade285a6f3def064fd0969860e0be3db6e4446bb7a5463eb7a142",
     "migrations/0024_ordinary_push_revocations.sql": "f797b25f5f20dcc48f93bec303185ca627b406f42f5e47845d668dfee70f042b",
@@ -332,7 +332,10 @@
     "docs/rendezvous/widget-first-key-successor-source-delta-v1.json": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
     "docs/rendezvous/apple-status-retry-source-delta-v1.json": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476",
     "docs/rendezvous/mac-widget-cdhash-source-delta-v1.json": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e",
-    "docs/rendezvous/widget-controller-policy-delta-v1.json": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4"
+    "docs/rendezvous/widget-controller-policy-delta-v1.json": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
+    "docs/rendezvous/moment-notification-copy-source-delta-v1.json": "36b095bf96c7f5c38856f1c4e93cfec97eb4f7704e5a2d2cc1f18a20f8a4388a",
+    "src/watch-moment/title-catalogue.ts": "436e2b6f61c6ba52d76214836e3a19c66dca5a297c002e37094f6deed66a484d",
+    "test/watch-moment.spec.ts": "07ff85dfc4fcab17a8fdbded61a28932317a267af54906fa1ef158981e15133c"
   },
   "schema_version": 1,
   "secret_names": [
@@ -747,7 +750,8 @@
     "widget_first_key_successor_delta_sha256": "51af672b1ce88f19917ca98f6f8996a2bfb84935a00c1c57ab7343566f38c58b",
     "apple_status_retry_delta_sha256": "55401f29f46a0a9a718c27d3f75aba8e9547671b67b589c79983423cb6378476",
     "mac_widget_cdhash_delta_sha256": "5a1e31bd59f2904649c845a9dc79c0fbe1502c60d9b4586d4a6ecb2d3cf8cb5e",
-    "widget_controller_delta_sha256": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4"
+    "widget_controller_delta_sha256": "e043fef0e2ed1043304bf1f6a6022174882b6d51ef7398fec1d6383fa81addf4",
+    "moment_notification_copy_delta_sha256": "36b095bf96c7f5c38856f1c4e93cfec97eb4f7704e5a2d2cc1f18a20f8a4388a"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
