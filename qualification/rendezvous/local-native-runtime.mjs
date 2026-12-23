@@ -1875,7 +1875,7 @@ export async function sourceSnapshot(){
  const controllerDelta=await widgetControllerLayer();
  need(plan.reference_hashes[controllerPath]===controllerPin&&plan.source_provenance.widget_controller_delta_sha256===controllerPin);
  for(const [name,change] of Object.entries(controllerDelta.reference_changes)){
-  need(plan.reference_hashes[name]===change.after&&sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===change.before);
+  need(plan.reference_hashes[name]===change.after&&sha(wrangler4164Previous(name,await readBeforeMomentCopy(name,momentCopy),controllerDelta))===change.before);
   plan.reference_hashes[name]=change.before;
  }
  delete plan.reference_hashes[controllerPath];
@@ -2042,7 +2042,7 @@ export async function sourceSnapshot(){
  delete plan.reference_hashes[mobileProjectReleasePath];
  need(mapHash(plan.source_hashes)===projectDelta.baseline_source_map_sha256);
  for(const [name,value] of Object.entries(projectDelta.reference_additions)){
-  need(plan.reference_hashes[name]===value && sha(wrangler4164Previous(name,await readFile(join(repo,name)),controllerDelta))===value);
+  need(plan.reference_hashes[name]===value && sha(wrangler4164Previous(name,await readBeforeMomentCopy(name,momentCopy),controllerDelta))===value);
   delete plan.reference_hashes[name];
  }
  const internalDelta=await internalWatchLayer();
