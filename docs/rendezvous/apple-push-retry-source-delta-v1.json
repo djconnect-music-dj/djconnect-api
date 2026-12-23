@@ -1,0 +1,383 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_APPLE_PUSH_RETRY_SOURCE_ONLY",
+  "base_source": "73ebb45a929b0de07d30a2e70f919253fdbbaf58",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "23d0603d8e5c4d38cda2420aa6ea640ac003e4c26f1154e8d8cbfc1822f847c0",
+  "changes": {
+    "src/apns.ts": {
+      "before": "124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce",
+      "after": "cc4f02e76be79118c29bffd90ee55cac718356e272e9b6bca71bfc96e32b9b77",
+      "revert": [
+        {
+          "offset": 3280,
+          "remove": 913,
+          "restore": ""
+        },
+        {
+          "offset": 5818,
+          "remove": 97,
+          "restore": "\t// Do not read an unexpected response body (or follow a Location header).\n\tif (response.status < 400 || response.status > 599) {\n\t\tvoid response.body?.cancel().catch(() => undefined);\n\t\treturn { ok: false, status: response.status, reason: `HTTP_${response.status}` };\n\t}\n\tconst body = (await response.json().catch(() => undefined)) as { reason?: unknown } | undefined;\n\tconst reason = typeof body?.reason === \"string\" && APNS_REASONS.has(body.reason)\n\t\t? body.reason : `HTTP_${response.status}`;\n\treturn { ok: false, status: response.status, reason };\n"
+        }
+      ]
+    },
+    "src/handlers/push.ts": {
+      "before": "7926759e6eb98fa496ff290751d23c2e33535435f3d97da697f46a51147e4694",
+      "after": "12fa663403eb13f4d869b3e4462c2936361839001702a5d4d02ff2898f0d4c69",
+      "revert": [
+        {
+          "offset": 5881,
+          "remove": 258,
+          "restore": "\treturn json({ ok: true, matched: result.matched, delivered: result.delivered, failed: result.failed });\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-update.ts": {
+      "before": "a64ef37cf080871d32af4402a714c00b9aadba31b1e237de3cdca26d73844eac",
+      "after": "a808b0c4829ac45745f8068954e63be10f846dcf6ca11ff0a693f4f1dcec7ba3",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 70,
+          "restore": ""
+        },
+        {
+          "offset": 2082,
+          "remove": 27,
+          "restore": ""
+        },
+        {
+          "offset": 8997,
+          "remove": 232,
+          "restore": "   // A mood change has its own update time. Keep the original position\n   // sample and its expiry intact so the timer never resets on a colour change.\n   const sourceTimestamp=Math.floor((playback?.mood ? issued : observed)/1000);\n"
+        },
+        {
+          "offset": 13674,
+          "remove": 1985,
+          "restore": ""
+        },
+        {
+          "offset": 17081,
+          "remove": 129,
+          "restore": "      AND (SELECT count(*) FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state='pending')<4\n"
+        },
+        {
+          "offset": 17637,
+          "remove": 129,
+          "restore": ""
+        },
+        {
+          "offset": 20443,
+          "remove": 123,
+          "restore": ""
+        },
+        {
+          "offset": 22281,
+          "remove": 115,
+          "restore": ""
+        },
+        {
+          "offset": 22432,
+          "remove": 163,
+          "restore": "   if (status===410) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?\n"
+        },
+        {
+          "offset": 22868,
+          "remove": 140,
+          "restore": ""
+        }
+      ]
+    },
+    "src/ordinary-alerts/ask-dj-outbound.ts": {
+      "before": "c06f1615b473a6d15581ec42d6bfd99920c819c55fe8ade81638e5550efcc78a",
+      "after": "e27c3a2184a6c0a4211936ac92811681aafca53bf5ac34ca6ad3e913ad0d99b8",
+      "revert": [
+        {
+          "offset": 1233,
+          "remove": 103,
+          "restore": "type ReceiptRow={state:Exclude<State,\"pending\">;provider_status:number|null};\n"
+        },
+        {
+          "offset": 1681,
+          "remove": 29,
+          "restore": ""
+        },
+        {
+          "offset": 4744,
+          "remove": 383,
+          "restore": ""
+        },
+        {
+          "offset": 6193,
+          "remove": 330,
+          "restore": "    return {recipient,fence:decision.providerFence};\n"
+        },
+        {
+          "offset": 6810,
+          "remove": 67,
+          "restore": "    const {fence}=await currentRecipient(original);\n"
+        },
+        {
+          "offset": 7961,
+          "remove": 176,
+          "restore": "      WHERE state='pending' AND original_sha256=excluded.original_sha256 AND credential_id=excluded.credential_id\n"
+        },
+        {
+          "offset": 8254,
+          "remove": 494,
+          "restore": "       AND challenge_deadline_ms<=${nowSQL}`)\n      .bind(...journal,nonceHash,deadline,...authorityValues,...fence.values,deadline,key,maxJournalRows,original.ha_install_id,maxInstallRows),\n"
+        },
+        {
+          "offset": 9532,
+          "remove": 125,
+          "restore": "    const row=await db.prepare(`SELECT state,provider_status FROM ordinary_ask_dj_deliveries\n"
+        },
+        {
+          "offset": 9983,
+          "remove": 192,
+          "restore": "    return Response.json({version:1,state,provider_status:row.provider_status},{headers});\n"
+        },
+        {
+          "offset": 10458,
+          "remove": 76,
+          "restore": "   const {recipient,fence}=await currentRecipient(original);\n"
+        },
+        {
+          "offset": 10833,
+          "remove": 658,
+          "restore": "   const reserved=await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state='reserved'\n    WHERE state='pending' AND ${claimSQL}`).bind(...claimValues).run();\n   need(reserved.meta.changes===1,conflict,409);\n"
+        },
+        {
+          "offset": 12328,
+          "remove": 26,
+          "restore": ""
+        },
+        {
+          "offset": 13127,
+          "remove": 185,
+          "restore": ""
+        },
+        {
+          "offset": 13599,
+          "remove": 477,
+          "restore": "    await db.prepare(`UPDATE ordinary_ask_dj_deliveries SET state=?,provider_status=?\n"
+        },
+        {
+          "offset": 14131,
+          "remove": 134,
+          "restore": "     .bind(providerStatus===200?\"provider_accepted\":\"provider_rejected\",providerStatus,...exact).run();\n"
+        }
+      ]
+    },
+    "src/watch-moment/outbound-proof.ts": {
+      "before": "01bf6177102ca4e3def910998c6f71b56a6b891f188ed17abeb56ff8ed8d72a6",
+      "after": "77784a00f228e43139c1c002c905a2a508bba23f1921a74d6a54552618da41cb",
+      "revert": [
+        {
+          "offset": 371,
+          "remove": 46,
+          "restore": ""
+        },
+        {
+          "offset": 7273,
+          "remove": 107,
+          "restore": "   const nonceHash = await sha256Hex(challenge);\n"
+        },
+        {
+          "offset": 7560,
+          "remove": 139,
+          "restore": ""
+        },
+        {
+          "offset": 7839,
+          "remove": 59,
+          "restore": "    db.prepare(`INSERT OR IGNORE INTO app_moment_outbound_challenges\n"
+        },
+        {
+          "offset": 8092,
+          "remove": 1253,
+          "restore": "     AND (SELECT count(*) FROM app_moment_outbound_challenges)<?\n     AND (SELECT count(*) FROM app_moment_outbound_challenges WHERE installation=? AND credential_id=?)<?`)\n"
+        },
+        {
+          "offset": 9448,
+          "remove": 214,
+          "restore": "      eventHash, deadline, event.expires_at_ms, ...authority, deadline, MAX_ROWS, credential.ha_install_id, credential.id, MAX_INSTALL_ROWS),\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "qualification/watch-moment/source-manifest.json": {
+      "before": "5cddfa4efb15083550817ce29773c1162ac8199d3b90b1d3406f5720a545e283",
+      "after": "a82904f2d67d3070ce36c6f57fd350f42b2f67a75118f0536e85e3457d5fb3b6",
+      "revert": [
+        {
+          "offset": 2011,
+          "remove": 87,
+          "restore": "    \"src/apns.ts\": \"124912781f8c2d3c5546a225aff6dec4164d2c2d2463ad09f7ab73e83e81e3ce\",\n"
+        },
+        {
+          "offset": 4038,
+          "remove": 204,
+          "restore": "    \"src/watch-moment/service.ts\": \"dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838\",\n    \"src/watch-moment/store.ts\": \"ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec\",\n"
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "3d3ea6783278bfd5735278ac9c452a1a7154a5efa18a828457f6bc1fe01bb24c",
+      "after": "a9adef7dda4cb2ed6eba159f240749483a0bd566bd1fcb5147a9b856dd55d9f6",
+      "revert": [
+        {
+          "offset": 18693,
+          "remove": 706,
+          "restore": "            pinned = {**self.plan['source_hashes'], **self.plan['reference_hashes'],\n                      **{name: change['after'] for name, change in transition['workflow_changes'].items()},\n"
+        },
+        {
+          "offset": 49615,
+          "remove": 98,
+          "restore": "                self.assertEqual(self.plan['reference_hashes'][name], change['after'])\n"
+        },
+        {
+          "offset": 49927,
+          "remove": 842,
+          "restore": ""
+        },
+        {
+          "offset": 61287,
+          "remove": 548,
+          "restore": ""
+        }
+      ]
+    },
+    "src/watch-moment/service.ts": {
+      "before": "dbaf603af8bfe72c91555fa952cc4fb2e7dc28f87a86ed90e353fe5abd7d7838",
+      "after": "26b317aa3b0e4f38e2925e578a7b48d4e304473edb32c8423d70bc1b96a275f2",
+      "revert": [
+        {
+          "offset": 260,
+          "remove": 125,
+          "restore": "import { MomentStore, type Limits, type MomentRegistration, type Operation, type State } from \"./store\";\n"
+        },
+        {
+          "offset": 7196,
+          "remove": 56,
+          "restore": "\t\tconst key = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, event.session_id, event.moment_id])); guard();\n"
+        }
+      ]
+    },
+    "src/watch-moment/store.ts": {
+      "before": "ddab898abcc3e9656dd801db089227f5d36212ab876a834530f766a45754c9ec",
+      "after": "cb8ba07ce7a9fa8d062cd64b5e2cd8fccc7248e626cedbd2fa7b12f7942f02e3",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 39,
+          "restore": ""
+        },
+        {
+          "offset": 85,
+          "remove": 249,
+          "restore": ""
+        }
+      ]
+    },
+    "test/moment-outbound-proof.spec.ts": {
+      "before": "833126b13f0c491c06b62503136a03378be6c74a73a08d77b42f3841496e57e1",
+      "after": "e6e88b3678c36c6272a78b734fc576d3cef6e1293ff178692623f8158dad2e65",
+      "revert": [
+        {
+          "offset": 2104,
+          "remove": 93,
+          "restore": ""
+        },
+        {
+          "offset": 4649,
+          "remove": 148,
+          "restore": " flags: Record<string,string> = {NATIVE_PAIRED_TRANSPORT_ENABLED: \"1\", ORDINARY_MOMENTS_ENABLED: \"1\"}) {\n"
+        },
+        {
+          "offset": 4945,
+          "remove": 126,
+          "restore": "  headers: {authorization: \"Bearer \" + token, \"content-type\": \"application/json\"}, body: canonical(value)}),\n"
+        },
+        {
+          "offset": 14244,
+          "remove": 159,
+          "restore": ""
+        },
+        {
+          "offset": 16248,
+          "remove": 923,
+          "restore": ""
+        },
+        {
+          "offset": 32462,
+          "remove": 2476,
+          "restore": ""
+        },
+        {
+          "offset": 72066,
+          "remove": 4453,
+          "restore": ""
+        }
+      ]
+    },
+    "test/ordinary-activitykit-target.spec.ts": {
+      "before": "b04e12ea31a36c35bae3dea437b5afbeeaf10e4b4e7a6238a9e2ead7cc8958b7",
+      "after": "c8f6d50e136359fe8fef99c2c7b995d15832cf4bee3a8ec7d91615cb049d2f94",
+      "revert": [
+        {
+          "offset": 23320,
+          "remove": 225,
+          "restore": " const updateCommand={...permitted.request,event:playbackMode?\"playback_update\":\"update\",...(playbackMode ? {playback} : {}),operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current,expires_at_ms:current+12_000,\n"
+        },
+        {
+          "offset": 27131,
+          "remove": 162,
+          "restore": "  expect(replay.sort()).toEqual([200,503]);\n"
+        },
+        {
+          "offset": 27736,
+          "remove": 182,
+          "restore": "  expect(JSON.parse(String(packet.init.body))).toEqual({aps:{timestamp:updateCommand.source_observed_at_ms/1000,event:\"update\",\n"
+        },
+        {
+          "offset": 28591,
+          "remove": 504,
+          "restore": "  expect((await updateSend(\"/challenge\",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(503);\n  expect((await updateSend(\"/challenge\",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(503);\n  const next=await proof({...updateCommand,operation_id:crypto.randomUUID(),revision:2,source_observed_at_ms:updateCommand.source_observed_at_ms+1000});\n"
+        }
+      ]
+    },
+    "test/ordinary-activitykit-update-runtime.spec.ts": {
+      "before": "a26178117bca2cd4429d4f227e0081ace709ac481edd80ae298f780218adc8bf",
+      "after": "44651282818aefe8b05d27add2f93d021c82b989fc402470b6c72ed6e74ecd89",
+      "revert": [
+        {
+          "offset": 9777,
+          "remove": 120,
+          "restore": ""
+        },
+        {
+          "offset": 12429,
+          "remove": 118,
+          "restore": ""
+        },
+        {
+          "offset": 12770,
+          "remove": 567,
+          "restore": ""
+        },
+        {
+          "offset": 15588,
+          "remove": 760,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "reference_additions": {
+    "migrations/0048_ordinary_ask_dj_transient_retries.sql": "240ca49ea3ebff202fb16127a1f271169e326203d91481b4f7a8ab84ab121da2",
+    "test/index.spec.ts": "bf31f8151763cd99115cc4d90bfc21e645e5a86196bf1cb4aeb1960fb207ad45"
+  },
+  "effective_source_map_sha256": "53669394b009fdbc2834ff1a0d8f157a511ffb0764e8dcee9c1fa0081ce5911a"
+}

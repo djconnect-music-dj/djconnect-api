@@ -3,6 +3,7 @@ import {ordinaryMacPairedEligibilitySQL} from "../native-push/ordinary-mac-distr
 import {pairedMobileReleaseEligibilitySQL} from "../host-wake-receiving/ordinary-distribution";
 import { findInstallTokenByBearer } from "../repositories/installTokens";
 import { momentProducerTranscript } from "./producer-proof";
+import { momentOperationKey } from "./store";
 import { canonical, decodeEvent, need } from "./wire";
 
 const MAX_WITNESS_MS = 5000;
@@ -107,19 +108,33 @@ export function createMomentOutboundProofStore(db: D1Database, now = Date.now, p
    need(input.version === 1, "moment_outbound_proof", 403);
    const {credential, producer, event, eventHash, authority, operation} = await select(bearer, input.event, input.transport_operation_id, signal);
    const challenge = base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer);
-   const nonceHash = await sha256Hex(challenge);
+   const [nonceHash, operationKey] = await Promise.all([sha256Hex(challenge), momentOperationKey(event)]);
    const at = time(signal);
    const deadline = Math.min(at + MAX_WITNESS_MS, event.expires_at_ms, producer.evidence_expires_at_ms);
    need(at < deadline, "moment_expired", 409);
+   // The original challenge stays one-use. Rotate it only after the
+   // exact prior provider rejection has entered the due retry state.
    const [, inserted] = await db.batch([
     db.prepare(`DELETE FROM app_moment_outbound_challenges WHERE event_expires_at_ms<=${nowSQL}`),
-    db.prepare(`INSERT OR IGNORE INTO app_moment_outbound_challenges
+    db.prepare(`INSERT INTO app_moment_outbound_challenges
      (nonce_sha256,installation,credential_id,transport_operation_id,pairing_generation,event_sha256,deadline_ms,event_expires_at_ms)
      SELECT ?,?,?,?,?,?,?,? WHERE ${active} AND ?>${nowSQL}
-     AND (SELECT count(*) FROM app_moment_outbound_challenges)<?
-     AND (SELECT count(*) FROM app_moment_outbound_challenges WHERE installation=? AND credential_id=?)<?`)
+     AND (EXISTS(SELECT 1 FROM app_moment_outbound_challenges WHERE installation=? AND credential_id=? AND event_sha256=?)
+      OR ((SELECT count(*) FROM app_moment_outbound_challenges)<?
+      AND (SELECT count(*) FROM app_moment_outbound_challenges WHERE installation=? AND credential_id=?)<?))
+     ON CONFLICT(installation,credential_id,event_sha256) DO UPDATE SET
+      nonce_sha256=excluded.nonce_sha256,deadline_ms=excluded.deadline_ms,consumed_at_ms=NULL
+     WHERE app_moment_outbound_challenges.transport_operation_id=excluded.transport_operation_id
+      AND app_moment_outbound_challenges.pairing_generation=excluded.pairing_generation
+      AND app_moment_outbound_challenges.event_expires_at_ms=excluded.event_expires_at_ms
+      AND EXISTS(SELECT 1 FROM watch_moment_operations m WHERE m.operation_key=? AND m.request_hash=excluded.event_sha256
+       AND m.state='retryable' AND (m.provider_status=429 OR m.provider_status BETWEEN 500 AND 599)
+       AND m.attempts<3 AND m.next_attempt_ms<=${nowSQL} AND m.expires_at_ms>${nowSQL}
+       AND (app_moment_outbound_challenges.consumed_at_ms<m.next_attempt_ms
+        OR (app_moment_outbound_challenges.consumed_at_ms IS NULL AND app_moment_outbound_challenges.deadline_ms<=${nowSQL})))`)
      .bind(nonceHash, credential.ha_install_id, credential.id, operation, producer.pairing_generation,
-      eventHash, deadline, event.expires_at_ms, ...authority, deadline, MAX_ROWS, credential.ha_install_id, credential.id, MAX_INSTALL_ROWS),
+      eventHash, deadline, event.expires_at_ms, ...authority, deadline, credential.ha_install_id, credential.id, eventHash,
+      MAX_ROWS, credential.ha_install_id, credential.id, MAX_INSTALL_ROWS, operationKey),
    ]);
    need(inserted.meta.changes === 1 && time(signal) < deadline, "moment_outbound_challenge_unavailable", 409);
    return Object.freeze({version: 1, event_sha256: eventHash, challenge, deadline_ms: deadline,

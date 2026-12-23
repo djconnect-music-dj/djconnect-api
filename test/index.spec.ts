@@ -741,12 +741,12 @@ describe("DJConnect API worker", () => {
 			expect((await dispatch("/v1/push/event", { ...input, ...invalid }, authorization)).status).toBe(400);
 		}
 		expect(provider).not.toHaveBeenCalled();
-		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0 });
+		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0, provider_state: "no_attempt" });
 		expect(provider).not.toHaveBeenCalled();
 		await registerDevice(authorization, { device_id: device, ha_user_hash: owner, apns_token: "example-origin-apns",
 			locale: "nl_NL", categories: ["ask_dj", "ask_dj_private_reply_v1"] });
 		const response = await dispatch("/v1/push/event", input, authorization);
-		expect(await response.json()).toMatchObject({ delivered: 1 });
+		expect(await response.json()).toMatchObject({ delivered: 1, provider_state: "accepted" });
 		expect(provider).toHaveBeenCalledOnce();
 		const [endpoint, options] = provider.mock.calls[0]!;
 		expect(String(endpoint)).toContain("example-origin-apns");
@@ -758,7 +758,7 @@ describe("DJConnect API worker", () => {
 		});
 		await registerDevice(authorization, { device_id: device, ha_user_hash: owner,
 			apns_token: "example-origin-opted-out", categories: [] });
-		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0 });
+		expect(await (await dispatch("/v1/push/event", input, authorization)).json()).toMatchObject({ delivered: 0, provider_state: "no_attempt" });
 		expect(provider).toHaveBeenCalledOnce();
 	});
 
@@ -1160,7 +1160,7 @@ describe("DJConnect API worker", () => {
 			return new Response("{}", { status: 200 });
 		});
 		const event = await dispatch("/v1/push/event", { ha_install_id: "example-ha-install", event_type: "ask_dj_response" }, authorization);
-		expect(await event.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0 });
+		expect(await event.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0, provider_state: "accepted" });
 		expect(provider).toHaveBeenCalledOnce();
 	});
 
@@ -1181,7 +1181,7 @@ describe("DJConnect API worker", () => {
 			return new Response("{}", { status: 200 });
 		});
 		const result = await dispatch("/v1/push/event", { ha_install_id, event_type: "ask_dj_response" }, authorization);
-		expect(await result.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0 });
+		expect(await result.json()).toEqual({ ok: true, matched: 1, delivered: 1, failed: 0, provider_state: "accepted" });
 		expect(provider).toHaveBeenCalledOnce();
 		const rows = await env.DB.prepare("SELECT COUNT(*) AS count FROM registrations WHERE disabled=0 AND invalid=0")
 			.first<{ count: number }>();

@@ -1,3 +1,4 @@
+import {isInvalidTokenReason,readApnsRejectionReason} from "../apns";
 import {rejectRedirect} from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
@@ -22,6 +23,7 @@ const targetGrant=(update:ActivityUpdateScope,authority?:string)=>retained(autho
  AND json_extract(d.receipt_json,'$.${update===ACTIVITY_PLAYBACK_SCOPE ? 'activitykit_playback_update_scope' : 'activitykit_update_scope'}')='${update}'`;
 const noTerminal=`NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
 const updateScope=targetScope+" AND consent_generation=?";
+const maxPendingUpdates=4;
 const newer=`NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state<>'pending'
  AND (revision>=? OR source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))`;
 
@@ -122,9 +124,9 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     typeof sourceExpires==="number" && Number.isSafeInteger(sourceExpires) && observed<sourceExpires &&
     sourceExpires-observed<=120_000 && (!privatePlayback || expires<=sourceExpires) &&
     Math.floor(sourceExpires/1000)>Math.floor(w.check()/1000));
-   // A mood change has its own update time. Keep the original position
-   // sample and its expiry intact so the timer never resets on a colour change.
-   const sourceTimestamp=Math.floor((playback?.mood ? issued : observed)/1000);
+   // Order private updates by their publication time. Keep the original
+   // sample and its expiry intact when a newer state uses the same playback.
+   const sourceTimestamp=Math.floor((privatePlayback ? issued : observed)/1000);
    const target=[credential.id,value.transport_operation_id,value.activity_id];
    const attempt=[...target,value.operation_id];
    const updateIdentity=[...target,value.consent_generation];
@@ -182,6 +184,34 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     guard();
     return {release,config,guard,projectDigest};
    };
+   const backpressure=async(projectDigest:string|undefined,includePending:boolean) => {
+    const row=await w.run(()=>db.prepare(`SELECT
+      MAX(CASE WHEN state<>'pending' THEN revision END) AS seen_revision,
+      MAX(CASE WHEN state<>'pending' AND source_timestamp>=? THEN (source_timestamp+1)*1000 END) AS next_source_ms,
+      MAX(CASE WHEN state='dispatch_started' AND deadline_ms>${sqlNow} THEN deadline_ms END) AS in_flight_until_ms,
+      COUNT(CASE WHEN state='pending' AND deadline_ms>${sqlNow} THEN 1 END) AS pending_count,
+      MIN(CASE WHEN state='pending' AND deadline_ms>${sqlNow} THEN deadline_ms END) AS first_pending_deadline_ms
+     FROM ordinary_activity_update_attempts WHERE ${updateScope}
+      AND EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND d.receipt_json=?
+       ${projectFence(projectDigest)}) AND ${noTerminal}`)
+     .bind(sourceTimestamp,...updateIdentity,...identity,exact.original_json,exact.distribution_receipt_sha256,
+      exact.distribution_receipt_json,...(projectDigest?[projectAuthority!,projectDigest,deadline]:[]),...target)
+     .first<{seen_revision:number|null;next_source_ms:number|null;in_flight_until_ms:number|null;
+      pending_count:number;first_pending_deadline_ms:number|null}>());
+    need(live());
+    const at=w.check();
+    if (row?.seen_revision!=null && row.seen_revision>=revision) {
+     return Response.json({error:"live_activity_update_superseded"},{status:409,headers});
+    }
+    const next=Math.max(row?.next_source_ms??0,row?.in_flight_until_ms??0,
+     includePending && (row?.pending_count??0)>=maxPendingUpdates ? (row?.first_pending_deadline_ms??0) : 0);
+    if (next>0) {
+     // This hint is not a grant. A fresh request must qualify the latest state again.
+     const delay=Math.max(1,Math.min(5000,next-at));
+     return Response.json({error:"live_activity_update_backpressure",retry_after_ms:delay},{status:409,headers});
+    }
+    return undefined;
+   };
    if (isChallenge) {
     // Don't hand out a signing challenge for a target this runtime cannot
     // currently send. Key validation is local; it never contacts APNs or
@@ -203,11 +233,15 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
       SELECT ?,?,?,?,?,?,?,?,?,?,?,'pending'
       WHERE EXISTS(SELECT 1 ${foundGrant} AND a.original_json=? AND a.distribution_receipt_sha256=? AND d.receipt_json=?${projectFence(projectDigest)})
       AND ${noTerminal} AND ${newer} AND ?>${sqlNow}
-      AND (SELECT count(*) FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state='pending')<4
+      AND (SELECT count(*) FROM ordinary_activity_update_attempts WHERE ${updateScope} AND state='pending')<${maxPendingUpdates}
       ON CONFLICT DO NOTHING`)
       .bind(...attempt,value.consent_generation,revision,sourceTimestamp,exact.expires_at_ms,requestPin,canonical(challenge),
        deadline,...identity,exact.original_json,exact.distribution_receipt_sha256,exact.distribution_receipt_json,...(projectDigest?[projectAuthority!,projectDigest,deadline]:[]),...target,...updateIdentity,revision,sourceTimestamp,deadline,...updateIdentity),
     ]));
+    if (created.meta.changes!==1) {
+     const order=await backpressure(projectDigest,true);
+     if (order) return order;
+    }
     need(created.meta.changes===1 && live() && w.check()<deadline);
     return Response.json(challenge,{headers});
    }
@@ -239,6 +273,10 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow}
     AND ${noTerminal} AND ${newer} AND ${targetFence}`)
     .bind(claimID,...attempt,requestPin,pending.challenge_json,...target,...updateIdentity,revision,sourceTimestamp,...targetFenceArguments).run());
+   if (mark.meta.changes!==1) {
+    const order=await backpressure(projectDigest,false);
+    if (order) return order;
+   }
    need(mark.meta.changes===1);
    claimed={attempt,claimID};
    // Narrow the revocation/rotation edge after the one-shot reservation.
@@ -260,12 +298,14 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    const prune=db.prepare(`DELETE FROM ordinary_activity_update_attempts WHERE ${updateScope}
     AND revision<? AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=? AND state=?)`)
     .bind(...updateIdentity,revision,...attempt,claimID,state);
+   const reason=status===200 ? undefined : await w.run(()=>readApnsRejectionReason(outcome)).catch(()=>undefined);
    const statements=[finish,prune];
-   if (status===410) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?
+   if (isInvalidTokenReason(status,reason)) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?
     AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=? AND state=?)`)
     .bind(...target,value.registration_operation_id,...attempt,claimID,state));
    const [saved]=await db.batch(statements);
    need(saved.meta.changes===1);
+   if (status!==200) console.warn({event:"live_activity_provider_rejected",operation_id:value.operation_id,provider_status:status,reason});
    guard();
    return Response.json({version:1,state,operation_id:value.operation_id,provider_status:status},{headers});
   } catch {

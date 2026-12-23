@@ -1215,8 +1215,57 @@ async function momentCopyLayer(){
       sameKeys(delta.reference_changes,momentCopyReferences) && sameKeys(delta.reference_additions,momentCopyAdditions));
  return delta;
 }
-async function readBeforeMomentCopy(name,delta){
+const djContributionPath='docs/rendezvous/dj-contribution-title-source-delta-v1.json';
+const djContributionPin='70b8893c1eaa728fa450469a1e1db8e0a648aef22e69bd4ecc9e13185587884c';
+const djContributionReferences=["qualification/watch-moment/source-manifest.json", "src/watch-moment/title-catalogue.ts", "test/watch-moment.spec.ts", "scripts/test_rendezvous_deployment_plan.py", "src/watch-moment/payload.ts"];
+async function djContributionLayer(){
+ const bytes=await readFile(join(repo,djContributionPath));
+ need(sha(bytes)===djContributionPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','reference_changes']) &&
+      delta.schema_version===1 && delta.scope==='EXACT_DJ_CONTRIBUTION_TITLE_SOURCE_ONLY' &&
+      delta.base_source==='4e2756557ad90e4cfa2c23b0a67f572e8ce4edc9' && delta.activation_allowed===false &&
+      sameKeys(delta.reference_changes,djContributionReferences));
+ return delta.reference_changes;
+}
+const applePushRetryPath='docs/rendezvous/apple-push-retry-source-delta-v1.json';
+const applePushRetryPin='b0816e3e2c2d65b631ec4447080952efcbdcd64d09bc44a90e54f3b8ae406a33';
+const applePushRetryInputs={
+ changes:['src/apns.ts','src/handlers/push.ts','src/live-activity/ordinary-update.ts',
+  'src/ordinary-alerts/ask-dj-outbound.ts','src/watch-moment/outbound-proof.ts'],
+ reference_changes:['qualification/watch-moment/source-manifest.json','scripts/test_rendezvous_deployment_plan.py',
+  'src/watch-moment/service.ts','src/watch-moment/store.ts','test/moment-outbound-proof.spec.ts',
+  'test/ordinary-activitykit-target.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts'],
+ reference_additions:['migrations/0048_ordinary_ask_dj_transient_retries.sql','test/index.spec.ts'],
+};
+async function applePushRetryLayer(){
+ const bytes=await readFile(join(repo,applePushRetryPath));
+ need(sha(bytes)===applePushRetryPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256',...Object.keys(applePushRetryInputs)]) &&
+  delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_RETRY_SOURCE_ONLY' &&
+  delta.base_source==='73ebb45a929b0de07d30a2e70f919253fdbbaf58' && delta.activation_allowed===false);
+ for(const [role,names] of Object.entries(applePushRetryInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeApplePushRetry(name,delta){
  const bytes=await readFile(join(repo,name));
+ if(!applePushRetryInputs.changes.includes(name)&&!applePushRetryInputs.reference_changes.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,delta??await applePushRetryLayer());
+}
+async function readBeforeDJContribution(name,changes){
+ const bytes=await readBeforeApplePushRetry(name);
+ if(!djContributionReferences.includes(name))return bytes;
+ const change=(changes??await djContributionLayer())[name];
+ const previous=Buffer.from(change.previous_bytes_b64,'base64');
+ need(sameKeys(change,['before','after','previous_bytes_b64']) && sha(bytes)===change.after &&
+      previous.toString('base64')===change.previous_bytes_b64 && sha(previous)===change.before &&
+      change.before!==change.after);
+ return previous;
+}
+async function readBeforeMomentCopy(name,delta){
+ const bytes=await readBeforeDJContribution(name);
  if(!momentCopyReferences.includes(name))return bytes;
  const change=(delta??await momentCopyLayer()).reference_changes[name];
  const previous=Buffer.from(change.previous_bytes_b64,'base64');
@@ -1860,6 +1909,31 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const retry=await applePushRetryLayer();
+ need(plan.reference_hashes[applePushRetryPath]===applePushRetryPin &&
+  plan.source_provenance.apple_push_retry_delta_sha256===applePushRetryPin &&
+  plan.source_provenance.apple_push_retry_source_map_sha256===retry.effective_source_map_sha256 &&
+  mapHash(plan.source_hashes)===retry.effective_source_map_sha256);
+ for(const [mapping,changes] of [[plan.source_hashes,retry.changes],[plan.reference_hashes,retry.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(mapping[name]===change.after && sha(await readBeforeApplePushRetry(name,retry))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ for(const [name,pin] of Object.entries(retry.reference_additions)){
+  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  delete plan.reference_hashes[name];
+ }
+ delete plan.reference_hashes[applePushRetryPath];
+ need(mapHash(plan.source_hashes)===retry.baseline_source_map_sha256);
+ const djContribution=await djContributionLayer();
+ need(plan.reference_hashes[djContributionPath]===djContributionPin &&
+      plan.source_provenance.dj_contribution_title_delta_sha256===djContributionPin);
+ for(const [name,change] of Object.entries(djContribution)){
+  need(plan.reference_hashes[name]===change.after && sha(await readBeforeDJContribution(name,djContribution))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ delete plan.reference_hashes[djContributionPath];
  const momentCopy=await momentCopyLayer();
  need(plan.reference_hashes[momentCopyPath]===momentCopyPin &&
       plan.source_provenance.moment_notification_copy_delta_sha256===momentCopyPin);
@@ -1868,7 +1942,7 @@ export async function sourceSnapshot(){
   plan.reference_hashes[name]=change.before;
  }
  for(const [name,pin] of Object.entries(momentCopy.reference_additions)){
-  need(plan.reference_hashes[name]===pin && sha(await readFile(join(repo,name)))===pin);
+  need(plan.reference_hashes[name]===pin && sha(await readBeforeDJContribution(name,djContribution))===pin);
   delete plan.reference_hashes[name];
  }
  delete plan.reference_hashes[momentCopyPath];

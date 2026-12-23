@@ -4,19 +4,22 @@ import { momentDJNames, momentTitles } from "./title-catalogue";
 import type { MomentEvent } from "./wire";
 
 const copy = {
-	en: ["New DJ Moment", "Your DJ has something new for you."],
-	nl: ["Nieuw DJ Moment", "Je DJ heeft iets nieuws voor je."],
-	de: ["Neuer DJ-Moment", "Dein DJ hat etwas Neues für dich."],
-	fr: ["Nouveau Moment DJ", "Votre DJ a du nouveau pour vous."],
-	es: ["Nuevo Momento DJ", "Tu DJ tiene algo nuevo para ti."],
+	en: ["New DJ Moment", "Your DJ has something new for you.", "Your DJ"],
+	nl: ["Nieuw DJ Moment", "Je DJ heeft iets nieuws voor je.", "Je DJ"],
+	de: ["Neuer DJ-Moment", "Dein DJ hat etwas Neues für dich.", "Dein DJ"],
+	fr: ["Nouveau Moment DJ", "Votre DJ a du nouveau pour vous.", "Votre DJ"],
+	es: ["Nuevo Momento DJ", "Tu DJ tiene algo nuevo para ti.", "Tu DJ"],
 } as const;
 
 /** API proposes a structured internal destination, never a URL or an access grant. */
 export async function buildMomentNotification(event: MomentEvent, recipientBinding: string, expiresAt: number) {
 	const language = resolveSupportedLanguage(event.locale);
-	const [legacyTitle, legacyBody] = copy[language];
-	const title = event.moment_title_kind === undefined ? legacyTitle : momentTitles[event.moment_title_kind][language];
-	const body = event.dj_persona === undefined ? legacyBody : momentDJNames[event.dj_persona][language];
+	const [legacyTitle, legacyBody, genericDJ] = copy[language];
+	const hasPresentation = event.moment_title_kind !== undefined || event.dj_persona !== undefined;
+	const dj = event.dj_persona === undefined ? genericDJ : momentDJNames[event.dj_persona][language];
+	const kind = event.moment_title_kind === undefined ? legacyTitle : momentTitles[event.moment_title_kind][language];
+	const title = hasPresentation ? dj : legacyTitle;
+	const body = hasPresentation ? kind : legacyBody;
 	const collapse = await sha256Hex(JSON.stringify([recipientBinding, event.ha_install_id, event.session_id, event.moment_id]));
 	const thread = await sha256Hex(JSON.stringify([recipientBinding, event.ha_install_id, event.session_id]));
 	const payload = {

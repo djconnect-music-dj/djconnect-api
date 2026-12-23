@@ -1,4 +1,10 @@
+import { sha256Hex } from "../crypto";
 import type { Registration } from "../types";
+import { canonical, type MomentEvent } from "./wire";
+
+export function momentOperationKey(event: Readonly<MomentEvent>) {
+ return sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, event.session_id, event.moment_id]));
+}
 
 export type State = "reserved" | "dispatching" | "provider_accepted" | "provider_rejected" | "retryable" | "unknown" | "cancelled" | "expired";
 export interface Operation {

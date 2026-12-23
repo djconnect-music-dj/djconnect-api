@@ -22,6 +22,7 @@ import alertConsentSchema from "../migrations/0031_ordinary_alert_consent.sql?ra
 import alertProfileSchema from "../migrations/0032_ordinary_alert_profile_bindings.sql?raw";
 import alertRotationSchema from "../migrations/0033_ordinary_alert_recipient_rotations.sql?raw";
 import askDJDeliverySchema from "../migrations/0035_ordinary_ask_dj_deliveries.sql?raw";
+import askDJRetrySchema from "../migrations/0048_ordinary_ask_dj_transient_retries.sql?raw";
 import { base64Encode, base64Url, sha256Hex } from "../src/crypto";
 import worker from "../src/index";
 import { pairedTransportSigningBytes } from "../src/native-push/paired-transport";
@@ -62,10 +63,11 @@ vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs", asyn
 });
 
 async function post(path: string, value: unknown, token = credential.token, db = env.DB,
- flags: Record<string,string> = {NATIVE_PAIRED_TRANSPORT_ENABLED: "1", ORDINARY_MOMENTS_ENABLED: "1"}) {
+ flags: Record<string,string> = {NATIVE_PAIRED_TRANSPORT_ENABLED: "1", ORDINARY_MOMENTS_ENABLED: "1"},
+ extraHeaders: Record<string,string> = {}) {
  const ctx = createExecutionContext();
  const response = await worker.fetch(new Request("https://api.djconnect.dev/v1/push/"+path, {method: "POST",
-  headers: {authorization: "Bearer " + token, "content-type": "application/json"}, body: canonical(value)}),
+  headers: {authorization: "Bearer " + token, "content-type": "application/json", ...extraHeaders}, body: canonical(value)}),
   {...env, DB: db, APNS_TEAM_ID: "TEAM123456", APNS_KEY_ID: "fixture", APNS_TOKEN_ENCRYPTION_KEY: encryption,
    APNS_PRIVATE_KEY: providerKey, APNS_PRODUCTION_KEY_ID: "PROD123456",
    APNS_PRODUCTION_PRIVATE_KEY: providerKey, ORDINARY_ALERT_CONSENT_ENABLED:"0", ORDINARY_ASK_DJ_ENABLED:"0",
@@ -212,6 +214,8 @@ const askDJOutboundPath="ask-dj/outbound/ios";
 const askDJFlags={...alertRuntime,ORDINARY_ASK_DJ_ENABLED:"1"};
 const postAskDJ=(suffix:string,body:unknown,token=credential.token,db=env.DB) =>
  post(askDJOutboundPath+suffix,body,token,db,askDJFlags);
+const retryAskDJ=(suffix:string,body:unknown,db=env.DB) =>
+ post(askDJOutboundPath+suffix,body,credential.token,db,askDJFlags,{"X-DJConnect-Push-Retry":"1"});
 const askDJMessageID="efc42bae-f518-4fd2-a98c-b35483a64139";
 
 function askDJOriginal(notification:AskDJNotification):AskDJOriginal {
@@ -244,6 +248,15 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    for (const statement of sql.replace(/^--.*$/gm, "").split(/;(?=\s*\n\s*\n|\s*$)/).map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
   }
+  // Upgrade a populated old journal as well as running the migrated schema
+  // through the standard registration, dispatch and status fixtures below.
+  await env.DB.prepare("INSERT INTO ordinary_ask_dj_deliveries VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+   .bind("old-row","fixture-install","credential","transport","generation","digest","nonce",10,20,"provider_rejected",503).run();
+  for (const statement of askDJRetrySchema.replace(/^--.*$/gm,"").split(";").map(part=>part.trim()).filter(Boolean))
+   await env.DB.prepare(statement).run();
+  expect(await env.DB.prepare("SELECT state,provider_status,provider_attempts,retry_at_ms,retry_recipient_sha256 FROM ordinary_ask_dj_deliveries").first())
+   .toEqual({state:"provider_rejected",provider_status:503,provider_attempts:0,retry_at_ms:null,retry_recipient_sha256:null});
+  await env.DB.prepare("DELETE FROM ordinary_ask_dj_deliveries WHERE publication_key='old-row'").run();
   const provider = await crypto.subtle.generateKey(keys, true, ["sign", "verify"]);
   const key = base64Encode(await crypto.subtle.exportKey("pkcs8", provider.privateKey));
   providerKey = `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`;
@@ -439,6 +452,51 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   expect(header.kid).toBe(realm === "sandbox" ? "SBOX123456" : "PROD123456");
   expect(JSON.parse(String(init!.body))).toMatchObject({aps:{category:"DJCONNECT_MOMENT_V1",alert:{title:"DJConnect · Nieuw DJ Moment"}}});
   expect((await challenge()).status).toBe(409);
+ });
+
+ it("reissues one exact portable challenge after a definitive transient provider rejection", async () => {
+  await preparePortable("production");
+  const path = "moments/outbound/ios/dispatch";
+  const first = await consume();
+  fetcher.mockResolvedValueOnce(Response.json({reason:"ServiceUnavailable"},{status:503}));
+  const failed = await postPortable(path, first);
+  expect(failed.status).toBe(200);
+  const retry = await failed.json<{state:string;provider_status:number;retry_at_ms:number;expires_at_ms:number}>();
+  expect(retry).toMatchObject({state:"retryable",provider_status:503,expires_at_ms:event.expires_at_ms});
+  expect((await challenge()).status).toBe(409);
+  expect((await postPortable(path,first)).status).toBe(403);
+  expect(fetcher).toHaveBeenCalledOnce();
+
+  await vi.waitFor(()=>expect(Date.now()).toBeGreaterThanOrEqual(retry.retry_at_ms),{timeout:3000});
+  const replacement=await consume();
+  expect(replacement.challenge).not.toBe(first.challenge);
+  expect(replacement.event).toEqual(first.event);
+  expect(replacement.deadline_ms).toBeLessThanOrEqual(event.expires_at_ms);
+  expect((await challenge()).status).toBe(409);
+  expect((await postPortable(path,first)).status).toBe(403);
+  // An unused replacement challenge can itself be lost. Once expired it may
+  // be reissued while the same provider retry is still due.
+  await env.DB.prepare("UPDATE app_moment_outbound_challenges SET deadline_ms=? WHERE consumed_at_ms IS NULL")
+   .bind(Date.now()-1).run();
+  const renewed=await consume();
+  expect((await postPortable(path,replacement)).status).toBe(403);
+  const accepted=await postPortable(path,renewed);
+  expect(await accepted.json()).toMatchObject({state:"provider_accepted",provider_status:200});
+  expect((await challenge()).status).toBe(409);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+ });
+
+ it("keeps an ambiguous portable provider outcome terminal for challenge reissue", async () => {
+  await preparePortable("production");
+  const path = "moments/outbound/ios/dispatch";
+  const proof=await consume();
+  fetcher.mockRejectedValueOnce(new Error("synthetic transport ambiguity"));
+  const uncertain=await postPortable(path,proof);
+  expect(uncertain.status).toBe(200);
+  expect(await uncertain.json()).toMatchObject({state:"unknown",provider_status:null,retry_at_ms:null});
+  expect((await challenge()).status).toBe(409);
+  expect((await postPortable(path,proof)).status).toBe(403);
+  expect(fetcher).toHaveBeenCalledOnce();
  });
 
  it("fails closed on a partial sandbox override and preserves the replay fence", async () => {
@@ -1014,6 +1072,82 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    aps:{alert:{title:"Ask DJ",body:"Ask DJ has replied."},sound:"default","thread-id":"ask-dj","interruption-level":"active"},
    event_type:"ask_dj_response",open_target:"ask_dj_private",client_message_id:askDJMessageID,private_reply_expires_at:expires,
   });
+ });
+
+ it("re-admits only bounded Ask DJ retries for the original signed recipient", async () => {
+  await (await pair("production",false))();
+  await commitAlertChoice("ask_dj");
+  const original=askDJOriginal({kind:"history",history_revision:9,needs_confirmation:false,client_message_id:null});
+  const issue=async()=>{
+   const response=await retryAskDJ("/challenge",original);
+   expect(response.status).toBe(200);
+   return signAskDJ(original,await response.json<AskDJChallenge>());
+  };
+  let proof=await issue();
+  for (const status of [503,429]) {
+   fetcher.mockResolvedValueOnce(Response.json({reason:"ServiceUnavailable"},{status}));
+   const first=await retryAskDJ("/dispatch",proof);
+   expect(first.status).toBe(200);
+   const result=await first.json<{version:number;state:string;provider_status:number;retry_at_ms:number}>();
+   expect(result).toMatchObject({version:1,state:"provider_rejected",provider_status:status});
+   expect(result.retry_at_ms).toBeLessThan(original.expires_at_ms);
+   expect(await (await retryAskDJ("/status",proof)).json()).toEqual(result);
+   expect(await (await postAskDJ("/status",proof)).json()).toEqual({version:1,state:"provider_rejected",provider_status:status});
+   expect((await retryAskDJ("/challenge",original)).status).toBe(409);
+   await vi.waitFor(()=>expect(Date.now()).toBeGreaterThanOrEqual(result.retry_at_ms),{timeout:3000});
+   expect((await retryAskDJ("/challenge",{...original,notification:{...original.notification,needs_confirmation:true}})).status).toBe(409);
+   const replacement=await issue();
+   expect(replacement.challenge.nonce).not.toBe(proof.challenge.nonce);
+   expect(replacement.challenge.deadline_ms).toBeLessThanOrEqual(original.expires_at_ms);
+   expect((await retryAskDJ("/dispatch",proof)).status).toBe(409);
+   proof=replacement;
+  }
+  fetcher.mockResolvedValueOnce(Response.json({reason:"ServiceUnavailable"},{status:503}));
+  const last=await retryAskDJ("/dispatch",proof);
+  expect(await last.json()).toEqual({version:1,state:"provider_rejected",provider_status:503});
+  expect((await retryAskDJ("/challenge",original)).status).toBe(409);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+ },8000);
+
+ it("does not retarget an Ask DJ retry after an exact signed token rotation", async () => {
+  await (await pair("production"))();
+  const choice=await commitAlertChoice("ask_dj");
+  const original=askDJOriginal({kind:"history",history_revision:9,needs_confirmation:false,client_message_id:null});
+  const challenge=await retryAskDJ("/challenge",original);
+  expect(challenge.status).toBe(200);
+  const proof=await signAskDJ(original,await challenge.json<AskDJChallenge>());
+  fetcher.mockResolvedValueOnce(Response.json({reason:"ServiceUnavailable"},{status:503}));
+  const known=await retryAskDJ("/dispatch",proof);
+  const {retry_at_ms}=await known.json<{retry_at_ms:number}>();
+
+  const token="f".repeat(64);
+  await registerConsent(true,token);
+  const rotate=await issueAlertHttp(await rotationOriginal(choice.registration_id,token));
+  expect((await postAlert("",{proof:rotate,apns_token:token})).status).toBe(200);
+  await vi.waitFor(()=>expect(Date.now()).toBeGreaterThanOrEqual(retry_at_ms),{timeout:3000});
+  expect((await retryAskDJ("/challenge",original)).status).toBe(409);
+  expect(fetcher).toHaveBeenCalledOnce();
+ });
+
+ it("retains one-shot Ask DJ behavior when the optional retry migration is unavailable", async () => {
+  await (await pair("production",false))();
+  await commitAlertChoice("ask_dj");
+  const original=askDJOriginal({kind:"history",history_revision:99,needs_confirmation:false,client_message_id:null});
+  const oldSchema=new Proxy(env.DB,{get(target,key) {
+   if (key==="prepare") return (sql:string)=>sql.includes("pragma_table_info") ?
+    {first:async()=>0} : target.prepare(sql);
+   const value=Reflect.get(target,key,target);
+   return typeof value==="function" ? value.bind(target) : value;
+  }});
+  const stale=await retryAskDJ("/challenge",original,oldSchema);
+  expect(stale.status).toBe(200);
+  const proof=await signAskDJ(original,await stale.json<AskDJChallenge>());
+  fetcher.mockResolvedValueOnce(Response.json({reason:"ServiceUnavailable"},{status:503}));
+  expect(await (await retryAskDJ("/dispatch",proof,oldSchema)).json()).toEqual({
+   version:1,state:"provider_rejected",provider_status:503,
+  });
+  expect((await retryAskDJ("/challenge",original,oldSchema)).status).toBe(409);
+  expect(fetcher).toHaveBeenCalledOnce();
  });
 
  it("cannot retry an Ask DJ operation whose provider submission has an uncertain outcome", async () => {

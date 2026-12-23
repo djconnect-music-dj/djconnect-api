@@ -295,7 +295,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   {method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:canonical(input)}),api,createExecutionContext());
  const current=Date.now();
  const playback={item_id:"abcdef012345abcdef012345", title:"Authorized Test Track",artist:"Authorized Test Artist",position_ms:27100,duration_ms:144000,is_playing:true};
- const updateCommand={...permitted.request,event:playbackMode?"playback_update":"update",...(playbackMode ? {playback} : {}),operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current,expires_at_ms:current+12_000,
+ const updateCommand={...permitted.request,event:playbackMode?"playback_update":"update",...(playbackMode ? {playback} : {}),operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current-2000,expires_at_ms:current+12_000,
   source_observed_at_ms:Math.floor(current/1000)*1000-5000,source_expires_at_ms:current+30_000};
  if (!hasUpdates) {
   expect((await updateSend("/challenge",updateCommand))?.status).toBe(503);
@@ -341,23 +341,26 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   await retirePairedRelease(false);
   expect(deliveries).toHaveLength(0);
   const replay=(await Promise.all([updateSend("",authorized.value),updateSend("",authorized.value)])).map(response=>response?.status);
-  expect(replay.sort()).toEqual([200,503]);
+  expect(replay).toContain(200);
+  expect(replay.filter(status=>status!==200)).toHaveLength(1);
+  expect([409,503]).toContain(replay.find(status=>status!==200));
   expect(deliveries).toHaveLength(1);
   const packet=deliveries.pop()!;
   const providerHeaders=new Headers(packet.init.headers);
   expect(providerHeaders.get("apns-topic")).toBe("dev.djconnect.ios.push-type.liveactivity");
   expect(providerHeaders.get("apns-push-type")).toBe("liveactivity");
   expect(packet.url).toBe((environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+"22".repeat(32));
-  expect(JSON.parse(String(packet.init.body))).toEqual({aps:{timestamp:updateCommand.source_observed_at_ms/1000,event:"update",
+  expect(JSON.parse(String(packet.init.body))).toEqual({aps:{timestamp:Math.floor((playbackMode?updateCommand.issued_at_ms:updateCommand.source_observed_at_ms)/1000),event:"update",
    "content-state":playbackMode ? {schema:"djc_activity_playback/1",
     presentation_id:environment==="production"?"16DB60D0-52F2-498E-A8B4-D1948879C611":original.presentation_id,
     presentation_generation:environment==="production"?"88A23070-1D78-493D-ADB8-D0B9DA593317":original.presentation_generation,
     revision:updateCommand.revision,source_observed_at_ms:updateCommand.source_observed_at_ms,source_expires_at_ms:updateCommand.source_expires_at_ms,
     playback} : {observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
    "stale-date":Math.floor(updateCommand.source_expires_at_ms/1000)}});
-  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(503);
-  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(503);
-  const next=await proof({...updateCommand,operation_id:crypto.randomUUID(),revision:2,source_observed_at_ms:updateCommand.source_observed_at_ms+1000});
+  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(409);
+  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(409);
+  const next=await proof({...updateCommand,operation_id:crypto.randomUUID(),revision:2,issued_at_ms:updateCommand.issued_at_ms+1000,
+   source_observed_at_ms:updateCommand.source_observed_at_ms+1000});
   let entered!:()=>void, release!:()=>void;
   const providerEntered=new Promise<void>(resolve=>{entered=resolve;});
   const providerRelease=new Promise<void>(resolve=>{release=resolve;});

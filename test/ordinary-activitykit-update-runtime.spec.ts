@@ -113,6 +113,10 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   operation_id:crypto.randomUUID(),issued_at_ms:Date.now(),expires_at_ms:Date.now()+12_000,revision,
   source_observed_at_ms:observed,source_expires_at_ms:now+30_000});
  const first=makeCommand(1,now-8000);
+ if (isPrivate) {
+  first.issued_at_ms=first.source_observed_at_ms;
+  first.expires_at_ms=first.issued_at_ms+15_000;
+ }
  const providerCalls=vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response(null,{status:200}));
  expect((await send("/challenge",first,{...config,...providerSlots(wrongScope,"JIHGFEDCBA")})).status).toBe(503);
  expect((await send("/challenge",first,{...api,...providerSlots(scope,"ABCDEFGHIJ","AAAA")})).status).toBe(503);
@@ -152,9 +156,23 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
    role_core_signature_b64url:base64Url(await crypto.subtle.sign(signType,role.privateKey,signingBytes(witness,command)))};
  }
  const firstProof=await proof(first);
+ const sameSecond={...first,revision:2,operation_id:crypto.randomUUID()};
+ const racingProof=await proof(sameSecond);
  expect((await send("",firstProof,{...config,...providerSlots(wrongScope,"JIHGFEDCBA")})).status).toBe(503);
  expect(providerCalls).not.toHaveBeenCalled();
  expect((await send("",firstProof,selectedApi)).status).toBe(200);
+ for (const response of [
+  await send("/challenge",{...sameSecond,operation_id:crypto.randomUUID()},selectedApi),
+  await send("",racingProof,selectedApi),
+ ]) {
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({error:"live_activity_update_backpressure",retry_after_ms:1});
+ }
+ const replay=await send("/challenge",{...first,operation_id:crypto.randomUUID()},selectedApi);
+ expect(replay.status).toBe(409);
+ expect(await replay.json()).toEqual({error:"live_activity_update_superseded"});
+ expect(providerCalls).toHaveBeenCalledTimes(1);
+
  const second=makeCommand(2,isPrivate?first.source_observed_at_ms:now-4500);
  if(isPrivate) {
   Object.assign(second,{playback:{...playback,mood:"energy"}});
@@ -194,6 +212,17 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   .bind(credential.id,operation,target.consent_generation).run();
  expect((await send("",third)).status).toBe(503);
  expect(providerCalls).toHaveBeenCalledTimes(2);
+
+ await env.DB.prepare("DELETE FROM ordinary_activity_consent_withdrawals WHERE credential_id=? AND transport_operation_id=? AND consent_generation=?")
+  .bind(credential.id,operation,target.consent_generation).run();
+ providerCalls.mockResolvedValueOnce(Response.json({reason:"BadDeviceToken",ignored:"untrusted provider text"},{status:400}));
+ const rejected=await send("",third,selectedApi);
+ expect(rejected.status).toBe(200);
+ expect(await rejected.json()).toEqual({
+  version:1,state:"provider_rejected",operation_id:third.request.operation_id,provider_status:400,
+ });
+ expect(providerCalls).toHaveBeenCalledTimes(3);
+ expect(await env.DB.prepare("SELECT 1 FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id).first()).toBeNull();
 });
 
 function coreKey() {

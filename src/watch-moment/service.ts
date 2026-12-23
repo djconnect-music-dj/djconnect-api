@@ -3,7 +3,7 @@ import type { ClientType } from "../types";
 import { matchesRestoredWatchRecipient } from "../watch-lifecycle/restore-dispatch";
 import { buildMomentNotification } from "./payload";
 import type { Sender } from "./relay";
-import { MomentStore, type Limits, type MomentRegistration, type Operation, type State } from "./store";
+import { momentOperationKey, MomentStore, type Limits, type MomentRegistration, type Operation, type State } from "./store";
 import { CATEGORY, canonical, decodeEvent, need, type MomentEvent } from "./wire";
 
 export interface Admission {
@@ -119,7 +119,7 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 		const recipient = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id])); guard();
 		// Registration incarnation deliberately is NOT part of the operation key:
 		// re-pair/token churn may never turn an old event into a new send attempt.
-		const key = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, event.session_id, event.moment_id])); guard();
+		const key = await momentOperationKey(event); guard();
 		const publicationKey = await sha256Hex(canonical([event.ha_install_id, event.ha_user_hash, event.device_id, event.event_id])); guard();
 		const admissionBinding = await sha256Hex(canonical([admission.recipient_binding, admission.registration_binding])); guard();
 		return { event, admission, requestHash, scope, recipient, key, publicationKey, admissionBinding, guard };
