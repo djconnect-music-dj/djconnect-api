@@ -201,12 +201,12 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 	});
 	it("uses the bound Moment type in the exact-target APNs alert", async () => {
 		const { service, send } = setup();
-		const e = publish({ locale: "nl-NL", moment_title_kind: "recording_story" });
+		const e = publish({ locale: "nl-NL", moment_title_kind: "recording_story", dj_persona: "home_dj" });
 		expect((await service.dispatch(e, signal())).state).toBe("provider_accepted");
 		expect(send).toHaveBeenCalledOnce();
 		const payload = send.mock.calls[0]![1];
 		expect(payload).toMatchObject({
-			aps: { alert: { title: "DJConnect · Opnameverhaal", body: "Je DJ heeft iets nieuws voor je." } },
+			aps: { alert: { title: "DJConnect · Opnameverhaal", body: "Je thuis-dj" } },
 			open_target: "dj_moment", session_id: e.session_id, moment_id: e.moment_id,
 		});
 		expect(payload).not.toHaveProperty("moment_title_kind");
@@ -236,7 +236,24 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 			"b".repeat(64), NOW + 60_000);
 		expect(n.payload.aps.alert.title).toBe(`DJConnect · ${title}`);
 	});
-	it("rejects arbitrary title content and unknown fields beside the kind", () => {
+	it.each([
+	["nl-NL", "home_dj", "Je thuis-dj"],
+	["nl-NL", "radio_dj", "Je radio-dj"],
+	["nl-NL", "club_dj", "Je club-dj"],
+	["nl-NL", "festival_dj", "Je festival-dj"],
+	["en", "home_dj", "Your Home DJ"],
+	["de", "home_dj", "Dein DJ zu Hause"],
+	["fr", "home_dj", "Votre DJ à la maison"],
+	["es", "home_dj", "Tu DJ en casa"],
+] as const)("uses the DJ name in %s for %s", async (locale, dj_persona, body) => {
+	const n = await buildMomentNotification(decodeEvent(event({ locale, dj_persona })),
+		"recipient", NOW + 1000);
+	expect(n.payload.aps.alert.body).toBe(body);
+	expect(n.payload).not.toHaveProperty("dj_persona");
+});
+
+it("rejects arbitrary title content and unknown fields beside the kind", () => {
+	expect(() => decodeEvent({ ...event(), dj_persona: "Free text" })).toThrow(MomentError);
 		expect(() => decodeEvent({ ...event(), moment_title_kind: "Free text" })).toThrow(MomentError);
 		expect(() => decodeEvent({ ...event({ moment_title_kind: "artist_story" }), title: "Free text" })).toThrow(MomentError);
 	});

@@ -1,5 +1,5 @@
 import { canonical, parseStrictJson } from "../surface-push/wire";
-import { isMomentTitleKind, type MomentTitleKind } from "./title-catalogue";
+import { isMomentDJPersona, isMomentTitleKind, type MomentDJPersona, type MomentTitleKind } from "./title-catalogue";
 export { canonical };
 
 /** Proposed additive contract. No production endpoint or consumer adoption is implied. */
@@ -26,16 +26,25 @@ export interface MomentEvent {
 	expires_at_ms: number;
 	locale: string;
 	moment_title_kind?: MomentTitleKind;
+	dj_persona?: MomentDJPersona;
 }
 const fields = ["version", "event_type", "event_id", "ha_install_id", "ha_user_hash", "device_id", "session_id", "moment_id", "created_at_ms", "expires_at_ms", "locale"];
 export function decodeEvent(value: unknown): Readonly<MomentEvent> {
 	need(value !== null && typeof value === "object" && !Array.isArray(value));
 	need(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null);
-	const titleKind = Object.getOwnPropertyDescriptor(value, "moment_title_kind");
-	need(Reflect.ownKeys(value).length === fields.length + (titleKind === undefined ? 0 : 1));
-	if (titleKind !== undefined) {
-		need(Object.hasOwn(titleKind, "value") && titleKind.enumerable && isMomentTitleKind(titleKind.value));
+	const optionalFields = [
+		["moment_title_kind", isMomentTitleKind],
+		["dj_persona", isMomentDJPersona],
+	] as const;
+	let fieldCount = fields.length;
+	for (const [key, validate] of optionalFields) {
+		const descriptor = Object.getOwnPropertyDescriptor(value, key);
+		if (descriptor !== undefined) {
+			need(Object.hasOwn(descriptor, "value") && descriptor.enumerable && validate(descriptor.value));
+			fieldCount += 1;
+		}
 	}
+	need(Reflect.ownKeys(value).length === fieldCount);
 	for (const key of fields) {
 		const d = Object.getOwnPropertyDescriptor(value, key);
 		need(d && Object.hasOwn(d, "value") && d.enumerable);

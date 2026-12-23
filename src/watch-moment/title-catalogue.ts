@@ -22,3 +22,16 @@ export type MomentTitleKind = keyof typeof momentTitles;
 export function isMomentTitleKind(value: unknown): value is MomentTitleKind {
 	return typeof value === "string" && Object.hasOwn(momentTitles, value);
 }
+
+export const momentDJNames = {
+	home_dj: { en: "Your Home DJ", nl: "Je thuis-dj", de: "Dein DJ zu Hause", fr: "Votre DJ à la maison", es: "Tu DJ en casa" },
+	radio_dj: { en: "Your Radio DJ", nl: "Je radio-dj", de: "Dein Radio-DJ", fr: "Votre DJ radio", es: "Tu DJ de radio" },
+	club_dj: { en: "Your Club DJ", nl: "Je club-dj", de: "Dein Club-DJ", fr: "Votre DJ de club", es: "Tu DJ de club" },
+	festival_dj: { en: "Your Festival DJ", nl: "Je festival-dj", de: "Dein Festival-DJ", fr: "Votre DJ de festival", es: "Tu DJ de festival" },
+} as const satisfies Record<string, Record<SupportedLanguage, string>>;
+
+export type MomentDJPersona = keyof typeof momentDJNames;
+
+export function isMomentDJPersona(value: unknown): value is MomentDJPersona {
+	return typeof value === "string" && Object.hasOwn(momentDJNames, value);
+}
