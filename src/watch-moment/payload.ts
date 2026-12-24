@@ -1,7 +1,7 @@
 import { sha256Hex } from "../crypto";
 import { resolveSupportedLanguage } from "../messages";
 import { momentDJNames, momentTitles } from "./title-catalogue";
-import type { MomentEvent } from "./wire";
+import { need, type MomentEvent } from "./wire";
 
 const copy = {
 	en: ["New DJ Moment", "Your DJ has something new for you.", "Your DJ"],
@@ -12,7 +12,10 @@ const copy = {
 } as const;
 
 /** API proposes a structured internal destination, never a URL or an access grant. */
-export async function buildMomentNotification(event: MomentEvent, recipientBinding: string, expiresAt: number) {
+export async function buildMomentNotification(event: MomentEvent, recipientBinding: string, expiresAt: number, locatorExpiry?: number) {
+	if (locatorExpiry !== undefined) {
+		need(Number.isSafeInteger(locatorExpiry) && locatorExpiry >= expiresAt && locatorExpiry <= event.expires_at_ms);
+	}
 	const language = resolveSupportedLanguage(event.locale);
 	const [legacyTitle, legacyBody, genericDJ] = copy[language];
 	const hasPresentation = event.moment_title_kind !== undefined || event.dj_persona !== undefined;
@@ -27,6 +30,7 @@ export async function buildMomentNotification(event: MomentEvent, recipientBindi
 		version: event.version, event_type: event.event_type, event_id: event.event_id,
 		open_target: "dj_moment", session_id: event.session_id, moment_id: event.moment_id,
 		transport_expires_at_ms: expiresAt,
+		...(locatorExpiry === undefined ? {} : { locator_expires_at_ms: locatorExpiry }),
 	};
 	return { payload, headers: { "apns-collapse-id": collapse, "apns-expiration": String(Math.floor(expiresAt / 1000)), "apns-priority": "10" } };
 }

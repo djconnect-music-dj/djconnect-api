@@ -211,6 +211,16 @@ describe("Watch Moment transport — actual local SQLite, synthetic original aut
 		});
 		expect(payload).not.toHaveProperty("moment_title_kind");
 	});
+	it("keeps a native Watch locator past the challenge without extending transport", async () => {
+		const e = event({ expires_at_ms: NOW + 60_000 });
+		const n = await buildMomentNotification(e, "b".repeat(64), NOW + 5_000, NOW + 30_000);
+		expect(n.payload.transport_expires_at_ms).toBe(NOW + 5_000);
+		expect(n.headers["apns-expiration"]).toBe(String((NOW + 5_000) / 1000));
+		expect(n.payload.locator_expires_at_ms).toBe(NOW + 30_000);
+		for (const bad of [NOW + 4_999, NOW + 60_001, NOW + 30_000.1]) {
+			await expect(buildMomentNotification(e, "b".repeat(64), NOW + 5_000, bad)).rejects.toThrow();
+		}
+	});
 	it("puts the Festival DJ name above the music announcement", async () => {
 		const notification = await buildMomentNotification(decodeEvent(event({
 			locale: "nl-NL", dj_persona: "festival_dj", moment_title_kind: "music_announcement",

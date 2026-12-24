@@ -13,6 +13,8 @@ export interface Admission {
 	registration_binding: string;
 	eligible_since_ms: number;
 	expires_at_ms: number;
+	/** Exact native recipient and original event deadline for an authorized detail lookup only. */
+	locator_expires_at_ms?: number;
 	/** Required for send; original withdrawal needs no active native credential. */
 	registration?: MomentRegistration;
 }
@@ -75,6 +77,11 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 		need(admission.event_hash === requestHash && hex(admission.recipient_binding) && hex(admission.registration_binding), "moment_authority", 403);
 		need(Number.isSafeInteger(admission.eligible_since_ms) && admission.eligible_since_ms > 0
 			&& Number.isSafeInteger(admission.expires_at_ms), "moment_authority", 403);
+		if (admission.locator_expires_at_ms !== undefined) {
+			need(clientType === "watchos" && Number.isSafeInteger(admission.locator_expires_at_ms)
+				&& admission.locator_expires_at_ms >= admission.expires_at_ms
+				&& admission.locator_expires_at_ms <= event.expires_at_ms, "moment_authority", 403);
+		}
 		if (action === "send") {
 			need(r, "moment_recipient", 403);
 			const owner = clientType === "watchos" ? r.ha_user_hash : (r.moment_owner_hash ?? r.ha_user_hash);
@@ -182,7 +189,8 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 			const selected = row;
 			try {
 				p.guard(selected.expires_at_ms);
-				const notification = await buildMomentNotification(p.event, p.admission.recipient_binding, selected.expires_at_ms); p.guard(selected.expires_at_ms);
+				const notification = await buildMomentNotification(p.event, p.admission.recipient_binding, selected.expires_at_ms,
+					p.admission.locator_expires_at_ms); p.guard(selected.expires_at_ms);
 				need(new TextEncoder().encode(JSON.stringify(notification.payload)).length <= 2048);
 				if (!(await store.mark(selected, p.guard(selected.expires_at_ms), registration))) return { ...receipt(p.event, selected), state: "unknown" };
 				p.guard(selected.expires_at_ms);
@@ -198,6 +206,7 @@ export function createMomentTransport(ports: MomentPorts, clientType: ClientType
 							&& latest.registration_binding === p.admission.registration_binding
 							&& latest.eligible_since_ms === p.admission.eligible_since_ms
 							&& latest.expires_at_ms === p.admission.expires_at_ms
+							&& latest.locator_expires_at_ms === p.admission.locator_expires_at_ms
 							&& latest.registration?.id === registration.id, "moment_authority_changed", 403);
 						p.guard(selected.expires_at_ms);
 						// Read the operation and current device opt-in together after source verification.

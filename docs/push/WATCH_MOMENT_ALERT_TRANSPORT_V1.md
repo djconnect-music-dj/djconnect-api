@@ -92,6 +92,11 @@ The synthetic example-token smoke shortcut is disabled for this candidate.
 authorized detail read to establish whether retained content remains available;
 the notification timestamp neither grants access nor changes content retention.
 
+For a native Watch alert, the optional integer `locator_expires_at_ms`
+is bounded by the original event and native recipient expiry. It permits
+only a request for the original Moment through the paired reader.
+The provider deadline and transport receipt keep the shorter challenge bound.
+
 ## Remaining integration and acceptance
 
 Core/Apple must adopt the same pinned fixture or identify concrete corrections.

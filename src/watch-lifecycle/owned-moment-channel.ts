@@ -142,7 +142,8 @@ function ownedWatchMomentChannel(owner:WatchMomentOwner<WatchMomentNativeReceipt
      const latest=await recipient(event,checkSignal);
      need(latest.registration_binding===admitted.registration_binding&&latest.recipient_binding===admitted.recipient_binding,
       closedLane,403);
-     return {...latest,event_hash:event_sha256,expires_at_ms:Math.min(latest.expires_at_ms,row.deadline_ms)};
+     return {...latest,event_hash:event_sha256,locator_expires_at_ms:latest.expires_at_ms,
+      expires_at_ms:Math.min(latest.expires_at_ms,row.deadline_ms)};
     }},fetcher);
    try {
     const result=await service.dispatch(event,signal);
