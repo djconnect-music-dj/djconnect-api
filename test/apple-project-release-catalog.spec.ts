@@ -6,7 +6,7 @@ import legacySchema from "../migrations/0037_ordinary_macos_alert_distributions.
 import {verifyProjectWidgetRole} from "../src/native-push/project-widget-role";
 import {canonical} from "../src/surface-push/wire";
 import {sha256Hex} from "../src/crypto";
-import {readProjectMacWidgetReleaseByCDHash,decodeProjectReleaseDescriptor,createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
+import {projectMacAlertMeasurementFence,readProjectMacAlertReleaseByCDHash,readProjectMacWidgetReleaseByCDHash,decodeProjectReleaseDescriptor,createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,
  type ProjectReleaseProfile, type ProtectedProjectReleaseProvenance} from "../src/native-push/project-release-catalog";
 
 const labAuthority="0".repeat(64);
@@ -100,6 +100,43 @@ describe("Unmounted generic Apple project-release receiver using real Worker D1"
   return fixturePort("macos_widget_internal")(raw,await sign(raw),signal());
  }
  const resolveMac=(value=hash,authority=labAuthority)=>readProjectMacWidgetReleaseByCDHash(env.DB,authority,value,signal());
+ const resolveAlerts=()=>readProjectMacAlertReleaseByCDHash(env.DB,labAuthority,hash,signal());
+ async function admitHost(widget:ReturnType<typeof macBuild>,patch:Record<string,unknown>={}) {
+  const d={...descriptor("macos_internal",widget.build),roles:["ask_dj","moments"],expires_at_ms:widget.expires_at_ms,...patch};
+  const raw=canonical(d);
+  return fixturePort("macos_internal")(raw,await sign(raw),signal());
+ }
+ it.each(["source_sha","signed_artifact_sha256","signed_executable_sha256","expires_at_ms","roles"])
+ ("rejects distinct Mac host and measurement descriptors (%s)",async field=>{
+  const widget=macBuild("41200");
+  await admitMac(widget);
+  await expect(resolveAlerts()).rejects.toThrow();
+  const value=field==="expires_at_ms"?widget.expires_at_ms+1:field==="roles"?["ask_dj"]:"f".repeat(field==="source_sha"?40:64);
+  await admitHost(widget,{[field]:value});
+  await expect(resolveAlerts()).rejects.toThrow();
+ });
+ it.each(["retired-host","retired-measurement","competing-measurement","competing-host","revoked"])
+ ("binds Mac alert registration to the exact measured host through the final write (%s)",async mode=>{
+  const widget=macBuild("41201");
+  const host=await admitHost(widget);
+  await expect(resolveAlerts()).rejects.toThrow();
+  const measured=await admitMac(widget);
+  const proof=await resolveAlerts();
+  expect(proof).toMatchObject({descriptorDigest:host.descriptorDigest,measurementDigest:measured.descriptorDigest,
+    signedBuild:widget.build,measurement:hash});
+  const fence=projectMacAlertMeasurementFence(proof);
+  const current=()=>env.DB.prepare("SELECT 1 AS accepted WHERE 1 "+fence.sql).bind(...fence.values).first();
+  expect(await current()).toEqual({accepted:1});
+  if(mode==="revoked")await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities VALUES (?)").bind(labAuthority).run();
+  else if(mode==="competing-measurement")await admitMac(macBuild("41202"));
+  else if(mode==="competing-host")await admitHost(widget,{source_sha:"d".repeat(40)});
+  else await env.DB.prepare("UPDATE apple_project_push_releases SET retired=1 WHERE descriptor_digest=?")
+    .bind(mode==="retired-host"?host.descriptorDigest:measured.descriptorDigest).run();
+  try {
+   expect(await current()).toBeNull();
+   await expect(resolveAlerts()).rejects.toThrow();
+  } finally { await env.DB.prepare("DELETE FROM apple_project_push_release_revoked_authorities WHERE authority=?").bind(labAuthority).run(); }
+ });
  it("limits the optional CDHash to canonical Mac widget evidence",()=>{
   for(const profile of Object.keys(roles) as ProjectReleaseProfile[]) {
    if(profile!=="macos_widget_internal")expect(()=>decodeProjectReleaseDescriptor(

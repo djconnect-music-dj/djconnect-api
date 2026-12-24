@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_MAC_ALERT_MEASUREMENT_SOURCE_ONLY",
+  "base_source": "b5bfc1090ee8fc2313dc205f20cc6f1a5ae3a58b",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "53669394b009fdbc2834ff1a0d8f157a511ffb0764e8dcee9c1fa0081ce5911a",
+  "changes": {
+    "src/native-push/paired-transport.ts": {
+      "before": "1f1714386476ff5d9d26d03fdcf9a1f84feaa11ab65cc1072edf14194f479cb0",
+      "after": "4d03ebbb54fc3cc1b0e8600523295ac642b4fe5cf7e17e2cc7ce39344821aa46",
+      "revert": [
+        {
+          "offset": 415,
+          "remove": 113,
+          "restore": ""
+        },
+        {
+          "offset": 35717,
+          "remove": 754,
+          "restore": "   const verify = createWidgetFirstKeyAppleVerifier(target.apple);\n"
+        },
+        {
+          "offset": 37107,
+          "remove": 103,
+          "restore": "   const {bundle_version: signedBuild} = JSON.parse(evidence.policy_json);\n"
+        },
+        {
+          "offset": 37302,
+          "remove": 307,
+          "restore": ""
+        },
+        {
+          "offset": 38357,
+          "remove": 143,
+          "restore": ""
+        },
+        {
+          "offset": 39863,
+          "remove": 142,
+          "restore": "     AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)\n"
+        },
+        {
+          "offset": 40253,
+          "remove": 92,
+          "restore": "     distribution.signedEnvironmentReceiptSha256, signedBuild);\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "a9adef7dda4cb2ed6eba159f240749483a0bd566bd1fcb5147a9b856dd55d9f6",
+      "after": "539f874a30691bd62a9b16aa55572d654e1a2c89557542dbe98e7474c75c9c3a",
+      "revert": [
+        {
+          "offset": 18779,
+          "remove": 404,
+          "restore": ""
+        },
+        {
+          "offset": 50499,
+          "remove": 107,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 51199,
+          "remove": 683,
+          "restore": ""
+        },
+        {
+          "offset": 55423,
+          "remove": 645,
+          "restore": ""
+        },
+        {
+          "offset": 63045,
+          "remove": 594,
+          "restore": ""
+        }
+      ]
+    },
+    "src/native-push/project-release-catalog.ts": {
+      "before": "fee538af9c9c761bf12b954658de9426256c9d2fd26b74c8d6ba8ef3f75b4c9c",
+      "after": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
+      "revert": [
+        {
+          "offset": 20116,
+          "remove": 3563,
+          "restore": ""
+        }
+      ]
+    },
+    "test/apple-project-release-catalog.spec.ts": {
+      "before": "9578c2c9ec3b45377fab7c6b6b7935e6b304d830447700c3ee76ab751a8b0591",
+      "after": "fd166735548952b10bd8b4aeff4ff1f1ca160da1de183a3287ac83f959430da6",
+      "revert": [
+        {
+          "offset": 568,
+          "remove": 238,
+          "restore": "import {readProjectMacWidgetReleaseByCDHash,decodeProjectReleaseDescriptor,createProtectedProjectReleaseIntake,projectReleaseProvenanceBytes,readProjectReleaseMembership,\n"
+        },
+        {
+          "offset": 7994,
+          "remove": 2463,
+          "restore": ""
+        }
+      ]
+    },
+    "test/moment-outbound-proof.spec.ts": {
+      "before": "e6e88b3678c36c6272a78b734fc576d3cef6e1293ff178692623f8158dad2e65",
+      "after": "16f97bf8b6e256ce87d3a348861cb7843e53ac8bd8ff336e1ceedca238af1b24",
+      "revert": [
+        {
+          "offset": 3760,
+          "remove": 79,
+          "restore": "const signed = vi.hoisted(() => ({build: \"\", category: \"\"}));\n"
+        },
+        {
+          "offset": 4052,
+          "remove": 126,
+          "restore": " return {...actual, async verifyAppleAttestationEvidence() {\n"
+        },
+        {
+          "offset": 4363,
+          "remove": 348,
+          "restore": "  return {bundle_version: signed.build, public_key_spki_b64: \"fixture-modeled-apple-key\",\n"
+        },
+        {
+          "offset": 17797,
+          "remove": 27,
+          "restore": ""
+        },
+        {
+          "offset": 18684,
+          "remove": 89,
+          "restore": " it.each([\"legacy\",\"retired-v2\",\"project-build-a\",\"project-build-b\"])\n"
+        },
+        {
+          "offset": 23776,
+          "remove": 1164,
+          "restore": ""
+        },
+        {
+          "offset": 26902,
+          "remove": 217,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "effective_source_map_sha256": "cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe"
+}

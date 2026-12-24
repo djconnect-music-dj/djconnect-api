@@ -3,6 +3,7 @@ import { base64Url, sha256Hex } from "../crypto";
 import { bytes, closed, hex, id } from "../surface-push/issuer-wire";
 import { canonical, need, SurfaceError } from "../surface-push/wire";
 import { consumeFirstKeyApple, createWidgetFirstKeyAppleVerifier } from "./first-key-apple";
+import { projectMacAlertMeasurementFence, readProjectMacAlertReleaseByCDHash } from "./project-release-catalog";
 import { readFirstKeyBody } from "./first-key-service";
 import { authenticateInstallation } from "./installation-publisher";
 import { widgetInstallationTarget } from "./installation-policy";
@@ -497,7 +498,17 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    const available = await db.prepare(`SELECT 1 ${releaseCatalog} LIMIT 1`).bind(original.apns_environment).first();
    need(available && live(), "native_transport_apple_policy_unavailable", 503);
    phase = "verify_apple_attestation";
-   const verify = createWidgetFirstKeyAppleVerifier(target.apple);
+   // Only the project Mac host may resolve an Apple-signed CDHash. Neither
+   // the request nor its paired client can supply a build or measurement.
+   const macAuthority = original.client_type === "macos" && original.apns_environment === "sandbox" &&
+    original.attestation_profile === projectMacAttestationProfile ? authority : undefined;
+   const measured: {proof?: Awaited<ReturnType<typeof readProjectMacAlertReleaseByCDHash>>} = {};
+   const verify = createWidgetFirstKeyAppleVerifier(target.apple, undefined, !!macAuthority,
+    macAuthority ? async (hash, signal) => {
+     const proof = await readProjectMacAlertReleaseByCDHash(db, macAuthority, hash, signal);
+     measured.proof = proof;
+     return proof.signedBuild;
+    } : undefined);
    const decision = await verify(attestation, proof.key_id_b64, transcript, row.challenge_expires_at_ms, request.signal);
    const evidence = consumeFirstKeyApple(decision, transcript, proof.key_id_b64);
    need(evidence && live(), "native_transport_apple_proof_required", 403);
@@ -506,8 +517,12 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
    // The neutral app identifier covers both physical mobile families. Exact
    // iPhone/iPad and channel roles are checked by their independent consumers.
    let catalogDeadline = Math.min(row.challenge_expires_at_ms, expires);
-   const {bundle_version: signedBuild} = JSON.parse(evidence.policy_json);
+   const {bundle_version: signedBuild, mac_cdhash_sha256: macHash} = JSON.parse(evidence.policy_json);
    need(typeof signedBuild === "string", "native_transport_apple_policy_unavailable", 503);
+   const macProof = measured.proof;
+   need(macProof ? macProof.measurement === macHash && macProof.signedBuild === signedBuild : macHash === undefined,
+    "native_transport_apple_proof_required", 403);
+   const measurementFence = macProof ? projectMacAlertMeasurementFence(macProof) : {sql:"",values:[]};
    const legacyMobile=original.client_type==="ios"
     ? (await Promise.allSettled((["ios","ipados"] as const).map(platform =>
        selectOrdinarySignedDistribution(db,{original:{platform,apns_environment:original.apns_environment},
@@ -518,6 +533,8 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     : !legacyMobile&&original.client_type==="ios"&&original.apns_environment==="sandbox"&&authority
      ? await selectProjectMobileDistribution(db,authority,signedBuild,request.signal)
      : undefined;
+   need(!macProof || project?.signedEnvironmentReceiptSha256 === macProof.descriptorDigest,
+    "native_transport_apple_proof_required", 403);
    if(project) {
     expires=Math.min(expires,project.projectExpiry);
     catalogDeadline=Math.min(catalogDeadline,expires);
@@ -534,10 +551,11 @@ export function createPairedTransportEnrollment(db: D1Database, current: () => b
     SET core_public_spki=?,evidence_expires_at_ms=?,apple_key_sha256=?,receipt_json=?,distribution_receipt_sha256=?
     WHERE ${originalGuard} AND ${active} AND receipt_json IS NULL AND original_json=? AND challenge_json=? AND apple_policy_sha256=?
      AND challenge_expires_at_ms>${nowSQL} AND ?>${nowSQL}
-     AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=? AND d.build=?) RETURNING receipt_json`)
+     AND EXISTS(SELECT 1 ${releaseCatalog} AND d.signed_receipt_sha256=? AND d.build=?)
+     ${measurementFence.sql} RETURNING receipt_json`)
     .bind(input.core_public_key_spki_b64, expires, appleKeyHash, receipt, distribution.signedEnvironmentReceiptSha256, ...scope, ...principal,
      row.original_json, row.challenge_json, row.apple_policy_sha256, expires, original.apns_environment,
-     distribution.signedEnvironmentReceiptSha256, signedBuild);
+     distribution.signedEnvironmentReceiptSha256, signedBuild, ...measurementFence.values);
    const {issuer_b64,signer_b64} = evidence.receipt_certificates;
    const retain = db.prepare(`INSERT INTO native_paired_transport_apple_status
      (credential_id,operation_id,first_receipt_json,issuer_b64,signer_b64,apple_evidence_expires_at_ms)

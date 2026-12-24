@@ -50,13 +50,17 @@ let event: MomentEvent;
 let apnsEnvironment: ApnsEnvironment;
 let providerKey: string;
 
-const signed = vi.hoisted(() => ({build: "", category: ""}));
+const signed = vi.hoisted(() => ({build: "", category: "", measurement: ""}));
 vi.mock("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs", async original => {
  const actual = await original<typeof import("../coordinator/host-app-wake-receiving/native-apple-evidence.mjs")>();
- return {...actual, async verifyAppleAttestationEvidence() {
+ return {...actual, async verifyAppleAttestationEvidence(...args: Parameters<typeof actual.verifyAppleAttestationEvidence>) {
   // Only Apple's external verification is modeled. Both API routes, the Core signature, the
   // protected build join, ordinary registration, and the final D1 provider fence are real.
-  return {bundle_version: signed.build, public_key_spki_b64: "fixture-modeled-apple-key",
+  const resolve = args[7];
+  if (signed.measurement && !resolve) return null;
+  const build = signed.measurement && resolve ? await resolve(signed.measurement,args[4].signal) : signed.build;
+  return {bundle_version: build, ...(signed.measurement ? {mac_cdhash_sha256:signed.measurement} : {}),
+   public_key_spki_b64: "fixture-modeled-apple-key",
    launch_validation_category_b64: signed.category, expires: Date.now()+60_000, statusExpiresAt: Date.now()+60_000,
    receiptCertificates:{issuer_b64:"AA==",signer_b64:"AA=="}};
  }};
@@ -262,6 +266,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
   providerKey = `-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`;
  });
  beforeEach(async () => {
+  signed.measurement = "";
   await env.DB.batch(["app_moment_outbound_challenges", "native_paired_transport_originals", "ordinary_host_wake_distributions", "ordinary_macos_alert_distributions",
    "watch_moment_operations", "registrations", "ordinary_push_revocations", "install_tokens",
    "ordinary_alert_consent_challenges","ordinary_alert_consent_receipts","ordinary_alert_profile_bindings","ordinary_alert_recipient_rotations",
@@ -274,7 +279,7 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
  });
  afterEach(() => vi.restoreAllMocks());
 
- it.each(["legacy","retired-v2","project-build-a","project-build-b"])
+ it.each(["legacy","retired-v2","project-build-a","project-build-b","project-measured"])
  ("qualifies separate Mac pairing, signed consent and exact ordinary alerts (%s)",async(mode)=>{
   const profiled=mode==="retired-v2";
   const project=mode.startsWith("project");
@@ -335,6 +340,21 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    await expect(write(raw,Uint8Array.of(0),new AbortController().signal)).rejects.toThrow();
    expect((await mac(pairRoute+"challenge",pairOriginal)).status).toBe(503);
    await expect(write(raw,opaque,new AbortController().signal)).resolves.toMatchObject({descriptorDigest:digest});
+   if(mode==="project-measured") {
+    const extension={...d,profile:"macos_widget_internal",roles:["widgetkit"],
+     extension_bundle_id:"dev.djconnect.mac.track-insight-widget",extension_executable_sha256:"6".repeat(64),
+     mac_cdhash_sha256:"82".repeat(32)};
+    const measurement=canonical(extension), measurementDigest=await sha256Hex(measurement);
+    const macPin={...pin,profile:"macos_widget_internal"} as const;
+    const writeMeasurement=createProtectedProjectReleaseIntake(env.DB,macPin,async(input,proof)=>{
+     if(input.toHex()!==projectReleaseProvenanceBytes(measurement).toHex()||proof.toHex()!==opaque.toHex())return null;
+     return {...macPin,kind:"verified_apple_project_release_provenance_v1",descriptorDigest:measurementDigest,
+      sourceSha:extension.source_sha,signedArtifactSha256:extension.signed_artifact_sha256,
+      signedExecutableSha256:extension.signed_executable_sha256,extensionExecutableSha256:extension.extension_executable_sha256,
+      workflowArtifactDigest:"f".repeat(64),runId:"22",runAttempt:"1",artifactId:"77"};
+    },authority);
+    await writeMeasurement(measurement,opaque,new AbortController().signal);
+   }
    expect((await post(pairRoute+"challenge",pairOriginal,credential.token,env.DB,
     {...flags,PROJECT_RELEASE_CATALOG_AUTHORITY:"0".repeat(64)})).status).toBe(503);
    expect((await post(pairRoute+"challenge",pairOriginal,credential.token,env.DB,
@@ -361,6 +381,12 @@ describe("Portable Moments — same attested pair, exact recipient opt-in and on
    signed.build="99155801";
    expect((await mac(pairRoute+"register",registrationProof)).status).toBe(403);
    signed.build=exactBuild;
+  }
+  if(mode==="project-measured") {
+   signed.build="";
+   signed.measurement="23".repeat(32);
+   expect((await mac(pairRoute+"register",registrationProof)).status).toBe(403);
+   signed.measurement="82".repeat(32);
   }
   const neutral=await mac(pairRoute+"register",registrationProof);
   expect(neutral.status).toBe(200);
