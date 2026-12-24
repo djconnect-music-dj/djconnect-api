@@ -4469,8 +4469,58 @@ def mac_alert_measurement_delta():
     return delta
 
 
-def read_before_mac_alert_measurement(name, delta=None):
+APPLE_PUSH_CONTINUITY_PATH = 'docs/rendezvous/apple-push-continuity-source-delta-v1.json'
+APPLE_PUSH_CONTINUITY_PIN = 'f762b36626790e297ab2339fc5bd047a4ac3072022ee8efe634cf9a0877029bc'
+APPLE_PUSH_CONTINUITY_MAP = '41d115e8afbe272be01c202c5d0031b1d8f46d3597cdc22ebc17ce024bf2e995'
+APPLE_PUSH_CONTINUITY_INPUTS = {
+    'changes': frozenset((
+        'src/host-wake-receiving/ordinary-issuer.ts', 'src/host-wake-receiving/ordinary-native-role.ts',
+        'src/host-wake-receiving/ordinary-origin.ts', 'src/host-wake-receiving/ordinary-paired-witness.ts',
+        'src/host-wake-receiving/ordinary-runtime.ts',
+        'src/host-wake-receiving/ordinary-target.ts', 'src/host-wake-receiving/ordinary-wake.ts',
+        'src/live-activity/ordinary-dispatch-support.ts', 'src/live-activity/ordinary-end.ts',
+        'src/live-activity/ordinary-update.ts',
+    )),
+    'source_additions': frozenset(('src/host-wake-receiving/ordinary-cover-distribution.ts',
+                                   'src/watch-lifecycle/owned-moment-channel.ts')),
+    'reference_changes': frozenset(('qualification/watch-moment/restore/native-channel.case.ts',
+                                    'scripts/test_rendezvous_deployment_plan.py',
+                                    'test/ordinary-activitykit-target.spec.ts',
+                                    'test/ordinary-activitykit-update-runtime.spec.ts')),
+    'reference_additions': frozenset(('qualification/cross-runtime/run-current.sh',
+                                      'qualification/cross-runtime/run-watch-positive.sh',
+                                      'test/ordinary-host-wake-witness.spec.ts')),
+}
+SOURCE_PROVENANCE.update(apple_push_continuity_delta_sha256=APPLE_PUSH_CONTINUITY_PIN,
+                         apple_push_continuity_source_map_sha256=APPLE_PUSH_CONTINUITY_MAP)
+
+
+def apple_push_continuity_delta():
+    delta = pinned_working_proof(APPLE_PUSH_CONTINUITY_PATH, APPLE_PUSH_CONTINUITY_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', *APPLE_PUSH_CONTINUITY_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_APPLE_PUSH_CONTINUITY_SOURCE_ONLY'
+            and delta['base_source'] == '3ab684adff082f83ff47cc3bbfb2f8a6f4fe3f0b'
+            and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == MAC_ALERT_MEASUREMENT_MAP
+            and delta['effective_source_map_sha256'] == APPLE_PUSH_CONTINUITY_MAP
+            and all(type(delta[role]) is dict and set(delta[role]) == names
+                    for role, names in APPLE_PUSH_CONTINUITY_INPUTS.items()))
+    return delta
+
+
+def read_before_apple_push_continuity(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in APPLE_PUSH_CONTINUITY_INPUTS['changes'] and name not in APPLE_PUSH_CONTINUITY_INPUTS['reference_changes']:
+        return raw
+    delta = delta if delta is not None else apple_push_continuity_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_mac_alert_measurement(name, delta=None):
+    raw = read_before_apple_push_continuity(name)
     if not any(name in names for names in MAC_ALERT_MEASUREMENT_INPUTS.values()):
         return raw
     delta = delta if delta is not None else mac_alert_measurement_delta()
@@ -4778,7 +4828,7 @@ def baseline():
         sources[name] = change['after']
     for mapping, additions in ((sources, origin['source_additions']), (refs, origin['reference_additions'])):
         for name, pin in additions.items():
-            require(name not in mapping and digest(safe_path(name).read_bytes()) == pin)
+            require(name not in mapping and digest(read_before_ordinary_apple_push_production(name)) == pin)
             mapping[name] = pin
     require(source_map_digest(sources) == ORDINARY_HOST_WAKE_ORIGIN_MAP)
     refs[ORDINARY_HOST_WAKE_ORIGIN_PATH] = ORDINARY_HOST_WAKE_ORIGIN_PIN
@@ -5248,6 +5298,18 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[MAC_ALERT_MEASUREMENT_PATH] = MAC_ALERT_MEASUREMENT_PIN
+    delta = apple_push_continuity_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, changed, added in ((sources, 'changes', 'source_additions'),
+                                    (refs, 'reference_changes', 'reference_additions')):
+        for name, change in delta[changed].items():
+            require(mapping[name] == change['before'] == digest(read_before_apple_push_continuity(name, delta)))
+            mapping[name] = change['after']
+        for name, pin in delta[added].items():
+            require(name not in sources and name not in refs and digest(safe_path(name).read_bytes()) == pin)
+            mapping[name] = pin
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[APPLE_PUSH_CONTINUITY_PATH] = APPLE_PUSH_CONTINUITY_PIN
     return sources, refs
 
 

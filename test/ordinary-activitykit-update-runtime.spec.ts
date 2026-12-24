@@ -222,7 +222,11 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
   version:1,state:"provider_rejected",operation_id:third.request.operation_id,provider_status:400,
  });
  expect(providerCalls).toHaveBeenCalledTimes(3);
- expect(await env.DB.prepare("SELECT 1 FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id).first()).toBeNull();
+ expect(await env.DB.prepare("SELECT token_nonce,token_ciphertext,registration_operation_id FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id).first()).toEqual({
+  token_nonce:"",token_ciphertext:"",registration_operation_id:target.operation_id,
+ });
+ expect((await send("",third,selectedApi)).status).toBe(503);
+ expect(providerCalls).toHaveBeenCalledTimes(3);
 });
 
 function coreKey() {

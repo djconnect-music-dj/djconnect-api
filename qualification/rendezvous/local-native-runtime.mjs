@@ -1258,8 +1258,40 @@ async function macAlertMeasurementLayer(){
  for(const [role,names] of Object.entries(macAlertMeasurementInputs))need(sameKeys(delta[role],names));
  return delta;
 }
-async function readBeforeMacAlertMeasurement(name,delta){
+const applePushContinuityPath='docs/rendezvous/apple-push-continuity-source-delta-v1.json';
+const applePushContinuityPin='f762b36626790e297ab2339fc5bd047a4ac3072022ee8efe634cf9a0877029bc';
+const applePushContinuityMap='41d115e8afbe272be01c202c5d0031b1d8f46d3597cdc22ebc17ce024bf2e995';
+const applePushContinuityInputs={
+ changes:['src/host-wake-receiving/ordinary-issuer.ts','src/host-wake-receiving/ordinary-native-role.ts',
+  'src/host-wake-receiving/ordinary-origin.ts','src/host-wake-receiving/ordinary-paired-witness.ts',
+  'src/host-wake-receiving/ordinary-runtime.ts',
+  'src/host-wake-receiving/ordinary-target.ts','src/host-wake-receiving/ordinary-wake.ts',
+  'src/live-activity/ordinary-dispatch-support.ts','src/live-activity/ordinary-end.ts','src/live-activity/ordinary-update.ts'],
+ source_additions:['src/host-wake-receiving/ordinary-cover-distribution.ts','src/watch-lifecycle/owned-moment-channel.ts'],
+ reference_changes:['qualification/watch-moment/restore/native-channel.case.ts','scripts/test_rendezvous_deployment_plan.py',
+  'test/ordinary-activitykit-target.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts'],
+ reference_additions:['qualification/cross-runtime/run-current.sh','qualification/cross-runtime/run-watch-positive.sh',
+  'test/ordinary-host-wake-witness.spec.ts'],
+};
+async function applePushContinuityLayer(){
+ const bytes=await readFile(join(repo,applePushContinuityPath));
+ need(sha(bytes)===applePushContinuityPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256',...Object.keys(applePushContinuityInputs)]) &&
+  delta.schema_version===1 && delta.scope==='EXACT_APPLE_PUSH_CONTINUITY_SOURCE_ONLY' &&
+  delta.base_source==='3ab684adff082f83ff47cc3bbfb2f8a6f4fe3f0b' && delta.activation_allowed===false &&
+  delta.baseline_source_map_sha256===macAlertMeasurementMap && delta.effective_source_map_sha256===applePushContinuityMap);
+ for(const [role,names] of Object.entries(applePushContinuityInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeApplePushContinuity(name,delta){
  const bytes=await readFile(join(repo,name));
+ if(!applePushContinuityInputs.changes.includes(name)&&!applePushContinuityInputs.reference_changes.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,delta??await applePushContinuityLayer());
+}
+async function readBeforeMacAlertMeasurement(name,delta){
+ const bytes=await readBeforeApplePushContinuity(name);
  if(!macAlertMeasurementInputs.changes.includes(name)&&!macAlertMeasurementInputs.reference_changes.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await macAlertMeasurementLayer());
 }
@@ -1934,7 +1966,26 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const continuity=await applePushContinuityLayer();
  const measurement=await macAlertMeasurementLayer();
+ need(plan.reference_hashes[applePushContinuityPath]===applePushContinuityPin &&
+  plan.source_provenance.apple_push_continuity_delta_sha256===applePushContinuityPin &&
+  plan.source_provenance.apple_push_continuity_source_map_sha256===continuity.effective_source_map_sha256 &&
+  continuity.baseline_source_map_sha256===measurement.effective_source_map_sha256 &&
+  mapHash(plan.source_hashes)===continuity.effective_source_map_sha256);
+ for(const [mapping,changed,added] of [[plan.source_hashes,continuity.changes,continuity.source_additions],
+   [plan.reference_hashes,continuity.reference_changes,continuity.reference_additions]]){
+  for(const [name,change] of Object.entries(changed)){
+   need(mapping[name]===change.after && sha(await readBeforeApplePushContinuity(name,continuity))===change.before);
+   mapping[name]=change.before;
+  }
+  for(const [name,pin] of Object.entries(added)){
+   need(mapping[name]===pin && sha(await readFile(join(repo,name)))===pin);
+   delete mapping[name];
+  }
+ }
+ delete plan.reference_hashes[applePushContinuityPath];
+ need(mapHash(plan.source_hashes)===continuity.baseline_source_map_sha256);
  const retry=await applePushRetryLayer();
  need(plan.reference_hashes[macAlertMeasurementPath]===macAlertMeasurementPin &&
   plan.source_provenance.mac_alert_measurement_delta_sha256===macAlertMeasurementPin &&

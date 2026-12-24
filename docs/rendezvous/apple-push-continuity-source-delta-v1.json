@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "scope": "EXACT_APPLE_PUSH_CONTINUITY_SOURCE_ONLY",
+  "base_source": "3ab684adff082f83ff47cc3bbfb2f8a6f4fe3f0b",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe",
+  "changes": {
+    "src/host-wake-receiving/ordinary-issuer.ts": {
+      "before": "a6d8fb67f4f66e36d18cfd417d68ec8e8ffc7056e94fa52d4929b50bff1049f7",
+      "after": "572df7b61856dc1680dcb6f2f5673b18a0d0877c24ce7354c32962cfd765d56c",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 90,
+          "restore": ""
+        },
+        {
+          "offset": 456,
+          "remove": 72,
+          "restore": "import { selectOrdinaryProviderFamily, selectOrdinarySignedDistribution } from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 1565,
+          "remove": 620,
+          "restore": "const readySQL = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w JOIN native_paired_transport_originals p\n"
+        },
+        {
+          "offset": 3196,
+          "remove": 157,
+          "restore": "  AND (r.role_core_public_key_spki_b64 IS NULL OR r.role_core_public_key_spki_b64<>w.role_core_public_key_spki_b64)))\n AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d\n WHERE d.signed_receipt_sha256=? AND d.retired=0)`;\n\n/** Candidate ordinary issuer's own pre-SDK eligibility. Exact positive reads\n * require an actual issued offer, independently proven distribution, current\n * signed pair/session/consent and applicable provider. Do not mount before the\n * same-device native proof consumer is selected. This source does not send. */\nexport function createOrdinaryHostWakeIssuer(db: D1Database,\n providers: Readonly<Partial<Record<ApnsEnvironment, ProviderFamily>>>, current: () => boolean, now = Date.now) {\n"
+        },
+        {
+          "offset": 5952,
+          "remove": 96,
+          "restore": "   const evidence = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-native-role.ts": {
+      "before": "5f1eac80767ca762e02fb96ad145fec56954dc529b77a7839f8fdbfb777879df",
+      "after": "4db6ec355dabd70736dee2cf911900ccaa0c9ef896232a4255e0abeeb7fd18ec",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 90,
+          "restore": ""
+        },
+        {
+          "offset": 370,
+          "remove": 70,
+          "restore": "import { bytes, closed, id } from \"../surface-push/issuer-wire\";\n"
+        },
+        {
+          "offset": 817,
+          "remove": 0,
+          "restore": "import { selectOrdinarySignedDistribution } from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 1431,
+          "remove": 0,
+          "restore": "const activeWitness = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w\n JOIN native_paired_transport_originals p ON p.credential_id=w.credential_id AND p.operation_id=w.transport_operation_id\n JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0\n WHERE p.credential_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.operation_id=? AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${nowSQL}\n AND w.operation_id=? AND w.original_json=? AND w.paired_transport_sha256=? AND w.assertion_counter=? AND w.state='verified'\n AND w.expires_at_ms>${nowSQL})`;\nconst distributionCurrent = \"EXISTS(SELECT 1 FROM ordinary_host_wake_distributions WHERE signed_receipt_sha256=? AND retired=0)\";\n\n"
+        },
+        {
+          "offset": 1768,
+          "remove": 482,
+          "restore": ""
+        },
+        {
+          "offset": 2510,
+          "remove": 213,
+          "restore": "  \"DJC-HOST-WAKE-ORDINARY-NATIVE-ROLE-V1\", \"POST\", ordinaryNativeRolePrefix+\"complete\", challenge, currentWitness,\n"
+        },
+        {
+          "offset": 3744,
+          "remove": 880,
+          "restore": "export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => boolean, now = Date.now, appleStatusFetch: typeof fetch = fetch) {\n"
+        },
+        {
+          "offset": 5463,
+          "remove": 522,
+          "restore": "   closed(input, [\"version\",\"offer_id\",\"role_operation_id\",\"current_witness\",...(action === \"challenge\" ?\n    [\"native_key_id_b64\",\"host_installation_id\"] : [\"core_signature_b64url\",\"neutral_apple_proof\",\"native_attestation_b64\"])]);\n"
+        },
+        {
+          "offset": 6025,
+          "remove": 136,
+          "restore": "   id(input.offer_id); id(input.role_operation_id);\n"
+        },
+        {
+          "offset": 6274,
+          "remove": 95,
+          "restore": "   const release = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));\n"
+        },
+        {
+          "offset": 6492,
+          "remove": 1515,
+          "restore": "   const scope = [...principal,input.offer_id,input.role_operation_id,original.transport_operation_id,witness.pairingGeneration];\n"
+        },
+        {
+          "offset": 9255,
+          "remove": 916,
+          "restore": "    const duplicateKey = await w.run(() => db.prepare(`SELECT 1 FROM native_paired_transport_originals WHERE apple_key_sha256=?\n     UNION ALL SELECT 1 FROM ordinary_host_wake_role_jobs WHERE native_key_sha256=? AND state='verified' LIMIT 1`)\n     .bind(roleKeyDigest,roleKeyDigest).first());\n    need(!duplicateKey && live());\n    const expires = Math.min(consent.expires_at_ms,original.expires_at_ms,w.check()+15_000);\n    const proposed = canonical({version:1,offer_id:input.offer_id,role_operation_id:input.role_operation_id,platform:release.platform,\n"
+        },
+        {
+          "offset": 10831,
+          "remove": 85,
+          "restore": "     SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'pending' WHERE ${activeWitness} AND ${distributionCurrent} AND ?>${nowSQL}\n"
+        },
+        {
+          "offset": 13254,
+          "remove": 386,
+          "restore": ""
+        },
+        {
+          "offset": 14923,
+          "remove": 93,
+          "restore": "    WHERE ${jobScope} AND state='pending' AND expires_at_ms>${nowSQL} AND ${activeWitness} AND ${distributionCurrent}`)\n"
+        },
+        {
+          "offset": 15391,
+          "remove": 95,
+          "restore": "   let evidence: Awaited<ReturnType<typeof verifyAppleAttestationEvidence>>;\n"
+        },
+        {
+          "offset": 15951,
+          "remove": 1339,
+          "restore": "    // The actual Apple certificate, signed host identity/realm and new role key\n    // must all attest exactly the same bytes as the existing device assertion.\n    const {minimum_bundle_version: _floor,...policy} = nativePolicy;\n    evidence = await verifyAppleAttestationEvidence(fromB64(input.native_attestation_b64,9216),transcript,\n     challenge.native_key_id_b64,{...policy,bundle_version:release.build},nativeWindow,appleStatusFetch);\n"
+        },
+        {
+          "offset": 17329,
+          "remove": 94,
+          "restore": "   need(evidence && counter!==null && live() && w.check()<Math.min(job.expires_at_ms,witness.expiresAt));\n"
+        },
+        {
+          "offset": 17586,
+          "remove": 0,
+          "restore": "   const nativeEvidenceExpires = Math.min(evidence.expires,evidence.statusExpiresAt);\n"
+        },
+        {
+          "offset": 18277,
+          "remove": 2766,
+          "restore": ""
+        },
+        {
+          "offset": 21226,
+          "remove": 46,
+          "restore": "     AND ${activeWitness} AND ${distributionCurrent} AND ${exactClaim}`)\n"
+        },
+        {
+          "offset": 21615,
+          "remove": 92,
+          "restore": "     AND state='verifying' AND expires_at_ms>${nowSQL} AND ?>${nowSQL} AND ${activeWitness} AND ${distributionCurrent}\n"
+        },
+        {
+          "offset": 21822,
+          "remove": 170,
+          "restore": "     .bind(roleReceipt,evidence.public_key_spki_b64,witness.roleCoreSPKI,nativeEvidenceExpires,...scope,claimID,expiry,...witnessGuard,distribution,pair.apple_key_sha256,counter,claimID),\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-origin.ts": {
+      "before": "aef5a6c15caf465d2170e11e05138bee078d6e1f0721c9babeba81ef5b828590",
+      "after": "4ae4a85056da796623f6922813fce182d1a63d0ca9ed118fbc9f798b910487fc",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 90,
+          "restore": ""
+        },
+        {
+          "offset": 704,
+          "remove": 0,
+          "restore": "import { selectOrdinarySignedDistribution } from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 1328,
+          "remove": 0,
+          "restore": "\nconst authority = `FROM ordinary_host_wake_role_jobs r\n JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.credential_hash=r.credential_hash\n  AND p.ha_install_id=r.ha_install_id AND p.operation_id=r.transport_operation_id AND p.pairing_generation=r.pairing_generation\n JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash\n JOIN host_wake_ordinary_witnesses w ON w.credential_id=p.credential_id AND w.transport_operation_id=p.operation_id\n  AND w.role_core_public_key_spki_b64=r.role_core_public_key_spki_b64\n JOIN host_wake_ordinary_counters c ON c.apple_key_sha256=p.apple_key_sha256 AND c.counter=w.assertion_counter AND c.claim_id=w.claim_id\n WHERE t.disabled=0 AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL\n AND p.evidence_expires_at_ms>${sqlNow} AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow}\n AND r.credential_id=? AND r.credential_hash=? AND r.ha_install_id=?\n AND r.role_operation_id=? AND r.transport_operation_id=? AND r.pairing_generation=?\n AND w.operation_id=? AND w.original_json=? AND w.paired_transport_sha256=?\n AND w.assertion_counter=? AND w.state='verified' AND w.expires_at_ms>${sqlNow}\n AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals v WHERE v.credential_id=r.credential_id\n  AND v.transport_operation_id=r.transport_operation_id AND v.consent_generation=w.consent_generation AND v.expires_at_ms>${sqlNow})\n AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d WHERE d.signed_receipt_sha256=? AND d.retired=0)`;\nconst exactAuthority = `EXISTS(SELECT 1 ${authority} AND p.apple_key_sha256=? AND r.role_core_public_key_spki_b64=?\n AND p.evidence_expires_at_ms=? AND r.native_evidence_expires_at_ms=?\n AND p.original_json=? AND p.receipt_json=? AND p.core_public_spki=? AND r.challenge_json=?)`;\n"
+        },
+        {
+          "offset": 2154,
+          "remove": 1952,
+          "restore": "export function createOrdinaryOriginHttp(db: D1Database, current: () => boolean, now = Date.now) {\n"
+        },
+        {
+          "offset": 5281,
+          "remove": 106,
+          "restore": "   const distribution = await work.run(() => selectOrdinarySignedDistribution(db, witness, now));\n"
+        },
+        {
+          "offset": 6780,
+          "remove": 198,
+          "restore": ""
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-paired-witness.ts": {
+      "before": "f54a666b5802b4e9f57add68a39be31cd661224433a546b14da87e39927989ea",
+      "after": "cde1f0289c4aeb77ac00324f6859db7720a05431b67eb09a7256523e6f28a7b0",
+      "revert": [
+        {
+          "offset": 21738,
+          "remove": 227,
+          "restore": "     ON CONFLICT(apple_key_sha256) DO UPDATE SET counter=excluded.counter,claim_id=excluded.claim_id\n     WHERE counter=? AND counter<excluded.counter AND expires_at_ms>${nowSQL}`)\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-runtime.ts": {
+      "before": "e169e73184343c59b5b5d4f6e17af4bcae0f03964ac317fe8053aeaa14ae303c",
+      "after": "8cc6269e339107770ecf4f049fceb229efbe1b8de6f75571ce4d0b67c427c296",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 80,
+          "restore": ""
+        },
+        {
+          "offset": 1041,
+          "remove": 53,
+          "restore": ""
+        },
+        {
+          "offset": 1697,
+          "remove": 148,
+          "restore": " \"DB\",\"NATIVE_PAIRED_TRANSPORT_ENABLED\",\"ORDINARY_HOST_WAKE_ENABLED\",\"ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY\",\n"
+        },
+        {
+          "offset": 3604,
+          "remove": 52,
+          "restore": ""
+        },
+        {
+          "offset": 4461,
+          "remove": 734,
+          "restore": "   if (issuer) return await createOrdinaryHostWakeIssuer(db,providers,current,now)(request) ?? unavailable();\n   if (path.startsWith(ordinaryNativeRolePrefix)) return await createOrdinaryNativeRoleHttp(db,current,now,fetcher)(request) ?? unavailable();\n   if (path.startsWith(ordinaryOriginPrefix)) return await createOrdinaryOriginHttp(db,current,now)(request) ?? unavailable();\n   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,providers,now)(request) ?? unavailable();\n   if (path.startsWith(ordinaryWakePrefix)) return await createOrdinaryOutboundWakeHttp(db,providers,encryptionKey,current,fetcher,now)(request) ?? unavailable();\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-target.ts": {
+      "before": "8e3dc7f282f9fc6e488dbedf480095d3fdcfe9a6f648fd9ed801e8d8d830ce6c",
+      "after": "106fc260ce126b10b4daba67a5ceaaad8cf5a51f7cf702847f8dfbf648d0d3ff",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 90,
+          "restore": ""
+        },
+        {
+          "offset": 1129,
+          "remove": 71,
+          "restore": "import {selectOrdinarySignedDistribution,type OrdinaryHostWakeProvider} from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 1819,
+          "remove": 0,
+          "restore": "const currentWitness = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w\n JOIN native_paired_transport_originals p ON p.credential_id=w.credential_id AND p.operation_id=w.transport_operation_id\n JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash\n JOIN host_wake_ordinary_counters c ON c.apple_key_sha256=p.apple_key_sha256 AND c.counter=w.assertion_counter AND c.claim_id=w.claim_id\n WHERE t.disabled=0 AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND p.credential_id=? AND p.credential_hash=?\n AND p.ha_install_id=? AND w.transport_operation_id=? AND w.operation_id=? AND w.paired_transport_sha256=?\n AND w.original_json=? AND w.assertion_counter=? AND w.state='verified' AND w.expires_at_ms>${sqlNow}\n AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions WHERE signed_receipt_sha256=? AND retired=0))`;\n"
+        },
+        {
+          "offset": 2708,
+          "remove": 72,
+          "restore": "type Distribution = Awaited<ReturnType<typeof selectOrdinarySignedDistribution>>;\n"
+        },
+        {
+          "offset": 7557,
+          "remove": 949,
+          "restore": " current:() => boolean, providers:Providers, now = Date.now) {\n"
+        },
+        {
+          "offset": 9997,
+          "remove": 100,
+          "restore": "   const distribution = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));\n"
+        }
+      ]
+    },
+    "src/host-wake-receiving/ordinary-wake.ts": {
+      "before": "2bc7b5b80bdd551d283b2785d19b7353e5211ffce2fd8bf5fb14e6b22e592127",
+      "after": "4cc141fb5237195cda8b7c3ff53e72b8af9a659ae2af6ffd25eea47c05317788",
+      "revert": [
+        {
+          "offset": 0,
+          "remove": 165,
+          "restore": ""
+        },
+        {
+          "offset": 1022,
+          "remove": 70,
+          "restore": "import {selectOrdinaryProviderFamily,selectOrdinarySignedDistribution} from \"./ordinary-distribution\";\n"
+        },
+        {
+          "offset": 2266,
+          "remove": 0,
+          "restore": "const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r\n ON r.credential_id=a.credential_id AND r.role_operation_id=a.role_operation_id\n JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.operation_id=r.transport_operation_id\n JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash\n JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256\n WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation\n AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0\n AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND d.retired=0\n AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}\n AND a.paired_origin_challenge_id IS NOT NULL\n AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w\n  WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id\n  AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;\n\n"
+        },
+        {
+          "offset": 3246,
+          "remove": 2118,
+          "restore": " encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {\n"
+        },
+        {
+          "offset": 10053,
+          "remove": 182,
+          "restore": "   const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now));\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-dispatch-support.ts": {
+      "before": "99acd0459617040905d4ae79ebeeefb4c71a19f1f0b74eef08bef568aa8238d5",
+      "after": "112a99a70063b907dda4dc625eb95457301c4d09b04e36ee04923fd2d1aac11d",
+      "revert": [
+        {
+          "offset": 3533,
+          "remove": 62,
+          "restore": ""
+        }
+      ]
+    },
+    "src/live-activity/ordinary-end.ts": {
+      "before": "654e783baa4bad89e0ae35f8daeffb4fdda8377e61c117a29bd287ac1d6b3e07",
+      "after": "62887f32ccba34e1fa3985ac86438acbd47ad5bf5e436d4dd8d4c896b1195e2b",
+      "revert": [
+        {
+          "offset": 11490,
+          "remove": 0,
+          "restore": "   const terminalSecond=Math.floor(guard()/1000);\n   const body=endBody(retainedTarget.attributes_utf8_b64u,terminalSecond*1000,pending.deadline_ms,guard());\n"
+        },
+        {
+          "offset": 11733,
+          "remove": 2301,
+          "restore": "   guard();\n   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_activity_end_attempts SET state='dispatch_started',claim_id=?\n    WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow} AND ${once}\n    AND NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${targetScope} AND consent_generation=?\n     AND state<>'pending' AND (source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))\n    AND EXISTS(SELECT 1 ${retained(authority)} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?\n     AND a.token_nonce=? AND r.role_core_public_key_spki_b64=?)`)\n    .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...target,value.consent_generation,terminalSecond,\n     ...identity,retainedTarget.original_json,retainedTarget.distribution_receipt_sha256,\n     retainedTarget.token_ciphertext,retainedTarget.token_nonce,retainedTarget.role_core_public_key_spki_b64).run());\n   need(mark.meta.changes===1);\n"
+        }
+      ]
+    },
+    "src/live-activity/ordinary-update.ts": {
+      "before": "a808b0c4829ac45745f8068954e63be10f846dcf6ca11ff0a693f4f1dcec7ba3",
+      "after": "43597ae2024c833bb177198abd467ea9d10c1918da6822a965773359568ddde0",
+      "revert": [
+        {
+          "offset": 22432,
+          "remove": 363,
+          "restore": "   if (isInvalidTokenReason(status,reason)) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?\n"
+        }
+      ]
+    }
+  },
+  "source_additions": {
+    "src/host-wake-receiving/ordinary-cover-distribution.ts": "38a26622538a9a6849b5f3a92378f96d0dd5d8b2e9acf824c02af2d17b6317a4",
+    "src/watch-lifecycle/owned-moment-channel.ts": "71acff6e223fae585d20e99f21e18ddfc1ce63194246a77eebdf0adc08adb6f5"
+  },
+  "reference_changes": {
+    "qualification/watch-moment/restore/native-channel.case.ts": {
+      "before": "bf5e9829dd39e95d32fe5d25296cd569714aa9b7ef62c76342e9c01ec577dc7b",
+      "after": "21e827d5e2e896f23493df87e5558350017d89e39fb62fe789144a6ad3546f31",
+      "revert": [
+        {
+          "offset": 30493,
+          "remove": 104,
+          "restore": "     const {state:_,expires_at_ms:__,...query}=await register.json<Record<string,unknown>>();\n"
+        },
+        {
+          "offset": 31758,
+          "remove": 154,
+          "restore": "     expect(await accepted.json()).toMatchObject({state:\"provider_accepted\"});\n"
+        },
+        {
+          "offset": 32321,
+          "remove": 146,
+          "restore": ""
+        },
+        {
+          "offset": 53287,
+          "remove": 2114,
+          "restore": ""
+        },
+        {
+          "offset": 72353,
+          "remove": 68,
+          "restore": "    transport_expires_at_ms:challenge.deadline_ms,retry_at_ms:null});\n"
+        },
+        {
+          "offset": 72810,
+          "remove": 113,
+          "restore": ""
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "539f874a30691bd62a9b16aa55572d654e1a2c89557542dbe98e7474c75c9c3a",
+      "after": "c1a2f012c3ccbd9b8c3a2157e43a17489bc2ef76ff00ce57ca5e6ffce7548309",
+      "revert": [
+        {
+          "offset": 18779,
+          "remove": 593,
+          "restore": ""
+        },
+        {
+          "offset": 51966,
+          "remove": 107,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 52501,
+          "remove": 947,
+          "restore": ""
+        },
+        {
+          "offset": 56989,
+          "remove": 1027,
+          "restore": ""
+        },
+        {
+          "offset": 64667,
+          "remove": 73,
+          "restore": ""
+        },
+        {
+          "offset": 65711,
+          "remove": 706,
+          "restore": ""
+        },
+        {
+          "offset": 111829,
+          "remove": 73,
+          "restore": ""
+        }
+      ]
+    },
+    "test/ordinary-activitykit-target.spec.ts": {
+      "before": "c8f6d50e136359fe8fef99c2c7b995d15832cf4bee3a8ec7d91615cb049d2f94",
+      "after": "9aafb7f68d56cce4e9e78d87eccf2e00f298055c928fd096eb77c5c7479e53b8",
+      "revert": [
+        {
+          "offset": 17087,
+          "remove": 477,
+          "restore": ""
+        },
+        {
+          "offset": 24119,
+          "remove": 53,
+          "restore": ""
+        },
+        {
+          "offset": 30175,
+          "remove": 227,
+          "restore": "   expect((await dispatch(\"\",permitted))?.status).toBe(503);\n"
+        },
+        {
+          "offset": 30637,
+          "remove": 77,
+          "restore": "  expect(deliveries).toHaveLength(1);\n  deliveries.pop();\n"
+        },
+        {
+          "offset": 30717,
+          "remove": 524,
+          "restore": " const outcomes=(await Promise.all([dispatch(\"\",permitted),dispatch(\"\",permitted)])).map(response=>response?.status);\n"
+        },
+        {
+          "offset": 31878,
+          "remove": 79,
+          "restore": ""
+        }
+      ]
+    },
+    "test/ordinary-activitykit-update-runtime.spec.ts": {
+      "before": "44651282818aefe8b05d27add2f93d021c82b989fc402470b6c72ed6e74ecd89",
+      "after": "6ac248d03772d2465aa3e0a573f336c4d47227cfd93e9fc656ceb2eb62693516",
+      "revert": [
+        {
+          "offset": 16213,
+          "remove": 386,
+          "restore": " expect(await env.DB.prepare(\"SELECT 1 FROM ordinary_activity_targets WHERE credential_id=?\").bind(credential.id).first()).toBeNull();\n"
+        }
+      ]
+    }
+  },
+  "reference_additions": {
+    "qualification/cross-runtime/run-current.sh": "8672f44de443d45e430f6472dbb99bead4eb9692b5b741f16ccdcc7b50069924",
+    "qualification/cross-runtime/run-watch-positive.sh": "7cf384bc2d83e1008f0d107841d9adb3d966efce85692bdc59d7c11230b92df8",
+    "test/ordinary-host-wake-witness.spec.ts": "a8ae445bbb994d2e13e6bffdeda00f4b029f88e0ee5faaf9dddb2c0045aa08c7"
+  },
+  "effective_source_map_sha256": "41d115e8afbe272be01c202c5d0031b1d8f46d3597cdc22ebc17ce024bf2e995"
+}

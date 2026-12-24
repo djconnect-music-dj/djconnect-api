@@ -1,3 +1,7 @@
+import {currentDistribution,selectWakeDistribution} from "../src/host-wake-receiving/ordinary-cover-distribution";
+import activitySchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import projectSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
+import {createProtectedProjectReleaseIntake} from "../src/native-push/project-release-catalog";
 import cbor from "cbor";
 import * as pki from "pkijs";
 import {createExecutionContext,env} from "cloudflare:test";
@@ -109,12 +113,12 @@ async function makeProof(source = original("ordinary-original"), options: {
 
 describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or provider effect", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,originSchema])
+  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,originSchema,activitySchema,projectSchema])
    for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
  });
  beforeEach(async () => {
-  for (const table of ["ordinary_host_wake_attempts","ordinary_host_wake_targets","ordinary_host_wake_origin_challenges","ordinary_host_wake_origin_counters","ordinary_host_wake_role_jobs","ordinary_host_wake_enrollment_offers","ordinary_host_wake_distributions","host_wake_ordinary_withdrawals","host_wake_ordinary_counters","host_wake_ordinary_witnesses",
+  for (const table of ["ordinary_activity_targets","ordinary_activity_roles","apple_project_push_releases","ordinary_host_wake_attempts","ordinary_host_wake_targets","ordinary_host_wake_origin_challenges","ordinary_host_wake_origin_counters","ordinary_host_wake_role_jobs","ordinary_host_wake_enrollment_offers","ordinary_host_wake_distributions","host_wake_ordinary_withdrawals","host_wake_ordinary_counters","host_wake_ordinary_witnesses",
    "native_paired_transport_originals","install_tokens"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
   credential = await issueInstallToken(env.DB,{ha_install_id:installation});
   core = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
@@ -296,22 +300,80 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(await env.DB.prepare("SELECT count(*) AS n FROM ordinary_host_wake_enrollment_offers").first()).toEqual({n:1});
  });
 
- it.each([false,true])("registers an encrypted token once, with retained-session binding %s",async retainSession => {
+ it.each([[false,false,"ipados"],[true,false,"ipados"],[true,true,"ipados"],[true,true,"ios"]] as const)("registers a single encrypted token: retained %s, project %s on %s",async (retainSession,project,platform) => {
   await pair();
-  const enrolling = original("role-original");
+  const enrolling = {...original("role-original"),platform};
   expect((await post("confirm",await makeProof(enrolling))).status).toBe(200);
   const release = {schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
    signed_bundle_build:"90101",signed_team_id:"ZEML4LPXH4",candidate_sha:"d".repeat(40),signed_artifact_sha256:"e".repeat(64),
    distribution:"development",aps_environment_entitlement:"development",app_attest_environment_entitlement:"development",device_families:[1,2]};
   const signedRelease = canonical(release);
   const distributionDigest = await sha256Hex(signedRelease);
-  await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
+  const pin="b".repeat(64);
+  if(project) {
+   const profile="ios_internal";
+   const descriptor={
+    schema_version:1,kind:"apple_project_push_release_v1",profile,platform,bundle_id:release.signed_bundle_id,
+    team_id:release.signed_team_id,build:release.signed_bundle_build,source_sha:release.candidate_sha,
+    signed_artifact_sha256:release.signed_artifact_sha256,signed_executable_sha256:"6".repeat(64),
+    artifact_format:"djconnect-signed-app-tree-v1",distribution:"development",apns_environment:"sandbox",
+    app_attest_environment:"development",app_attest_signing_shape:"development",roles:["ask_dj","live_activity","moments"],
+    activitykit_playback_update_scope:"private_existing_activity_playback_v1",expires_at_ms:Date.now()+240000};
+   const raw=canonical(descriptor);
+   const publisher={repositoryId:1264041589,workflowPath:".github/workflows/fixture",environment:"fixture",profile} as const;
+   const write=createProtectedProjectReleaseIntake(env.DB,publisher,async()=>({...publisher,kind:"verified_apple_project_release_provenance_v1",
+    descriptorDigest:await sha256Hex(raw),sourceSha:descriptor.source_sha,signedArtifactSha256:descriptor.signed_artifact_sha256,
+    signedExecutableSha256:descriptor.signed_executable_sha256,extensionExecutableSha256:null,workflowArtifactDigest:"c".repeat(64),
+    runId:"764",runAttempt:"1",artifactId:"921"}),pin);
+   const {descriptorDigest}=await write(raw,Uint8Array.of(71),new AbortController().signal);
+   // The neutral installation may predate the current app update.
+   let pairDigest=descriptorDigest;
+   if(platform==="ios") {
+    const earlier={...descriptor,build:"89101",source_sha:"a".repeat(40),signed_artifact_sha256:"7".repeat(64)};
+    const earlierRaw=canonical(earlier);
+    const previous=createProtectedProjectReleaseIntake(env.DB,publisher,async()=>({...publisher,kind:"verified_apple_project_release_provenance_v1",
+     descriptorDigest:await sha256Hex(earlierRaw),sourceSha:earlier.source_sha,signedArtifactSha256:earlier.signed_artifact_sha256,
+     signedExecutableSha256:earlier.signed_executable_sha256,extensionExecutableSha256:null,workflowArtifactDigest:"c".repeat(64),
+     runId:"763",runAttempt:"1",artifactId:"919"}),pin);
+    pairDigest=(await previous(earlierRaw,Uint8Array.of(71),new AbortController().signal)).descriptorDigest;
+   }
+   await env.DB.prepare("UPDATE native_paired_transport_originals SET distribution_receipt_sha256=? WHERE credential_id=?")
+    .bind(pairDigest,credential.id).run();
+   await env.DB.prepare("INSERT INTO ordinary_activity_roles VALUES(?,?,?,?,?,?,?)")
+    .bind(credential.id,transport,await spki(roleCore.publicKey),roleThumbprint,await sha256Hex(await keyId(apple.publicKey)),1,"fixture-role").run();
+   const target={...enrolling,update_scope:descriptor.activitykit_playback_update_scope};
+   await env.DB.prepare("INSERT INTO ordinary_activity_targets VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(credential.id,transport,"activity",crypto.randomUUID(),enrolling.consent_generation,enrolling.session_binding_sha256,
+     "{}",canonical(target),"fixture",descriptorDigest,Date.now()+120000,"sealed","nonce").run();
+  } else await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind("1001","1",release.candidate_sha,release.signed_bundle_id,release.signed_bundle_build,release.signed_team_id,
     "development","sandbox",release.signed_artifact_sha256,distributionDigest,signedRelease,1,1).run();
   const sdk = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
   const sdkID = await keyId(sdk.publicKey);
-  const roleID = "already-attested-native-role";
-  const originalRole = {offer_id:"old-offer",native_key_id_b64:sdkID,host_installation_id:"native-ios-install-fixture",platform:"ipados",
+  if(project) {
+   // Qualify the initial offer and role challenge before exercising retained role reuse below.
+   const pk = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+   const key = base64Encode(await crypto.subtle.exportKey("pkcs8",pk.privateKey));
+   const issuer = createOrdinaryHostWakeIssuer(env.DB,{sandbox:{environment:"sandbox",topic:"dev.djconnect.ios",
+    APNS_KEY_ID:"ABCDEFGHIJ",APNS_TEAM_ID:"ZEML4LPXH4",APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`}},() => true,Date.now,pin);
+   const auth = {authorization:"Bearer " + credential.token,"content-type":"application/json"};
+   const offer = () => issuer(new Request("https://api.djconnect.dev" + ordinaryHostWakeOfferPath,
+    {method:"POST",headers:auth,body:canonical(enrolling)}));
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET token_nonce=''").run();
+   expect((await offer())?.status).toBe(503);
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET token_nonce='nonce'").run();
+   const accepted=(await offer())!;
+   expect(accepted.status).toBe(200);
+   const {offer_id}=await accepted.json<{offer_id:string}>();
+   const nativeRole = createOrdinaryNativeRoleHttp(env.DB,() => true,Date.now,async()=>{throw new Error("no network");},pin);
+   const role = await nativeRole(new Request("https://api.djconnect.dev" + ordinaryNativeRolePrefix + "challenge",
+    {method:"POST",headers:auth,body:canonical({version:1,offer_id,role_operation_id:"initial-role-op",current_witness:enrolling,
+     native_key_id_b64:sdkID,host_installation_id:"native-ios-install-fixture"})}));
+   expect(role?.status).toBe(200);
+   await env.DB.prepare("DELETE FROM ordinary_host_wake_role_jobs WHERE role_operation_id='initial-role-op'").run();
+  }
+  const roleID = crypto.randomUUID();
+  const originalRole = {offer_id:crypto.randomUUID(),native_key_id_b64:sdkID,host_installation_id:crypto.randomUUID(),platform,
    apns_environment:"sandbox",host_bundle_id:"dev.djconnect.ios",signed_bundle_build:"89101",
    signed_environment_receipt_sha256:"c".repeat(64)};
   const roleReceipt = {version:1,state:"verified",offer_id:originalRole.offer_id,role_operation_id:roleID,
@@ -332,11 +394,11 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
     await spki(sdk.publicKey),before+60_000,await spki(roleCore.publicKey),canonical(roleReceipt)).run();
   // Role verification spends the next neutral counter before the target flow.
   await env.DB.prepare("UPDATE host_wake_ordinary_counters SET counter=2,claim_id='verified-role-claim'").run();
-  const witness = {...original("target-successor"),expires_at_ms:enrolling.expires_at_ms};
+  const witness = {...original("target-successor"),platform,expires_at_ms:enrolling.expires_at_ms};
   const token = "11".repeat(32);
   const native = {version:NATIVE_VERSION,core_purpose_id:"purpose-current",operation_id:crypto.randomUUID(),generation:"one",revision:1,
    token_role:"host_app_wake",target:{host_bundle_id:"dev.djconnect.ios",installation_id:originalRole.host_installation_id},
-   platform:"ipados",apns_environment:"sandbox",native_key_id_b64:sdkID,native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),
+   platform,apns_environment:"sandbox",native_key_id_b64:sdkID,native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),
    original_wake_issued_at_ms:before,original_wake_expires_at_ms:before+60_000,original_display_expires_at_ms:before+120_000,
    paired_subject_binding_sha256:"1".repeat(64),owner_binding:"2".repeat(64),device_binding:"3".repeat(64),source_binding:"4".repeat(64),
    selected_ha_origin_sha256:"5".repeat(64),identity_policy_sha256:"6".repeat(64),deployment_policy_sha256:"7".repeat(64)};
@@ -349,7 +411,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   };
   const providerKey=await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
   const pem=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
-  const selected={...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
+  const selected={...env,...(project?{PROJECT_RELEASE_CATALOG_AUTHORITY:pin}:{}),NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
    ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY:encryption,ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID:"ABCDEFGHIJ",
    ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`};
   const send = (action:string,value:unknown,bindings:Env=selected)=>worker.fetch(
@@ -368,6 +430,25 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect((await sendOrigin("challenge",{current_witness:enrolling,original:{...pairedOrigin,
    expires_at_ms:enrolling.expires_at_ms}})).status).toBe(503);
   expect((await post("confirm",await makeProof(witness,{counter:3}))).status).toBe(200);
+  if(project) {
+   const projection=await selectWakeDistribution(env.DB,{original:witness,assertedBundleVersion:"90101",expiresAt:witness.expires_at_ms},
+    Date.now,new AbortController().signal,pin);
+   const qualified=await env.DB.prepare(`SELECT ${currentDistribution(pin)} AS admitted FROM native_paired_transport_originals p
+    JOIN host_wake_ordinary_witnesses w ON w.credential_id=p.credential_id WHERE w.operation_id=?`)
+    .bind(projection.signedEnvironmentReceiptSha256,witness.operation_id).first();
+   expect(qualified).toEqual({admitted:1});
+   if(platform==="ios") {
+    await env.DB.prepare("UPDATE apple_project_push_releases SET retired=1 WHERE build='89101'").run();
+    expect((await sendOrigin("challenge",{})).status).toBe(503);
+    await env.DB.prepare("UPDATE apple_project_push_releases SET retired=0 WHERE build='89101'").run();
+   }
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET session_binding_sha256='another'").run();
+   expect((await sendOrigin("challenge",{})).status).toBe(503);
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET session_binding_sha256=?").bind(witness.session_binding_sha256).run();
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET consent_generation='old'").run();
+   expect((await sendOrigin("challenge",{})).status).toBe(503);
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET consent_generation=?").bind(witness.consent_generation).run();
+  }
   const issued = await sendOrigin("challenge",{});
   expect(issued.status).toBe(200);
   const originChallenge = await issued.json<OrdinaryOriginChallenge>();
@@ -435,12 +516,12 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect((await wakeCall("challenge",{},env)).status).toBe(503);
   expect((await wakeCall("challenge",{}, {...env,NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
    ORDINARY_ACTIVITYKIT_SANDBOX_APNS_PRIVATE_KEY:selected.ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY})).status).toBe(503);
-  async function wakeProof(operation:string) {
-   const command={version:WAKE_VERSION,purpose_id:native.core_purpose_id,operation_id:operation,generation:native.generation,
+  async function wakeProof(operation:string, active=witness, purpose=native.core_purpose_id) {
+   const command={version:WAKE_VERSION,purpose_id:purpose,operation_id:operation,generation:native.generation,
     revision:native.revision,event:"direct_rich_refresh" as const};
    const commandDigest=await sha256Hex(canonical(["DJC-HOST-WAKE-API-REQUEST-V1","POST",SERVER_PREFIX+"wake",command]));
    const nonce=(await wakeCall("challenge",{version:1,role_operation_id:roleID,wake_operation_id:operation,
-    session_binding_sha256:witness.session_binding_sha256,wake_request_sha256:commandDigest}))!;
+    session_binding_sha256:active.session_binding_sha256,wake_request_sha256:commandDigest}))!;
    expect(nonce.status).toBe(200);
    const scoped=await nonce.json() as {wake_request_sha256:string};
    return {...scoped,command,role_core_signature_b64url:base64Url(
@@ -457,6 +538,13 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(observations).toHaveLength(0);
   await env.DB.prepare("UPDATE ordinary_host_wake_targets SET paired_origin_challenge_id=?")
    .bind(originChallenge.challenge_id).run();
+  if(project) {
+   const retired=await wakeProof("revoked-before-dispatch");
+   await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities VALUES (?)").bind(pin).run();
+   expect((await wakeCall("dispatch",retired)).status).toBe(503);
+   expect(observations).toHaveLength(0);
+   await env.DB.prepare("DELETE FROM apple_project_push_release_revoked_authorities WHERE authority=?").bind(pin).run();
+  }
   const wakeRequest=await wakeProof("single-ordinary-wake");
   expect((await wakeCall("dispatch",{...wakeRequest,command:{...wakeRequest.command,generation:"wrong"}}))?.status).toBe(503);
   if (retainSession) {
@@ -481,13 +569,93 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
     .bind(challenge.lease_expires_at_ms!).run();
   }
   const withdrawnProof=await wakeProof("withdrawn-ordinary-wake");
+  if(project) {
+   // A second session needs fresh proof by the same two device keys. No new
+   // attestation, key rotation, target inheritance or native evidence extension.
+   const next={...original("session-b"),platform,consent_generation:"session-b-consent",
+    session_binding_sha256:"6".repeat(64),original_authorize_request_sha256:"7".repeat(64)};
+   await env.DB.prepare("UPDATE ordinary_activity_targets SET session_binding_sha256=?,consent_generation=?,original_json=json_set(original_json,'$.original_authorize_request_sha256',?)")
+    .bind(next.session_binding_sha256,next.consent_generation,next.original_authorize_request_sha256).run();
+   // The current pair outlives the previous receipt. Never reset its highest assertion.
+   await env.DB.prepare("UPDATE host_wake_ordinary_counters SET expires_at_ms=1").run();
+   expect((await post("confirm",await makeProof({...next,operation_id:crypto.randomUUID()},{counter:3}))).status).toBe(403);
+   expect((await post("confirm",await makeProof(next,{counter:8}))).status).toBe(200);
+   expect(await env.DB.prepare("SELECT c.counter,c.expires_at_ms=p.evidence_expires_at_ms AS fresh FROM host_wake_ordinary_counters c JOIN native_paired_transport_originals p ON c.apple_key_sha256=p.apple_key_sha256").first()).toEqual({counter:8,fresh:1});
+   const request=(path:string,value:unknown)=>worker.fetch(new Request("https://api.djconnect.dev"+path,{
+    method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical(value),
+   }),selected,createExecutionContext());
+   const nextOffer=await request(ordinaryHostWakeOfferPath,next);
+   expect(nextOffer.status).toBe(200);
+   const {offer_id}=await nextOffer.json<{offer_id:string}>();
+   const renew={version:1,offer_id,current_witness:next,resume:true,selected_ha_origin_sha256:native.selected_ha_origin_sha256,
+    native_key_id_b64:sdkID,host_installation_id:originalRole.host_installation_id};
+   const begin=(value:unknown)=>request(ordinaryNativeRolePrefix+"challenge",value);
+   expect((await begin({...renew,host_installation_id:"another"})).status).toBe(503);
+   expect((await begin({...renew,native_key_id_b64:await keyId(apple.publicKey)})).status).toBe(503);
+   expect((await begin({...renew,role_operation_id:"caller-supplied"})).status).toBe(503);
+   const fresh=await begin(renew);
+   expect(fresh.status).toBe(200);
+   const rebind=await fresh.json<Record<string,unknown>>();
+   expect(rebind).toMatchObject({resume:true,role_operation_id:roleID,selected_ha_origin_sha256:native.selected_ha_origin_sha256});
+   const signed=ordinaryNativeRoleSigningBytes(rebind,next);
+   expect(new TextDecoder().decode(signed)).toContain("DJC-HOST-WAKE-ORDINARY-NATIVE-ROLE-RESUME-V1");
+   const completion={version:1,offer_id,role_operation_id:roleID,current_witness:next,
+    core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,signed)),
+    neutral_apple_proof:{key_id_b64:await keyId(apple.publicKey),public_key_spki_b64:await spki(apple.publicKey),
+     assertion_b64:await appAttestAssertion(apple,signed,9,"90101")},
+    native_assertion_b64:await appAttestAssertion(sdk,signed,2,"90101")};
+   const finish=(value:unknown)=>request(ordinaryNativeRolePrefix+"complete",value);
+   expect((await finish({...completion,native_attestation_b64:"ambiguous"})).status).toBe(503);
+   expect((await finish({...completion,role_operation_id:"other"})).status).toBe(503);
+   const completed=await Promise.all([finish(completion),finish(completion)]);
+   expect(completed.map(r=>r.status).sort()).toEqual([200,503]);
+   expect(await completed.find(r=>r.ok)!.json()).toMatchObject({state:"verified",role_operation_id:roleID,
+    consent_generation:next.consent_generation,session_binding_sha256:next.session_binding_sha256});
+   expect(await env.DB.prepare("SELECT native_assertion_counter,native_evidence_expires_at_ms FROM ordinary_host_wake_role_jobs WHERE state='verified'").first())
+    .toEqual({native_assertion_counter:2,native_evidence_expires_at_ms:before+60_000});
+   expect(await env.DB.prepare("SELECT state,token_nonce,token_ciphertext FROM ordinary_host_wake_targets").first())
+    .toEqual({state:"withdrawn",token_nonce:null,token_ciphertext:null});
+   expect((await finish(completion)).status).toBe(503);
+   expect((await wakeCall("dispatch",withdrawnProof)).status).toBe(503);
+   const successor={...next,operation_id:crypto.randomUUID(),issued_at_ms:Date.now()};
+   expect((await post("confirm",await makeProof(successor,{counter:10}))).status).toBe(200);
+   const newOrigin={...pairedOrigin,session_binding_sha256:next.session_binding_sha256,consent_generation:next.consent_generation,
+    original_authorize_request_sha256:next.original_authorize_request_sha256,issued_at_ms:Date.now(),expires_at_ms:next.expires_at_ms};
+   const context={original:newOrigin,current_witness:successor};
+   expect((await sendOrigin("challenge",{...context,original:{...newOrigin,selected_ha_origin_sha256:"f".repeat(64)}})).status).toBe(503);
+   const freshOrigin=await sendOrigin("challenge",context);
+   expect(freshOrigin.status).toBe(200);
+   const nonce=await freshOrigin.json<OrdinaryOriginChallenge>();
+   const signedOrigin=ordinaryOriginSigningBytes(nonce,newOrigin);
+   expect((await sendOrigin("confirm",{...context,challenge:nonce,
+    core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,signedOrigin)),
+    apple_proof:{key_id_b64:await keyId(apple.publicKey),public_key_spki_b64:await spki(apple.publicKey),
+     assertion_b64:await appAttestAssertion(apple,signedOrigin,11,"90101")}})).status).toBe(200);
+   const secondPolicy=await send("policy",{...policyInput,current_witness:successor,origin_challenge_id:nonce.challenge_id});
+   expect(secondPolicy.status).toBe(200);
+   const scope=await secondPolicy.json<typeof derived>();
+   const secondTarget={...native,core_purpose_id:crypto.randomUUID(),operation_id:crypto.randomUUID(),
+    identity_policy_sha256:scope.identity_policy_sha256,deployment_policy_sha256:scope.deployment_policy_sha256};
+   const secondInput={...input,native_original:secondTarget,current_witness:successor};
+   const secondChallenge=await send("challenge",secondInput);
+   expect(secondChallenge.status).toBe(200);
+   const nextChallenge=await secondChallenge.json<{challenge_id:string}>();
+   const nextTranscript=ordinaryTargetSigningBytes(nextChallenge,secondTarget,successor);
+   expect((await send("confirm",{...secondInput,challenge_id:nextChallenge.challenge_id,
+    command:{...command,purpose_id:secondTarget.core_purpose_id,operation_id:secondTarget.operation_id},
+    core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,nextTranscript)),
+    native_assertion_b64:await appAttestAssertion(sdk,nextTranscript,3,"90101")})).status).toBe(200);
+   const final=await wakeProof("renewed-session",successor,secondTarget.core_purpose_id);
+   expect((await wakeCall("dispatch",final)).status).toBe(200);
+   expect((await wakeCall("dispatch",final)).status).toBe(503);
+  }
   const withdrawn=await worker.fetch(new Request("https://api.djconnect.dev"+ordinaryHostWakeWitnessPrefix+"withdraw",{
    method:"POST",headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},
    body:canonical({version:1,transport_operation_id:transport,consent_generation:generation}),
   }),selected,createExecutionContext());
   expect(withdrawn.status).toBe(200);
   expect((await wakeCall("dispatch",withdrawnProof))?.status).toBe(503);
-  expect(observations).toHaveLength(1);
+  expect(observations).toHaveLength(project?2:1);
  });
 
  it("requires paired Core possession solely for first Host Wake issuance",async () => {

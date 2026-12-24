@@ -1,3 +1,5 @@
+import {selectWakeDistribution,currentCover} from "./ordinary-cover-distribution";
+import {activityDistributions} from "../live-activity/ordinary-dispatch-support";
 import { rejectRedirect } from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
@@ -10,7 +12,7 @@ import {SERVER_PREFIX} from "../../coordinator/host-app-wake-receiving/server-wi
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
 import {TARGET_REQUEST_HASH_HEADER} from "../../coordinator/host-app-wake-receiving/target-transport";
 import {decodeNativeOriginal} from "../../coordinator/host-app-wake-receiving/wire";
-import {selectOrdinaryProviderFamily,selectOrdinarySignedDistribution} from "./ordinary-distribution";
+import {selectOrdinaryProviderFamily} from "./ordinary-distribution";
 import {ordinaryTargetAAD} from "./ordinary-target";
 import type {OrdinaryHostWakeProvider as ProviderFamily} from "./ordinary-runtime";
 
@@ -25,20 +27,6 @@ const roleSQL=`FROM ordinary_host_wake_role_jobs r
  WHERE r.credential_id=? AND r.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
   AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
   AND p.evidence_expires_at_ms>${sqlNow}`;
-const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r
- ON r.credential_id=a.credential_id AND r.role_operation_id=a.role_operation_id
- JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.operation_id=r.transport_operation_id
- JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
- JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
- WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
- AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
- AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND d.retired=0
- AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}
- AND a.paired_origin_challenge_id IS NOT NULL
- AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
-  WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
-  AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;
-
 type Realm="sandbox"|"production";
 interface Role {native_evidence_expires_at_ms:number;evidence_expires_at_ms:number;role_core_public_key_spki_b64:string}
 interface Target {
@@ -56,7 +44,25 @@ export function ordinaryOutboundWakeSigningBytes(challenge:unknown,command:Input
 /** Complementary content-free app background wake. It never uses an ActivityKit
  * token, starts an Activity, or carries a Session state through APNs. */
 export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<Partial<Record<Realm,ProviderFamily>>>,
- encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {
+ encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now, catalog?:string) {
+ const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r
+ ON r.credential_id=a.credential_id AND r.role_operation_id=a.role_operation_id
+ JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.operation_id=r.transport_operation_id
+ JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
+ JOIN ${activityDistributions(catalog)} d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
+ WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
+ AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
+ AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND ${currentCover(catalog,"a.witness_json")}
+ AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}
+ AND a.paired_origin_challenge_id IS NOT NULL
+ AND json_extract(a.witness_json,'$.session_binding_sha256')=json_extract(r.role_receipt_json,'$.session_binding_sha256')
+ AND json_extract(a.witness_json,'$.consent_generation')=json_extract(r.role_receipt_json,'$.consent_generation')
+ AND json_extract(a.witness_json,'$.original_authorize_request_sha256')=json_extract(r.role_receipt_json,'$.original_authorize_request_sha256')
+ AND (json_extract(r.challenge_json,'$.resume') IS NULL OR
+  json_extract(r.challenge_json,'$.selected_ha_origin_sha256')=json_extract(a.original_json,'$.selected_ha_origin_sha256'))
+ AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
+  WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
+  AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;
  return async(request:Request):Promise<Response|undefined>=>{
   const path=new URL(request.url).pathname;
   if (!path.startsWith(ordinaryWakePrefix)) return undefined;
@@ -114,7 +120,7 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    need(original.core_purpose_id===command.purpose_id && original.generation===command.generation && original.revision===command.revision);
    const expires=Math.min(pending.deadline_ms,original.original_wake_expires_at_ms,original.original_display_expires_at_ms,
     target.lease_expires_at_ms ?? original.original_wake_expires_at_ms);
-   const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now));
+   const release=await w.run(()=>selectWakeDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now,w.signal,catalog,target.distribution_receipt_sha256));
    need(release.signedEnvironmentReceiptSha256===target.distribution_receipt_sha256 && original.target.host_bundle_id===release.bundle);
    const selected=providers[release.environment];
    need(selected);

@@ -341,7 +341,7 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
      appleMode="rejected";expect((await enrollment("native_register",proof)).status).toBe(403);
      appleMode="good";
      const register=await enrollment("native_register",proof);expect(register.status).toBe(200);
-     const {state:_,expires_at_ms:__,...query}=await register.json<Record<string,unknown>>();
+     const {state:_,expires_at_ms:nativeExpiry,...query}=await register.json<Record<string,unknown>>();
      expect((await enrollment("native_status",query)).status).toBe(200);
      expect((await snapshot())?.payload.first_key_sha256).toMatch(/^[a-f0-9]{64}$/);
      expect((await publication("publication_challenge",{...event,ha_install_id:"another-installation"})).status).toBe(403);
@@ -354,12 +354,13 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
      const signature=base64Url(await crypto.subtle.sign(signatureAlgorithm,core.privateKey,frame));
      const command={event,challenge:ch.challenge,signature};
      const accepted=await publication("publication_dispatch",command);expect(accepted.status).toBe(200);
-     expect(await accepted.json()).toMatchObject({state:"provider_accepted"});
+     expect(await accepted.json()).toMatchObject({state:"provider_accepted",transport_expires_at_ms:Math.min(event.expires_at_ms,Number(nativeExpiry))});
      expect(providerFetch).toHaveBeenCalledOnce();
      const [target,init]=providerFetch.mock.calls[0]!;
      expect(new URL(String(target)).origin).toBe(realm==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com");
      expect(new Headers(init?.headers).get("apns-topic")).toBe("dev.djconnect.ios.watch");
      expect(new Headers(init?.headers).get("apns-push-type")).toBe("alert");
+     expect(new Headers(init?.headers).get("apns-expiration")).toBe(String(Math.floor(Math.min(event.expires_at_ms,Number(nativeExpiry))/1000)));
      expect((await publication("publication_dispatch",command)).status).toBe(403);
      revokeWhenSigning=true;expect(await snapshot()).toBeNull();
      expect(await snapshot()).toBeNull();
@@ -615,6 +616,36 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
     const publicationSignature=base64Url(await crypto.subtle.sign(signatureAlgorithm,core.privateKey,publicationFrame));
     expect(await channel.dispatch({event,challenge:publication.challenge,signature:publicationSignature},signal)).toMatchObject({state:"provider_accepted"});
     expect(providerFetch).toHaveBeenCalledOnce();
+    // A provider retry may fall outside the first challenge, but must
+    // retain the same event, native receipt deadline and registration.
+    let at=Date.now();
+    const retryEvent={...event,event_id:"protected-retry",moment_id:"retry-moment",expires_at_ms:now+120_000};
+    const retryOwner=createOwnedWatchMomentChannel({env:appEnv,actor:ctx,namespace:ns,scope,nativeReceipts:readFresh(),
+     assertAuthorityCurrent(){},now:()=>at},providerFetch);
+    async function authorizeRetry(){
+     const issued=await retryOwner.challenge(retryEvent,signal);
+     const bytes=momentProducerTranscript(issued.audience,issued.event_sha256,issued.challenge,"send",issued.deadline_ms);
+     const signature=base64Url(await crypto.subtle.sign(signatureAlgorithm,core.privateKey,bytes));
+     return {event:retryEvent,challenge:issued.challenge,signature};
+    }
+    const first=await authorizeRetry();
+    providerFetch.mockResolvedValueOnce(new Response("{}",{status:503,headers:{"retry-after":"6"}}));
+    expect(await retryOwner.dispatch(first,signal)).toMatchObject({state:"retryable",provider_status:503,
+     transport_expires_at_ms:now+45_000,retry_at_ms:at+6_000});
+    const expired=await authorizeRetry();
+    at+=6_000;
+    await expect(retryOwner.dispatch(expired,signal)).rejects.toThrow("watch_moment_owner_unavailable");
+    expect(providerFetch).toHaveBeenCalledTimes(2);
+    const fresh=await authorizeRetry();
+    expect(fresh.challenge).not.toBe(first.challenge);
+    expect(await retryOwner.dispatch(fresh,signal)).toMatchObject({state:"provider_accepted",provider_status:200,
+     transport_expires_at_ms:now+45_000,retry_at_ms:null});
+    expect(await retryOwner.dispatch(await authorizeRetry(),signal)).toMatchObject({state:"provider_accepted"});
+    expect(providerFetch).toHaveBeenCalledTimes(3);
+    for(const [,init] of providerFetch.mock.calls.slice(1)){
+     expect(new Headers(init?.headers).get("apns-expiration")).toBe(String(Math.floor((now+45_000)/1000)));
+     expect(JSON.parse(String(init?.body))).toMatchObject({moment_id:"retry-moment",transport_expires_at_ms:now+45_000});
+    }
     mode="wrong-registry";
     expect(await choose().status(signedStatus,query,signal)).toBeNull();
     mode="matching";
@@ -816,12 +847,13 @@ it.each(["normal-restart","token-rotation-race","issuer-withdrawal","re-pair","e
    expect(fetcher).not.toHaveBeenCalled();
    const delivered=await channel.dispatch({event,challenge:challenge.challenge,signature},signal);
    expect(delivered).toEqual({version:"djc-watch-moment/1",event_id:"watch-event",state:"provider_accepted",provider_status:200,
-    transport_expires_at_ms:challenge.deadline_ms,retry_at_ms:null});
+    transport_expires_at_ms:event.expires_at_ms,retry_at_ms:null});
    await expect(channel.dispatch({event,challenge:challenge.challenge,signature},signal)).rejects.toThrow("watch_moment_owner_unavailable");
    expect(fetcher).toHaveBeenCalledOnce();
    const [url,init]=fetcher.mock.calls[0]!;
    expect(String(url)).toBe("https://api.sandbox.push.apple.com/3/device/"+"e".repeat(64));
    expect(new Headers(init?.headers).get("apns-topic")).toBe(topic);
+   expect(new Headers(init?.headers).get("apns-expiration")).toBe(String(Math.floor(event.expires_at_ms/1000)));
    const alert=JSON.parse(String(init?.body));
    expect(alert).toMatchObject({open_target:"dj_moment",event_id:"watch-event",session_id:"watch-session",moment_id:"watch-moment"});
    expect(alert).not.toHaveProperty("ha_user_hash");

@@ -290,8 +290,8 @@ export function createOrdinaryHostWakeWitnessHttp(db: D1Database, current: () =>
    const [, saved] = await w.run(() => db.batch([
     db.prepare(`INSERT INTO host_wake_ordinary_counters(apple_key_sha256,counter,expires_at_ms,claim_id)
      SELECT ?,?,?,? WHERE ${exactPair} AND ${unwithdrawn} AND ${roleGuard} AND ${own}
-     ON CONFLICT(apple_key_sha256) DO UPDATE SET counter=excluded.counter,claim_id=excluded.claim_id
-     WHERE counter=? AND counter<excluded.counter AND expires_at_ms>${nowSQL}`)
+     ON CONFLICT(apple_key_sha256) DO UPDATE SET counter=excluded.counter,claim_id=excluded.claim_id,expires_at_ms=excluded.expires_at_ms
+     WHERE counter=? AND counter<excluded.counter AND excluded.expires_at_ms>${nowSQL}`)
      .bind(pair.apple_key_sha256,counter,pair.evidence_expires_at_ms,claim,...writeValues,...roleValues,...keys,pairHash,claim,before?.counter??0),
     db.prepare(`UPDATE host_wake_ordinary_witnesses SET state='verified',assertion_counter=?,asserted_bundle_version=?,role_core_public_key_spki_b64=?,expires_at_ms=? WHERE ${keySQL}
      AND paired_transport_sha256=? AND claim_id=? AND state='verifying' AND expires_at_ms>${nowSQL} AND ${exactPair} AND ${unwithdrawn} AND ${roleGuard}
