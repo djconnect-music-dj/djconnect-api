@@ -343,8 +343,8 @@
     "docs/rendezvous/mac-alert-measurement-source-delta-v1.json": "33d380f3e5c7c9d863f5d52ed3597dc1792ebdbedd56f22b94ea7f99e304fd35",
     "qualification/cross-runtime/run-current.sh": "8672f44de443d45e430f6472dbb99bead4eb9692b5b741f16ccdcc7b50069924",
     "qualification/cross-runtime/run-watch-positive.sh": "7cf384bc2d83e1008f0d107841d9adb3d966efce85692bdc59d7c11230b92df8",
-    "test/ordinary-host-wake-witness.spec.ts": "88f3027cfadc0c64063d5c1b3cbbd629fa662e66714bd8718e24e182ece04edc",
-    "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "d21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868",
+    "test/ordinary-host-wake-witness.spec.ts": "0f614aeae705001b9c1b0afc2e8f54c23cc848f071b230ef22e7c71b1f3cb365",
+    "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca"
   },
   "schema_version": 1,
@@ -769,7 +769,7 @@
     "apple_push_retry_source_map_sha256": "53669394b009fdbc2834ff1a0d8f157a511ffb0764e8dcee9c1fa0081ce5911a",
     "mac_alert_measurement_delta_sha256": "33d380f3e5c7c9d863f5d52ed3597dc1792ebdbedd56f22b94ea7f99e304fd35",
     "mac_alert_measurement_source_map_sha256": "cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe",
-    "apple_push_continuity_delta_sha256": "d21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868",
+    "apple_push_continuity_delta_sha256": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6"
   },
   "status": "NOT_AUTHORIZED",

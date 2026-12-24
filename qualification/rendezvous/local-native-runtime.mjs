@@ -1259,7 +1259,7 @@ async function macAlertMeasurementLayer(){
  return delta;
 }
 const applePushContinuityPath='docs/rendezvous/apple-push-continuity-source-delta-v1.json';
-const applePushContinuityPin='d21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868';
+const applePushContinuityPin='c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7';
 const applePushContinuityMap='1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6';
 const applePushContinuityInputs={
  changes:['src/host-wake-receiving/ordinary-issuer.ts','src/host-wake-receiving/ordinary-native-role.ts',

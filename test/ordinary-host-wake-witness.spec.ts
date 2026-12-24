@@ -34,6 +34,18 @@ afterEach(()=>vi.restoreAllMocks());
 
 const signatureAlgorithm = {name:"ECDSA",hash:"SHA-256"};
 const keyAlgorithm = {name:"ECDSA",namedCurve:"P-256"};
+async function signingKeyPair():Promise<CryptoKeyPair> {
+ const key = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+ if (!("privateKey" in key && "publicKey" in key)) throw new Error("Expected an asymmetric test key");
+ return key;
+}
+async function binaryKey(format:"raw"|"spki"|"pkcs8",key:CryptoKey):Promise<ArrayBuffer> {
+ const encoded = await crypto.subtle.exportKey(format,key);
+ if (!(encoded instanceof ArrayBuffer)) throw new Error("Expected a binary test key");
+ return encoded;
+}
+const hexDigest = async (value:Uint8Array<ArrayBuffer>|ArrayBuffer) =>
+ Array.from(await digest(value),byte=>byte.toString(16).padStart(2,"0")).join("");
 const app = "ZEML4LPXH4.dev.djconnect.ios";
 const transport = "paired-transport-original";
 const generation = "consent-generation";
@@ -44,8 +56,8 @@ let roleCore: CryptoKeyPair;
 let roleThumbprint: string;
 let apple: CryptoKeyPair;
 const digest = async (value: Uint8Array<ArrayBuffer> | ArrayBuffer) => new Uint8Array(await crypto.subtle.digest("SHA-256",value));
-const spki = async (key: CryptoKey) => base64Encode(await crypto.subtle.exportKey("spki",key));
-const keyId = async (key: CryptoKey) => base64Encode(await digest(await crypto.subtle.exportKey("raw",key)));
+const spki = async (key: CryptoKey) => base64Encode(await binaryKey("spki",key));
+const keyId = async (key: CryptoKey) => base64Encode(await digest(await binaryKey("raw",key)));
 
 function post(action: string, value: unknown, token = credential.token, db = env.DB) {
  const handler = createOrdinaryHostWakeWitnessHttp(db,() => true);
@@ -63,7 +75,7 @@ const original = (operation: string): Parameters<typeof ordinaryNativeRoleSignin
 
 async function pair(environment = "sandbox", hasReceipt = true) {
  const until = Date.now()+60_000;
- const fingerprint = (await digest(await crypto.subtle.exportKey("spki",core.publicKey))).toHex();
+ const fingerprint = await hexDigest(await binaryKey("spki",core.publicKey));
  const native = {client_type:"ios",apns_environment:environment,core_key_thumbprint:fingerprint,pairing_generation:"pair-generation"};
  const receipt = {version:1,state:"registered",audience:"djconnect-installation-paired-transport",operation_id:transport,
   ha_install_id:installation, install_credential_id:credential.id,evidence_expires_at_ms:until,...native};
@@ -100,6 +112,8 @@ async function makeProof(source = original("ordinary-original"), options: {
  const response = await post("challenge",source);
  expect(response.status).toBe(200);
  const challenge = await response.json();
+ if (!challenge || typeof challenge!=="object" || !("first_role" in challenge) || typeof challenge.first_role!=="boolean")
+  throw new Error("Missing role selection");
  const coreTranscript = ordinaryHostWakeSigningBytes(challenge,source);
  const appleTranscript = ordinaryHostWakeSigningBytes(challenge,options.wrongSession ? {...source,session_binding_sha256:"d".repeat(64)} : source);
  const selected = options.appleKey ?? apple;
@@ -123,10 +137,10 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   for (const table of ["ordinary_activity_targets","ordinary_activity_roles","apple_project_push_releases","ordinary_host_wake_attempts","ordinary_host_wake_targets","ordinary_host_wake_origin_challenges","ordinary_host_wake_origin_counters","ordinary_host_wake_role_jobs","ordinary_host_wake_enrollment_offers","ordinary_host_wake_distributions","host_wake_ordinary_withdrawals","host_wake_ordinary_counters","host_wake_ordinary_witnesses",
    "native_paired_transport_originals","install_tokens"]) await env.DB.prepare(`DELETE FROM ${table}`).run();
   credential = await issueInstallToken(env.DB,{ha_install_id:installation});
-  core = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-  roleCore = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-  roleThumbprint = (await digest(await crypto.subtle.exportKey("spki",roleCore.publicKey))).toHex();
-  apple = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  core = await signingKeyPair();
+  roleCore = await signingKeyPair();
+  roleThumbprint = await hexDigest(await binaryKey("spki",roleCore.publicKey));
+  apple = await signingKeyPair();
  });
 
  it("accepts one exact original with a future signed build, but creates no ready or push role",async () => {
@@ -170,7 +184,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    })))!;
   expect((await send("challenge",{})).status).toBe(503);
 
-  const native = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  const native = await signingKeyPair();
   await env.DB.prepare(`INSERT INTO ordinary_host_wake_role_jobs
    (credential_id,credential_hash,ha_install_id,offer_id,role_operation_id,transport_operation_id,pairing_generation,
     native_key_sha256,consent_json,challenge_json,distribution_receipt_sha256,expires_at_ms,state,
@@ -239,8 +253,8 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   await pair();
   const source = original("ordinary-readiness");
   expect((await post("confirm",await makeProof(source))).status).toBe(200);
-  const providerKey = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-  const pem = base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
+  const providerKey = await signingKeyPair();
+  const pem = base64Encode(await binaryKey("pkcs8",providerKey.privateKey));
   const scope = {sandbox:{environment:"sandbox" as const,topic:"dev.djconnect.ios",APNS_KEY_ID:"ABCDEFGHIJ",APNS_TEAM_ID:"ZEML4LPXH4",
    APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`}};
   const issuer = createOrdinaryHostWakeIssuer(env.DB,scope,() => true);
@@ -277,7 +291,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    new Request("https://api.djconnect.dev" + ordinaryNativeRolePrefix + action, {
     method:"POST", headers:{authorization,"content-type":"application/json"}, body:canonical(value),
    }));
-  const nativeKey = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  const nativeKey = await signingKeyPair();
   if (!("publicKey" in nativeKey)) throw new Error("expected native P256 fixture pair");
   const command = {version:1,offer_id,role_operation_id:"native-role-op",current_witness:source,
    native_key_id_b64:await keyId(nativeKey.publicKey),host_installation_id:"native-ios-install-fixture"};
@@ -422,12 +436,12 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   } else await env.DB.prepare("INSERT INTO ordinary_host_wake_distributions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)")
    .bind("1001","1",release.candidate_sha,release.signed_bundle_id,release.signed_bundle_build,release.signed_team_id,
     "development","sandbox",release.signed_artifact_sha256,distributionDigest,signedRelease,1,1).run();
-  const sdk = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  const sdk = await signingKeyPair();
   const sdkID = await keyId(sdk.publicKey);
   if(project) {
    // Qualify the initial offer and role challenge before exercising retained role reuse below.
-   const pk = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-   const key = base64Encode(await crypto.subtle.exportKey("pkcs8",pk.privateKey));
+   const pk = await signingKeyPair();
+   const key = base64Encode(await binaryKey("pkcs8",pk.privateKey));
    const issuer = createOrdinaryHostWakeIssuer(env.DB,{sandbox:{environment:"sandbox",topic:"dev.djconnect.ios",
     APNS_KEY_ID:"ABCDEFGHIJ",APNS_TEAM_ID:"ZEML4LPXH4",APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${key}\n-----END PRIVATE KEY-----`}},() => true,Date.now,pin);
    const auth = {authorization:"Bearer " + credential.token,"content-type":"application/json"};
@@ -472,7 +486,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   const token = "11".repeat(32);
   const native = {version:NATIVE_VERSION,core_purpose_id:"purpose-current",operation_id:crypto.randomUUID(),generation:"one",revision:1,
    token_role:"host_app_wake",target:{host_bundle_id:"dev.djconnect.ios",installation_id:originalRole.host_installation_id},
-   platform,apns_environment:"sandbox",native_key_id_b64:sdkID,native_token_sha256:(await digest(new Uint8Array(32).fill(17))).toHex(),
+   platform,apns_environment:"sandbox",native_key_id_b64:sdkID,native_token_sha256:await hexDigest(new Uint8Array(32).fill(17)),
    original_wake_issued_at_ms:before,original_wake_expires_at_ms:before+60_000,original_display_expires_at_ms:before+120_000,
    paired_subject_binding_sha256:"1".repeat(64),owner_binding:"2".repeat(64),device_binding:"3".repeat(64),source_binding:"4".repeat(64),
    selected_ha_origin_sha256:"5".repeat(64),identity_policy_sha256:"6".repeat(64),deployment_policy_sha256:"7".repeat(64)};
@@ -483,8 +497,8 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    session_binding_sha256:witness.session_binding_sha256,consent_generation:witness.consent_generation,
    original_authorize_request_sha256:witness.original_authorize_request_sha256,issued_at_ms:Date.now(),expires_at_ms:witness.expires_at_ms,
   };
-  const providerKey=await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
-  const pem=base64Encode(await crypto.subtle.exportKey("pkcs8",providerKey.privateKey));
+  const providerKey=await signingKeyPair();
+  const pem=base64Encode(await binaryKey("pkcs8",providerKey.privateKey));
   const selected={...env,...(project?{PROJECT_RELEASE_CATALOG_AUTHORITY:pin}:{}),NATIVE_PAIRED_TRANSPORT_ENABLED:"1",ORDINARY_HOST_WAKE_ENABLED:"1",
    ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY:encryption,ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID:"ABCDEFGHIJ",
    ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY:`-----BEGIN PRIVATE KEY-----\n${pem}\n-----END PRIVATE KEY-----`};
@@ -835,7 +849,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
 
  it("rejects another real signing key even when the proof repeats the pinned identifier",async () => {
   await pair();
-  const other = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  const other = await signingKeyPair();
   const proof = await makeProof(undefined,{appleKey:other,keyId:await keyId(apple.publicKey)});
   expect((await post("confirm",proof)).status).toBe(503);
   expect(await env.DB.prepare("SELECT count(*) AS n FROM host_wake_ordinary_counters").first()).toEqual({n:0});

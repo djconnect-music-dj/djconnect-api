@@ -4470,7 +4470,7 @@ def mac_alert_measurement_delta():
 
 
 APPLE_PUSH_CONTINUITY_PATH = 'docs/rendezvous/apple-push-continuity-source-delta-v1.json'
-APPLE_PUSH_CONTINUITY_PIN = 'd21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868'
+APPLE_PUSH_CONTINUITY_PIN = 'c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7'
 APPLE_PUSH_CONTINUITY_MAP = '1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6'
 APPLE_PUSH_CONTINUITY_INPUTS = {
     'changes': frozenset((

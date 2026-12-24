@@ -524,7 +524,7 @@
   "reference_additions": {
     "qualification/cross-runtime/run-current.sh": "8672f44de443d45e430f6472dbb99bead4eb9692b5b741f16ccdcc7b50069924",
     "qualification/cross-runtime/run-watch-positive.sh": "7cf384bc2d83e1008f0d107841d9adb3d966efce85692bdc59d7c11230b92df8",
-    "test/ordinary-host-wake-witness.spec.ts": "88f3027cfadc0c64063d5c1b3cbbd629fa662e66714bd8718e24e182ece04edc",
+    "test/ordinary-host-wake-witness.spec.ts": "0f614aeae705001b9c1b0afc2e8f54c23cc848f071b230ef22e7c71b1f3cb365",
     "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca"
   },
   "effective_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6"
