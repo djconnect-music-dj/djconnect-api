@@ -35,7 +35,7 @@ fi
 git -C "$DJC_RELAY_REPO" archive "$relay_tree" | tar xf - -C "$scratch/relay"
 cp "$here/private-activity.spec.ts.in" "$scratch/relay/test/mounted-core-private-activity-bridge.spec.ts"
 ln -s "$nodes" "$scratch/relay/node_modules"
-watch_test_before="${DJC_WATCH_FIXTURE_SHA256:-bf5e9829dd39e95d32fe5d25296cd569714aa9b7ef62c76342e9c01ec577dc7b}"
+watch_test_before="${DJC_WATCH_FIXTURE_SHA256:-21e827d5e2e896f23493df87e5558350017d89e39fb62fe789144a6ad3546f31}"
 test "$("$DJC_CORE_PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$scratch/relay/qualification/watch-moment/restore/native-channel.case.ts")" = "$watch_test_before"
 (cd "$scratch/relay" && git apply --unidiff-zero --check "$here/native-watch.case.patch" &&
  git apply --unidiff-zero "$here/native-watch.case.patch")

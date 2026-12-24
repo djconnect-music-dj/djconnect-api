@@ -1,3 +1,5 @@
+import {selectWakeDistribution,currentCover} from "./ordinary-cover-distribution";
+import {activityDistributions} from "../live-activity/ordinary-dispatch-support";
 import { rejectRedirect } from "../fetch-redirect";
 import {base64Url,sha256Hex} from "../crypto";
 import {authenticateInstallation} from "../native-push/installation-publisher";
@@ -10,7 +12,7 @@ import {SERVER_PREFIX} from "../../coordinator/host-app-wake-receiving/server-wi
 import {RequestWindow} from "../../coordinator/host-app-wake-receiving/request-window";
 import {TARGET_REQUEST_HASH_HEADER} from "../../coordinator/host-app-wake-receiving/target-transport";
 import {decodeNativeOriginal} from "../../coordinator/host-app-wake-receiving/wire";
-import {selectOrdinaryProviderFamily,selectOrdinarySignedDistribution} from "./ordinary-distribution";
+import {selectOrdinaryProviderFamily} from "./ordinary-distribution";
 import {ordinaryTargetAAD} from "./ordinary-target";
 import type {OrdinaryHostWakeProvider as ProviderFamily} from "./ordinary-runtime";
 
@@ -25,27 +27,13 @@ const roleSQL=`FROM ordinary_host_wake_role_jobs r
  WHERE r.credential_id=? AND r.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
   AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
   AND p.evidence_expires_at_ms>${sqlNow}`;
-const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r
- ON r.credential_id=a.credential_id AND r.role_operation_id=a.role_operation_id
- JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.operation_id=r.transport_operation_id
- JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
- JOIN ordinary_host_wake_distributions d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
- WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
- AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
- AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND d.retired=0
- AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}
- AND a.paired_origin_challenge_id IS NOT NULL
- AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
-  WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
-  AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;
-
 type Realm="sandbox"|"production";
 interface Role {native_evidence_expires_at_ms:number;evidence_expires_at_ms:number;role_core_public_key_spki_b64:string}
 interface Target {
  original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string;
  paired_origin_challenge_id:string; lease_expires_at_ms:number|null;
 }
-interface Attempt {challenge_json:string;deadline_ms:number}
+interface Attempt {challenge_json:string;deadline_ms:number;admitted_origins_json:string}
 
 export function ordinaryOutboundWakeSigningBytes(challenge:unknown,command:Input):Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([
@@ -56,7 +44,25 @@ export function ordinaryOutboundWakeSigningBytes(challenge:unknown,command:Input
 /** Complementary content-free app background wake. It never uses an ActivityKit
  * token, starts an Activity, or carries a Session state through APNs. */
 export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<Partial<Record<Realm,ProviderFamily>>>,
- encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now) {
+ encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now, catalog?:string) {
+ const targetSQL=`FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r
+ ON r.credential_id=a.credential_id AND r.role_operation_id=a.role_operation_id
+ JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.operation_id=r.transport_operation_id
+ JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
+ JOIN ${activityDistributions(catalog)} d ON d.signed_receipt_sha256=a.distribution_receipt_sha256
+ WHERE a.credential_id=? AND a.role_operation_id=? AND p.credential_hash=? AND p.ha_install_id=? AND p.pairing_generation=r.pairing_generation
+ AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow} AND p.retired=0 AND p.distribution_receipt_sha256 IS NOT NULL AND p.receipt_json IS NOT NULL AND t.disabled=0
+ AND p.evidence_expires_at_ms>${sqlNow} AND a.state='registered' AND a.purpose_expires_at_ms>${sqlNow} AND ${currentCover(catalog,"a.witness_json")}
+ AND COALESCE(json_extract(a.challenge_json,'$.lease_expires_at_ms'),a.purpose_expires_at_ms)>${sqlNow}
+ AND a.paired_origin_challenge_id IS NOT NULL
+ AND json_extract(a.witness_json,'$.session_binding_sha256')=json_extract(r.role_receipt_json,'$.session_binding_sha256')
+ AND json_extract(a.witness_json,'$.consent_generation')=json_extract(r.role_receipt_json,'$.consent_generation')
+ AND json_extract(a.witness_json,'$.original_authorize_request_sha256')=json_extract(r.role_receipt_json,'$.original_authorize_request_sha256')
+ AND (json_extract(r.challenge_json,'$.resume') IS NULL OR
+  json_extract(r.challenge_json,'$.selected_ha_origin_sha256')=json_extract(a.original_json,'$.selected_ha_origin_sha256'))
+ AND json_extract(a.witness_json,'$.session_binding_sha256')=? AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals w
+  WHERE w.credential_id=a.credential_id AND w.transport_operation_id=p.operation_id
+  AND w.consent_generation=json_extract(a.witness_json,'$.consent_generation') AND w.expires_at_ms>${sqlNow})`;
  return async(request:Request):Promise<Response|undefined>=>{
   const path=new URL(request.url).pathname;
   if (!path.startsWith(ordinaryWakePrefix)) return undefined;
@@ -84,11 +90,16 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    if (challengeAction) {
     const deadline=Math.min(w.check()+5000,role.evidence_expires_at_ms,role.native_evidence_expires_at_ms);
     const challenge={...input,nonce:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),deadline_ms:deadline};
+    // The challenge contains a digest, not a purpose. Bind the eligible
+    // origin proofs in the same statement so an old challenge can never
+    // select the new ciphertext after a same-purpose lease change.
     const created=await w.run(()=>db.prepare(`INSERT INTO ordinary_host_wake_attempts
-     (credential_id,role_operation_id,wake_operation_id,command_digest,challenge_json,deadline_ms,state)
-     SELECT ?,?,?,?,?,?,'pending' WHERE EXISTS(SELECT 1 ${targetSQL})
+     (credential_id,role_operation_id,wake_operation_id,command_digest,challenge_json,deadline_ms,state,admitted_origins_json)
+     SELECT ?,?,?,?,?,?,'pending',json_group_array(DISTINCT a.paired_origin_challenge_id) ${targetSQL}
      AND ?>${sqlNow} AND (SELECT count(*) FROM ordinary_host_wake_attempts WHERE credential_id=? AND role_operation_id=?
-      AND state='pending' AND deadline_ms>${sqlNow})<8 ON CONFLICT DO NOTHING`)
+      AND state='pending' AND deadline_ms>${sqlNow})<8
+     GROUP BY a.credential_id,a.role_operation_id HAVING count(DISTINCT a.paired_origin_challenge_id) BETWEEN 1 AND 64
+     ON CONFLICT DO NOTHING`)
      .bind(...attempt,commandDigest,canonical(challenge),deadline,...targetIdentity,deadline,credential.id,input.role_operation_id).run());
     need(created.meta.changes===1 && live() && w.check()<deadline);
     return Response.json(challenge,{headers});
@@ -96,8 +107,9 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    const command=decode("wake",input.command);
    need(command.operation_id===input.wake_operation_id && typeof input.role_core_signature_b64url==="string" &&
     await w.run(()=>sha256Hex(canonical(["DJC-HOST-WAKE-API-REQUEST-V1","POST",SERVER_PREFIX+"wake",command])))===commandDigest);
-   const pending=await w.run(()=>db.prepare(`SELECT challenge_json,deadline_ms FROM ordinary_host_wake_attempts WHERE ${attemptSQL}
-    AND command_digest=? AND state='pending' AND deadline_ms>${sqlNow}`).bind(...attempt,commandDigest).first<Attempt>());
+   const pending=await w.run(()=>db.prepare(`SELECT challenge_json,deadline_ms,admitted_origins_json FROM ordinary_host_wake_attempts WHERE ${attemptSQL}
+    AND command_digest=? AND state='pending' AND admitted_origins_json IS NOT NULL AND deadline_ms>${sqlNow}`)
+    .bind(...attempt,commandDigest).first<Attempt>());
    need(pending&&live());
    const {command:_command,role_core_signature_b64url:_signature,...challenge}=input;
    need(canonical(challenge)===pending.challenge_json && input.deadline_ms===pending.deadline_ms);
@@ -108,13 +120,14 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    need(await w.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,ordinaryOutboundWakeSigningBytes(challenge,command))));
    const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,a.paired_origin_challenge_id,d.build,
     json_extract(a.challenge_json,'$.lease_expires_at_ms') AS lease_expires_at_ms ${targetSQL}
-    AND a.purpose_id=?`).bind(...targetIdentity,command.purpose_id).first<Target>());
+    AND a.purpose_id=? AND a.paired_origin_challenge_id IN (SELECT value FROM json_each(?))`)
+    .bind(...targetIdentity,command.purpose_id,pending.admitted_origins_json).first<Target>());
    need(target && live());
    const original=decodeNativeOriginal(JSON.parse(target.original_json));
    need(original.core_purpose_id===command.purpose_id && original.generation===command.generation && original.revision===command.revision);
    const expires=Math.min(pending.deadline_ms,original.original_wake_expires_at_ms,original.original_display_expires_at_ms,
     target.lease_expires_at_ms ?? original.original_wake_expires_at_ms);
-   const release=await w.run(()=>selectOrdinarySignedDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now));
+   const release=await w.run(()=>selectWakeDistribution(db,{original,assertedBundleVersion:target.build,expiresAt:expires},now,w.signal,catalog,target.distribution_receipt_sha256));
    need(release.signedEnvironmentReceiptSha256===target.distribution_receipt_sha256 && original.target.host_bundle_id===release.bundle);
    const selected=providers[release.environment];
    need(selected);
@@ -134,11 +147,11 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    finally {provider.close();}
    const claimID=crypto.randomUUID();
    guard();
-   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_host_wake_attempts SET state='dispatch_started',claim_id=?
-    WHERE ${attemptSQL} AND state='pending' AND challenge_json=? AND command_digest=? AND deadline_ms>${sqlNow} AND ?>${sqlNow}
+   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_host_wake_attempts SET state='dispatch_started',claim_id=?,admitted_origins_json=NULL
+    WHERE ${attemptSQL} AND state='pending' AND challenge_json=? AND command_digest=? AND admitted_origins_json=? AND deadline_ms>${sqlNow} AND ?>${sqlNow}
      AND EXISTS(SELECT 1 ${targetSQL} AND a.purpose_id=? AND a.original_json=? AND a.token_ciphertext=? AND a.token_nonce=?
       AND a.distribution_receipt_sha256=? AND a.paired_origin_challenge_id=? AND r.role_core_public_key_spki_b64=?)`)
-    .bind(claimID,...attempt,pending.challenge_json,commandDigest,expires,...targetIdentity,command.purpose_id,target.original_json,
+    .bind(claimID,...attempt,pending.challenge_json,commandDigest,pending.admitted_origins_json,expires,...targetIdentity,command.purpose_id,target.original_json,
      target.token_ciphertext,target.token_nonce,target.distribution_receipt_sha256,
      target.paired_origin_challenge_id,role.role_core_public_key_spki_b64).run());
    need(mark.meta.changes===1);

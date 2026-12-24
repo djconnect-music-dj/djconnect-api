@@ -1,3 +1,4 @@
+import {projectReleaseAuthority} from "../native-push/project-release-runtime";
 import {base64Decode,base64Encode} from "../crypto";
 import {need} from "../surface-push/wire";
 import type {ApnsEnvironment,AppEnv} from "../types";
@@ -11,6 +12,7 @@ import {createOrdinaryOutboundWakeHttp,ordinaryWakePrefix} from "./ordinary-wake
 
 export type OrdinaryHostWakeProvider=NonNullable<Parameters<typeof selectOrdinaryProviderFamily>[1][ApnsEnvironment]>;
 interface OrdinaryHostWakeEnvironment extends AppEnv {
+ readonly PROJECT_RELEASE_CATALOG_AUTHORITY?:string;
  readonly NATIVE_PAIRED_TRANSPORT_ENABLED?:string;
  readonly ORDINARY_HOST_WAKE_ENABLED?:string;
  readonly ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY?:string;
@@ -24,7 +26,7 @@ const team="ZEML4LPXH4";
 const appTopic="dev.djconnect.ios";
 const headers={"cache-control":"no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff"};
 const runtimeBindings=[
- "DB","NATIVE_PAIRED_TRANSPORT_ENABLED","ORDINARY_HOST_WAKE_ENABLED","ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY",
+ "DB","PROJECT_RELEASE_CATALOG_AUTHORITY","NATIVE_PAIRED_TRANSPORT_ENABLED","ORDINARY_HOST_WAKE_ENABLED","ORDINARY_HOST_WAKE_TOKEN_ENCRYPTION_KEY",
  "ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID","ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY",
  "ORDINARY_HOST_WAKE_PRODUCTION_APNS_KEY_ID","ORDINARY_HOST_WAKE_PRODUCTION_APNS_PRIVATE_KEY",
 ] as const;
@@ -51,6 +53,7 @@ export function dispatchOrdinaryHostWakeRequest(request:Request,environment:unkn
     runtimeBindings.every(name=>env[name]===snapshot[name]);
    if (!current()) return unavailable();
    const db=snapshot.DB;
+   const catalog=projectReleaseAuthority(snapshot);
    const providers=Object.freeze({
     sandbox:selectedProvider("sandbox",snapshot.ORDINARY_HOST_WAKE_SANDBOX_APNS_KEY_ID,snapshot.ORDINARY_HOST_WAKE_SANDBOX_APNS_PRIVATE_KEY),
     production:selectedProvider("production",snapshot.ORDINARY_HOST_WAKE_PRODUCTION_APNS_KEY_ID,snapshot.ORDINARY_HOST_WAKE_PRODUCTION_APNS_PRIVATE_KEY),
@@ -69,11 +72,11 @@ export function dispatchOrdinaryHostWakeRequest(request:Request,environment:unkn
     need(providers.sandbox || providers.production);
    }
 
-   if (issuer) return await createOrdinaryHostWakeIssuer(db,providers,current,now)(request) ?? unavailable();
-   if (path.startsWith(ordinaryNativeRolePrefix)) return await createOrdinaryNativeRoleHttp(db,current,now,fetcher)(request) ?? unavailable();
-   if (path.startsWith(ordinaryOriginPrefix)) return await createOrdinaryOriginHttp(db,current,now)(request) ?? unavailable();
-   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,providers,now)(request) ?? unavailable();
-   if (path.startsWith(ordinaryWakePrefix)) return await createOrdinaryOutboundWakeHttp(db,providers,encryptionKey,current,fetcher,now)(request) ?? unavailable();
+   if (issuer) return await createOrdinaryHostWakeIssuer(db,providers,current,now,catalog)(request) ?? unavailable();
+   if (path.startsWith(ordinaryNativeRolePrefix)) return await createOrdinaryNativeRoleHttp(db,current,now,fetcher,catalog)(request) ?? unavailable();
+   if (path.startsWith(ordinaryOriginPrefix)) return await createOrdinaryOriginHttp(db,current,now,catalog)(request) ?? unavailable();
+   if (path.startsWith(ordinaryTargetPrefix)) return await createOrdinaryTargetHttp(db,encryptionKey,current,providers,now,catalog)(request) ?? unavailable();
+   if (path.startsWith(ordinaryWakePrefix)) return await createOrdinaryOutboundWakeHttp(db,providers,encryptionKey,current,fetcher,now,catalog)(request) ?? unavailable();
    return await createOrdinaryHostWakeWitnessHttp(db,current,now)(request) ?? unavailable();
   } catch {return unavailable();}
  })();

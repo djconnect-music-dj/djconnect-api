@@ -136,16 +136,19 @@ function ownedWatchMomentChannel(owner:WatchMomentOwner<WatchMomentNativeReceipt
     WHERE challenge=? AND event_sha256=? AND recipient_binding=? AND deadline_ms=? AND deadline_ms>? RETURNING challenge`,
     challenge,event_sha256,admitted.registration_binding,row.deadline_ms,current(signal)).toArray().length===1);
    need(consumed,closedLane,403);
+   // The challenge fences this invocation through provider entry. The
+   // original event and native receipt separately bound APNs retention.
+   const work=AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,row.deadline_ms-current(signal)))]);
    const service=createOwnedWatchMoment({env,actor,namespace,scope,now,limits:ownerLimits,assertCurrent:permit,
     async admit(original,action,checkSignal){
      need(action==="send"&&canonical(original)===canonical(event),closedLane,403);permit();
      const latest=await recipient(event,checkSignal);
      need(latest.registration_binding===admitted.registration_binding&&latest.recipient_binding===admitted.recipient_binding,
       closedLane,403);
-     return {...latest,event_hash:event_sha256,expires_at_ms:Math.min(latest.expires_at_ms,row.deadline_ms)};
-    }},fetcher);
+     return {...latest,event_hash:event_sha256};
+    }},(input,init)=>{permit();return fetcher(input,init);});
    try {
-    const result=await service.dispatch(event,signal);
+    const result=await service.dispatch(event,work);
     return {version:VERSION,event_id:result.event_id,state:result.state,provider_status:result.provider_status,
      transport_expires_at_ms:result.expires_at_ms,retry_at_ms:result.retry_at_ms};
    } finally {service.close();}

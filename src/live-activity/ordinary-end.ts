@@ -144,24 +144,39 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
    // ActivityKit orders updates by their integer-second timestamps. A terminal
    // event cannot race a live claimed update or reuse the same source second.
-   const terminalSecond=Math.floor(guard()/1000);
-   const body=endBody(retainedTarget.attributes_utf8_b64u,terminalSecond*1000,pending.deadline_ms,guard());
    const provider=openRealmProvider(release.environment, config, guard);
    let authorization:string;
    try { authorization=await w.run(()=>provider.authorizeProvider()); }
    finally {provider.close();}
    const claimID=crypto.randomUUID();
-   guard();
-   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_activity_end_attempts SET state='dispatch_started',claim_id=?
-    WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow} AND ${once}
-    AND NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${targetScope} AND consent_generation=?
-     AND state<>'pending' AND (source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))
-    AND EXISTS(SELECT 1 ${retained(authority)} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
-     AND a.token_nonce=? AND r.role_core_public_key_spki_b64=?)`)
-    .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...target,value.consent_generation,terminalSecond,
-     ...identity,retainedTarget.original_json,retainedTarget.distribution_receipt_sha256,
-     retainedTarget.token_ciphertext,retainedTarget.token_nonce,retainedTarget.role_core_public_key_spki_b64).run());
-   need(mark.meta.changes===1);
+   // Only retry a zero-row claim blocked by a prior update. The authenticated
+   // end operation, deadline, current target and one-shot fence never change.
+   // Never retry a SQL exception, an acquired claim or a provider request.
+   let body:string;
+   for (let waits=0; ; waits++) {
+    const terminalSecond=Math.floor(guard()/1000);
+    body=endBody(retainedTarget.attributes_utf8_b64u,terminalSecond*1000,pending.deadline_ms,guard());
+    const mark=await w.run(()=>db.prepare(`UPDATE ordinary_activity_end_attempts SET state='dispatch_started',claim_id=?
+     WHERE ${attemptScope} AND state='pending' AND request_json=? AND challenge_json=? AND deadline_ms>${sqlNow} AND ${once}
+     AND NOT EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${targetScope} AND consent_generation=?
+      AND state<>'pending' AND (source_timestamp>=? OR (state='dispatch_started' AND deadline_ms>${sqlNow})))
+     AND EXISTS(SELECT 1 ${retained(authority)} AND a.original_json=? AND a.distribution_receipt_sha256=? AND a.token_ciphertext=?
+      AND a.token_nonce=? AND r.role_core_public_key_spki_b64=?)`)
+     .bind(claimID,...attempt,requestJSON,pending.challenge_json,...target,...target,value.consent_generation,terminalSecond,
+      ...identity,retainedTarget.original_json,retainedTarget.distribution_receipt_sha256,
+      retainedTarget.token_ciphertext,retainedTarget.token_nonce,retainedTarget.role_core_public_key_spki_b64).run());
+    if (mark.meta.changes===1) break;
+    need(mark.meta.changes===0 && waits<24);
+    const prior=await w.run(()=>db.prepare(`SELECT MAX(source_timestamp) AS latest,
+     MAX(CASE WHEN state='dispatch_started' AND deadline_ms>${sqlNow} THEN 1 ELSE 0 END) AS active
+     FROM ordinary_activity_update_attempts WHERE ${targetScope} AND consent_generation=? AND state<>'pending'
+     AND ${once}`).bind(...target,value.consent_generation,...target).first<{latest:number|null;active:number|null}>());
+    need(prior && prior.latest!==null && (prior.active===1 || prior.latest>=terminalSecond));
+    const at=guard();
+    const delay=Math.max(prior.active ? Math.min(250,40*(waits+1)) : 1,(prior.latest+1)*1000-at);
+    need(at+delay<Math.floor(pending.deadline_ms/1000)*1000);
+    await w.run(()=>new Promise<void>(resolve=>setTimeout(resolve,delay)));
+   }
    claimed={where:attempt,claimID};
    const at=guard();
    const url=(release.environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com")+"/3/device/"+token;

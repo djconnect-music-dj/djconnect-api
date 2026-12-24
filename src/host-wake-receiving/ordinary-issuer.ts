@@ -1,9 +1,10 @@
+import {selectWakeDistribution,currentDistribution} from "./ordinary-cover-distribution";
 import { readFirstKeyBody } from "../native-push/first-key-service";
 import { authenticateInstallation } from "../native-push/installation-publisher";
 import { canonical, need } from "../surface-push/wire";
 import type { ApnsEnvironment, InstallTokenRecord } from "../types";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
-import { selectOrdinaryProviderFamily, selectOrdinarySignedDistribution } from "./ordinary-distribution";
+import { selectOrdinaryProviderFamily } from "./ordinary-distribution";
 import { resolveOrdinaryHostWakeWitness } from "./ordinary-paired-witness";
 import type {OrdinaryHostWakeProvider as ProviderFamily} from "./ordinary-runtime";
 
@@ -26,7 +27,13 @@ interface Offer {
 
 const scopeValues = (credential: InstallTokenRecord) => [credential.id,credential.token_hash,credential.ha_install_id];
 const scopeSQL = "credential_id=? AND credential_hash=? AND ha_install_id=?";
-const readySQL = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w JOIN native_paired_transport_originals p
+/** Candidate ordinary issuer's own pre-SDK eligibility. Exact positive reads
+ * require an actual issued offer, independently proven distribution, current
+ * signed pair/session/consent and applicable provider. Do not mount before the
+ * same-device native proof consumer is selected. This source does not send. */
+export function createOrdinaryHostWakeIssuer(db: D1Database,
+ providers: Readonly<Partial<Record<ApnsEnvironment, ProviderFamily>>>, current: () => boolean, now = Date.now, catalog?:string) {
+ const readySQL = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w JOIN native_paired_transport_originals p
  ON p.credential_id=w.credential_id AND p.operation_id=w.transport_operation_id
  JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash AND t.disabled=0
  JOIN host_wake_ordinary_counters c ON c.apple_key_sha256=p.apple_key_sha256 AND c.counter=w.assertion_counter AND c.claim_id=w.claim_id
@@ -36,16 +43,8 @@ const readySQL = `EXISTS(SELECT 1 FROM host_wake_ordinary_witnesses w JOIN nativ
  AND w.expires_at_ms>${nowSQL} AND NOT EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs r
   WHERE r.credential_id=p.credential_id AND r.credential_hash=p.credential_hash AND r.ha_install_id=p.ha_install_id
   AND r.transport_operation_id=p.operation_id AND r.pairing_generation=p.pairing_generation AND r.state='verified'
-  AND (r.role_core_public_key_spki_b64 IS NULL OR r.role_core_public_key_spki_b64<>w.role_core_public_key_spki_b64)))
- AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d
- WHERE d.signed_receipt_sha256=? AND d.retired=0)`;
-
-/** Candidate ordinary issuer's own pre-SDK eligibility. Exact positive reads
- * require an actual issued offer, independently proven distribution, current
- * signed pair/session/consent and applicable provider. Do not mount before the
- * same-device native proof consumer is selected. This source does not send. */
-export function createOrdinaryHostWakeIssuer(db: D1Database,
- providers: Readonly<Partial<Record<ApnsEnvironment, ProviderFamily>>>, current: () => boolean, now = Date.now) {
+  AND (r.role_core_public_key_spki_b64 IS NULL OR r.role_core_public_key_spki_b64<>w.role_core_public_key_spki_b64))
+ AND ${currentDistribution(catalog)})`;
  return async (request: Request): Promise<Response | undefined> => {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -82,7 +81,7 @@ export function createOrdinaryHostWakeIssuer(db: D1Database,
     original = await w.run(() => readFirstKeyBody(request,2048,true));
    }
    const witness = await w.run(() => resolveOrdinaryHostWakeWitness(db,request,original,isCurrent,now));
-   const evidence = await w.run(() => selectOrdinarySignedDistribution(db,witness,now));
+   const evidence = await w.run(() => selectWakeDistribution(db,witness,now,w.signal,catalog));
    const selected = providers[evidence.environment];
    need(selected, unavailable, 503);
    const providerConfig = Object.freeze({...selected});

@@ -300,7 +300,9 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
     .bind(...updateIdentity,revision,...attempt,claimID,state);
    const reason=status===200 ? undefined : await w.run(()=>readApnsRejectionReason(outcome)).catch(()=>undefined);
    const statements=[finish,prune];
-   if (isInvalidTokenReason(status,reason)) statements.push(db.prepare(`DELETE FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=?
+   // Erase token custody but retain the exact predecessor for a native replacement
+   // within its original immutable scope. Empty targets can never be dispatched.
+   if (isInvalidTokenReason(status,reason)) statements.push(db.prepare(`UPDATE ordinary_activity_targets SET token_nonce='',token_ciphertext='' WHERE ${targetScope} AND registration_operation_id=?
     AND EXISTS(SELECT 1 FROM ordinary_activity_update_attempts WHERE ${attemptScope} AND claim_id=? AND state=?)`)
     .bind(...target,value.registration_operation_id,...attempt,claimID,state));
    const [saved]=await db.batch(statements);

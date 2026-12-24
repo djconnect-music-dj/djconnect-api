@@ -14,7 +14,7 @@ git -C "$DJC_RELAY_REPO" archive "$tree" | tar xf - -C "$scratch"
 compare() { test "$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$1")" = "$2"; }
 compare "$nodes/../package-lock.json" "$(node -e 'const fs=require("node:fs"); process.stdout.write(require("node:crypto").createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$scratch/package-lock.json")"
 compare "$scratch/qualification/watch-moment/shared-machine-ingress.check.mjs" 4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd
-compare "$scratch/qualification/watch-moment/restore/native-channel.case.ts" bf5e9829dd39e95d32fe5d25296cd569714aa9b7ef62c76342e9c01ec577dc7b
+compare "$scratch/qualification/watch-moment/restore/native-channel.case.ts" 21e827d5e2e896f23493df87e5558350017d89e39fb62fe789144a6ad3546f31
 ln -s "$nodes" "$scratch/node_modules"
 cd "$scratch"
 git apply --unidiff-zero --check "$here/watch-positive-runtime.patch"

@@ -47,6 +47,7 @@ export const retained = (authority?:string) => `FROM ordinary_activity_targets a
  WHERE a.credential_id=? AND a.transport_operation_id=? AND a.activity_id=? AND a.registration_operation_id=?
  AND a.consent_generation=? AND a.session_binding_sha256=? AND a.expires_at_ms>${sqlNow} AND p.credential_hash=? AND p.ha_install_id=?
  AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL AND p.evidence_expires_at_ms>${sqlNow} AND t.disabled=0
+ AND length(a.token_ciphertext)>0 AND length(a.token_nonce)>0
  AND r.apple_key_sha256=p.apple_key_sha256 AND d.retired=0 AND ${pairedMobileReleaseEligibilitySQL(authority)}
  AND (d.project_platform IS NULL OR (d.project_platform=json_extract(a.original_json,'$.platform')
   AND json_extract(a.original_json,'$.update_scope')='${ACTIVITY_PLAYBACK_SCOPE}'

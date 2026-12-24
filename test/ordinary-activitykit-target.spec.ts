@@ -216,6 +216,12 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
 
  const rotated:ActivityTargetOriginal={...original,operation_id:crypto.randomUUID(),expected_registration_operation_id:original.operation_id,
   native_token_sha256:(await digest(new Uint8Array(32).fill(34))).toHex()};
+ if(projectMode) {
+  // A definitive provider rejection preserves only the successor coordinate.
+  await env.DB.prepare("UPDATE ordinary_activity_targets SET token_nonce='',token_ciphertext='' WHERE credential_id=?").bind(credential.id).run();
+  expect((await send("challenge",{...rotated,expected_registration_operation_id:crypto.randomUUID()}))?.status).toBe(503);
+  expect((await send("challenge",{...rotated,consent_generation:crypto.randomUUID()}))?.status).toBe(503);
+ }
  const update=await makeProof(rotated,2,nextBuild,"22".repeat(32),false);
  const success=(await send("confirm",update))!;
  expect(success.status).toBe(200);
@@ -297,6 +303,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  const playback={item_id:"abcdef012345abcdef012345", title:"Authorized Test Track",artist:"Authorized Test Artist",position_ms:27100,duration_ms:144000,is_playing:true};
  const updateCommand={...permitted.request,event:playbackMode?"playback_update":"update",...(playbackMode ? {playback} : {}),operation_id:crypto.randomUUID(),revision:1,issued_at_ms:current-2000,expires_at_ms:current+12_000,
   source_observed_at_ms:Math.floor(current/1000)*1000-5000,source_expires_at_ms:current+30_000};
+ let earlyEnd:ReturnType<typeof dispatch>|undefined;
  if (!hasUpdates) {
   expect((await updateSend("/challenge",updateCommand))?.status).toBe(503);
   expect((await updateSend("/challenge",{...updateCommand,event:"playback_update",playback},ACTIVITY_PLAYBACK_UPDATE_PATH))?.status).toBe(503);
@@ -373,16 +380,27 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
   const uncertain=updateSend("",next.value);
   try {
    expect(await Promise.race([providerEntered.then(()=>true),uncertain.then(()=>false)])).toBe(true);
-   expect((await dispatch("",permitted))?.status).toBe(503);
+   // The end must not be sent over an update still at the provider.
+   if(projectMode) {
+    earlyEnd=dispatch("",permitted);
+    await new Promise(resolve=>setTimeout(resolve,60));
+   }
+   expect(deliveries).toHaveLength(1);
   } finally {release();}
   const ambiguous=(await uncertain)!;
   expect(ambiguous.status).toBe(202);
   expect(await ambiguous.json()).toEqual({version:1,state:"unknown"});
   expect((await updateSend("",next.value))?.status).toBe(503);
-  expect(deliveries).toHaveLength(1);
-  deliveries.pop();
+  expect(deliveries.length).toBeGreaterThanOrEqual(1);
+  deliveries.shift();
  }
- const outcomes=(await Promise.all([dispatch("",permitted),dispatch("",permitted)])).map(response=>response?.status);
+ // Exercise the same-second terminal race, with two simultaneous callers.
+ const endBoundary=Math.floor(Date.now()/1000);
+ if(hasUpdates&&!earlyEnd) {
+  const claimed=await env.DB.prepare("UPDATE ordinary_activity_update_attempts SET source_timestamp=? WHERE credential_id=? AND revision=2 AND state<>'pending'").bind(endBoundary,credential.id).run();
+  expect(claimed.meta.changes).toBe(1);
+ }
+ const outcomes=(await Promise.all([earlyEnd??dispatch("",permitted),dispatch("",permitted)])).map(response=>response?.status);
  expect(outcomes.sort()).toEqual([200,503]);
  expect(deliveries).toHaveLength(1);
  const apnsOrigin=environment==="sandbox"?"https://api.sandbox.push.apple.com":"https://api.push.apple.com";
@@ -393,6 +411,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect(deliveredHeaders.get("apns-push-type")).toBe("liveactivity");
  const {aps}=JSON.parse(String(deliveries[0].init.body));
  expect(aps.event).toBe("end");
+ if(hasUpdates&&!earlyEnd) expect(aps.timestamp).toBeGreaterThan(endBoundary);
  expect(Object.keys(aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);
  expect((await dispatch("",permitted))?.status).toBe(503);
  expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:3,

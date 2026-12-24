@@ -1,3 +1,4 @@
+import {selectWakeDistribution,currentDistribution} from "./ordinary-cover-distribution";
 import { base64Url, sha256Hex } from "../crypto";
 import { readFirstKeyBody } from "../native-push/first-key-service";
 import { widgetInstallationTarget } from "../native-push/installation-policy";
@@ -6,7 +7,6 @@ import { bytes, closed } from "../surface-push/issuer-wire";
 import { canonical, need, SurfaceError } from "../surface-push/wire";
 import { verifyNativeAssertionCrypto } from "../../coordinator/host-app-wake-receiving/native-assertion-crypto";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
-import { selectOrdinarySignedDistribution } from "./ordinary-distribution";
 import { decodeOrdinaryOriginChallenge, decodeOrdinaryOriginOriginal, ordinaryOriginAudience, ordinaryOriginSigningBytes } from "./ordinary-origin-wire";
 import { ordinaryHostWakeWitnessPrefix, resolveOrdinaryHostWakeWitness } from "./ordinary-paired-witness";
 
@@ -15,26 +15,6 @@ const origin = "https://api.djconnect.dev";
 const unavailable = "host_wake_ordinary_origin_unavailable";
 const headers = {"cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff"};
 const sqlNow = "CAST(unixepoch('subsec')*1000 AS INTEGER)";
-
-const authority = `FROM ordinary_host_wake_role_jobs r
- JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.credential_hash=r.credential_hash
-  AND p.ha_install_id=r.ha_install_id AND p.operation_id=r.transport_operation_id AND p.pairing_generation=r.pairing_generation
- JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
- JOIN host_wake_ordinary_witnesses w ON w.credential_id=p.credential_id AND w.transport_operation_id=p.operation_id
-  AND w.role_core_public_key_spki_b64=r.role_core_public_key_spki_b64
- JOIN host_wake_ordinary_counters c ON c.apple_key_sha256=p.apple_key_sha256 AND c.counter=w.assertion_counter AND c.claim_id=w.claim_id
- WHERE t.disabled=0 AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL
- AND p.evidence_expires_at_ms>${sqlNow} AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow}
- AND r.credential_id=? AND r.credential_hash=? AND r.ha_install_id=?
- AND r.role_operation_id=? AND r.transport_operation_id=? AND r.pairing_generation=?
- AND w.operation_id=? AND w.original_json=? AND w.paired_transport_sha256=?
- AND w.assertion_counter=? AND w.state='verified' AND w.expires_at_ms>${sqlNow}
- AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals v WHERE v.credential_id=r.credential_id
-  AND v.transport_operation_id=r.transport_operation_id AND v.consent_generation=w.consent_generation AND v.expires_at_ms>${sqlNow})
- AND EXISTS(SELECT 1 FROM ordinary_host_wake_distributions d WHERE d.signed_receipt_sha256=? AND d.retired=0)`;
-const exactAuthority = `EXISTS(SELECT 1 ${authority} AND p.apple_key_sha256=? AND r.role_core_public_key_spki_b64=?
- AND p.evidence_expires_at_ms=? AND r.native_evidence_expires_at_ms=?
- AND p.original_json=? AND p.receipt_json=? AND p.core_public_spki=? AND r.challenge_json=?)`;
 
 interface Authority {
  apple_key_sha256: string;
@@ -58,7 +38,26 @@ function standardBase64(value: unknown, maximum: number): Uint8Array<ArrayBuffer
 
 /** Verifies equal paired TLS origins. This proof neither registers a target
  * nor authorizes a provider call. The owner checks its fresh grant again. */
-export function createOrdinaryOriginHttp(db: D1Database, current: () => boolean, now = Date.now) {
+export function createOrdinaryOriginHttp(db: D1Database, current: () => boolean, now = Date.now, catalog?:string) {
+ const authority = `FROM ordinary_host_wake_role_jobs r
+ JOIN native_paired_transport_originals p ON p.credential_id=r.credential_id AND p.credential_hash=r.credential_hash
+  AND p.ha_install_id=r.ha_install_id AND p.operation_id=r.transport_operation_id AND p.pairing_generation=r.pairing_generation
+ JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
+ JOIN host_wake_ordinary_witnesses w ON w.credential_id=p.credential_id AND w.transport_operation_id=p.operation_id
+  AND w.role_core_public_key_spki_b64=r.role_core_public_key_spki_b64
+ JOIN host_wake_ordinary_counters c ON c.apple_key_sha256=p.apple_key_sha256 AND c.counter=w.assertion_counter AND c.claim_id=w.claim_id
+ WHERE (t.disabled=0 AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL
+ AND p.evidence_expires_at_ms>${sqlNow} AND r.state='verified' AND r.native_evidence_expires_at_ms>${sqlNow})
+ AND (r.credential_id=? AND r.credential_hash=? AND r.ha_install_id=?
+ AND r.role_operation_id=? AND r.transport_operation_id=? AND r.pairing_generation=?)
+ AND (w.operation_id=? AND w.original_json=? AND w.paired_transport_sha256=?
+ AND w.assertion_counter=? AND w.state='verified' AND w.expires_at_ms>${sqlNow})
+ AND NOT EXISTS(SELECT 1 FROM host_wake_ordinary_withdrawals v WHERE v.credential_id=r.credential_id
+  AND v.transport_operation_id=r.transport_operation_id AND v.consent_generation=w.consent_generation AND v.expires_at_ms>${sqlNow})
+ AND ${currentDistribution(catalog)}`;
+const exactAuthority = `EXISTS(SELECT 1 ${authority} AND (p.apple_key_sha256=? AND r.role_core_public_key_spki_b64=?
+ AND p.evidence_expires_at_ms=? AND r.native_evidence_expires_at_ms=?
+ AND p.original_json=? AND p.receipt_json=? AND p.core_public_spki=? AND r.challenge_json=?))`;
  return async (request: Request): Promise<Response | undefined> => {
   const path = new URL(request.url).pathname;
   if (!path.startsWith(ordinaryOriginPrefix)) return undefined;
@@ -77,7 +76,7 @@ export function createOrdinaryOriginHttp(db: D1Database, current: () => boolean,
    need(input.version === 1 && live(), unavailable, 503);
    const original = decodeOrdinaryOriginOriginal(input.original, work.check());
    const witness = await work.run(() => resolveOrdinaryHostWakeWitness(db, request, input.current_witness, live, now));
-   const distribution = await work.run(() => selectOrdinarySignedDistribution(db, witness, now));
+   const distribution = await work.run(() => selectWakeDistribution(db,witness,now,work.signal,catalog));
    need(credential.id === witness.credentialID && credential.ha_install_id === witness.installationID &&
     original.ha_install_id === witness.installationID && original.transport_operation_id === witness.original.transport_operation_id &&
     original.pairing_generation === witness.pairingGeneration && original.session_binding_sha256 === witness.original.session_binding_sha256 &&
@@ -91,6 +90,8 @@ export function createOrdinaryOriginHttp(db: D1Database, current: () => boolean,
     p.evidence_expires_at_ms,r.native_evidence_expires_at_ms,p.original_json,p.receipt_json,p.core_public_spki,
     r.challenge_json AS role_challenge_json ${authority}`).bind(...scope).first<Authority>());
    need(stored && stored.role_core_public_key_spki_b64 === witness.roleCoreSPKI && live(), unavailable, 503);
+   const roleChallenge=JSON.parse(stored.role_challenge_json);
+   if(roleChallenge.resume===true) need(roleChallenge.selected_ha_origin_sha256===original.selected_ha_origin_sha256,unavailable,503);
    const currentPairDigest = await work.run(() => sha256Hex(canonical([
     "DJC-HOST-WAKE-ORDINARY-PAIRED-TRANSPORT-V1", credential.id, credential.ha_install_id, original.transport_operation_id,
     stored.original_json, stored.receipt_json, stored.core_public_spki, stored.apple_key_sha256,
