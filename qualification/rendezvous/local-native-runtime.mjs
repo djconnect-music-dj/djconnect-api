@@ -1238,6 +1238,31 @@ const applePushRetryInputs={
   'test/ordinary-activitykit-target.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts'],
  reference_additions:['migrations/0048_ordinary_ask_dj_transient_retries.sql','test/index.spec.ts'],
 };
+const macAlertMeasurementPath='docs/rendezvous/mac-alert-measurement-source-delta-v1.json';
+const macAlertMeasurementPin='33d380f3e5c7c9d863f5d52ed3597dc1792ebdbedd56f22b94ea7f99e304fd35';
+const macAlertMeasurementMap='cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe';
+const macAlertMeasurementInputs={
+ changes:['src/native-push/paired-transport.ts'],
+ reference_changes:['scripts/test_rendezvous_deployment_plan.py','src/native-push/project-release-catalog.ts',
+  'test/apple-project-release-catalog.spec.ts','test/moment-outbound-proof.spec.ts'],
+};
+async function macAlertMeasurementLayer(){
+ const bytes=await readFile(join(repo,macAlertMeasurementPath));
+ need(sha(bytes)===macAlertMeasurementPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256',...Object.keys(macAlertMeasurementInputs)]) &&
+  delta.schema_version===1 && delta.scope==='EXACT_MAC_ALERT_MEASUREMENT_SOURCE_ONLY' &&
+  delta.base_source==='b5bfc1090ee8fc2313dc205f20cc6f1a5ae3a58b' && delta.activation_allowed===false &&
+  delta.effective_source_map_sha256===macAlertMeasurementMap);
+ for(const [role,names] of Object.entries(macAlertMeasurementInputs))need(sameKeys(delta[role],names));
+ return delta;
+}
+async function readBeforeMacAlertMeasurement(name,delta){
+ const bytes=await readFile(join(repo,name));
+ if(!macAlertMeasurementInputs.changes.includes(name)&&!macAlertMeasurementInputs.reference_changes.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,delta??await macAlertMeasurementLayer());
+}
 async function applePushRetryLayer(){
  const bytes=await readFile(join(repo,applePushRetryPath));
  need(sha(bytes)===applePushRetryPin);
@@ -1250,7 +1275,7 @@ async function applePushRetryLayer(){
  return delta;
 }
 async function readBeforeApplePushRetry(name,delta){
- const bytes=await readFile(join(repo,name));
+ const bytes=await readBeforeMacAlertMeasurement(name);
  if(!applePushRetryInputs.changes.includes(name)&&!applePushRetryInputs.reference_changes.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await applePushRetryLayer());
 }
@@ -1909,7 +1934,21 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const measurement=await macAlertMeasurementLayer();
  const retry=await applePushRetryLayer();
+ need(plan.reference_hashes[macAlertMeasurementPath]===macAlertMeasurementPin &&
+  plan.source_provenance.mac_alert_measurement_delta_sha256===macAlertMeasurementPin &&
+  plan.source_provenance.mac_alert_measurement_source_map_sha256===measurement.effective_source_map_sha256 &&
+  measurement.baseline_source_map_sha256===retry.effective_source_map_sha256 &&
+  mapHash(plan.source_hashes)===measurement.effective_source_map_sha256);
+ for(const [mapping,changes] of [[plan.source_hashes,measurement.changes],[plan.reference_hashes,measurement.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(mapping[name]===change.after && sha(await readBeforeMacAlertMeasurement(name,measurement))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macAlertMeasurementPath];
+ need(mapHash(plan.source_hashes)===measurement.baseline_source_map_sha256);
  need(plan.reference_hashes[applePushRetryPath]===applePushRetryPin &&
   plan.source_provenance.apple_push_retry_delta_sha256===applePushRetryPin &&
   plan.source_provenance.apple_push_retry_source_map_sha256===retry.effective_source_map_sha256 &&

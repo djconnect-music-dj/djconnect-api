@@ -251,6 +251,12 @@ class PreparationTests(unittest.TestCase):
                          'docs/rendezvous/PUBLIC_TESTFLIGHT_TRIAL_V1.md', v.API_41_DELTA_PATH, v.API_41_MANIFEST_DELTA_PATH, *v.API_41_WORKFLOWS, *v.API_41_VERSION_SOURCES)
             transition = json.loads((canonical / v.CORE_GOVERNANCE_TRANSITION_PATH).read_bytes())
             current = {**self.plan['source_hashes'], **self.plan['reference_hashes']}
+            measurement = v.mac_alert_measurement_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in measurement[group].items():
+                    self.assertEqual(current[name], change['after'])
+                    current[name] = change['before']
+            self.assertEqual(current.pop(v.MAC_ALERT_MEASUREMENT_PATH), v.MAC_ALERT_MEASUREMENT_PIN)
             retry = v.apple_push_retry_delta()
             for group in ('changes', 'reference_changes'):
                 for name, change in retry[group].items():
@@ -676,7 +682,7 @@ class PreparationTests(unittest.TestCase):
             broker_files.append(v.DJ_CONTRIBUTION_DELTA)
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in retry[group].items():
-                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    self.assertEqual(v.digest(v.read_before_mac_alert_measurement(name)), change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_apple_push_retry(name, retry)), change['before'])
                     pinned[name] = change['after']
@@ -687,6 +693,15 @@ class PreparationTests(unittest.TestCase):
                 broker_files.append(name)
             pinned[v.APPLE_PUSH_RETRY_PATH] = v.APPLE_PUSH_RETRY_PIN
             broker_files.append(v.APPLE_PUSH_RETRY_PATH)
+            for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
+                for name, change in measurement[group].items():
+                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_mac_alert_measurement(name, measurement)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            pinned[v.MAC_ALERT_MEASUREMENT_PATH] = v.MAC_ALERT_MEASUREMENT_PIN
+            broker_files.append(v.MAC_ALERT_MEASUREMENT_PATH)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -737,6 +752,16 @@ class PreparationTests(unittest.TestCase):
         with patch.object(v, 'pinned_working_proof', side_effect=lambda name, pin:
                           changed if name == path else original(name, pin)):
             self.rejects(self.plan)
+
+    def test_mac_alert_measurement_cannot_authorize_expand_or_rebase(self):
+        for key, value in (('activation_allowed', True), ('base_source', '0' * 40),
+                           ('effective_source_map_sha256', '0' * 64), ('baseline_source_map_sha256', '0' * 64)):
+            forged = copy.deepcopy(v.mac_alert_measurement_delta())
+            forged[key] = value
+            self.rejects_changed_proof(v.MAC_ALERT_MEASUREMENT_PATH, forged)
+        forged = copy.deepcopy(v.mac_alert_measurement_delta())
+        forged['reference_changes']['src/index.ts'] = {}
+        self.rejects_changed_proof(v.MAC_ALERT_MEASUREMENT_PATH, forged)
 
     def test_watch_actor_ack_layer_cannot_authorize_or_expand(self):
         for field in ('production_effect_authorized', 'migration_authorized'):
@@ -844,6 +869,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        measurement = v.mac_alert_measurement_delta()
+        self.assertIs(measurement['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), measurement['effective_source_map_sha256'])
+        for name, change in measurement['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_mac_alert_measurement(name, measurement)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), measurement['baseline_source_map_sha256'])
         retry = v.apple_push_retry_delta()
         self.assertIs(retry['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), retry['effective_source_map_sha256'])

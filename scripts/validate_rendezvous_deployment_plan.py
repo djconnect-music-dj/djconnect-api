@@ -4441,6 +4441,43 @@ SOURCE_PROVENANCE.update(apple_push_retry_delta_sha256=APPLE_PUSH_RETRY_PIN,
                          apple_push_retry_source_map_sha256=APPLE_PUSH_RETRY_MAP)
 
 
+MAC_ALERT_MEASUREMENT_PATH = 'docs/rendezvous/mac-alert-measurement-source-delta-v1.json'
+MAC_ALERT_MEASUREMENT_PIN = '33d380f3e5c7c9d863f5d52ed3597dc1792ebdbedd56f22b94ea7f99e304fd35'
+MAC_ALERT_MEASUREMENT_MAP = 'cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe'
+MAC_ALERT_MEASUREMENT_INPUTS = {
+    'changes': frozenset(('src/native-push/paired-transport.ts',)),
+    'reference_changes': frozenset(('scripts/test_rendezvous_deployment_plan.py',
+                                   'src/native-push/project-release-catalog.ts',
+                                   'test/apple-project-release-catalog.spec.ts', 'test/moment-outbound-proof.spec.ts')),
+}
+SOURCE_PROVENANCE.update(mac_alert_measurement_delta_sha256=MAC_ALERT_MEASUREMENT_PIN,
+                         mac_alert_measurement_source_map_sha256=MAC_ALERT_MEASUREMENT_MAP)
+
+
+def mac_alert_measurement_delta():
+    delta = pinned_working_proof(MAC_ALERT_MEASUREMENT_PATH, MAC_ALERT_MEASUREMENT_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256', *MAC_ALERT_MEASUREMENT_INPUTS}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'EXACT_MAC_ALERT_MEASUREMENT_SOURCE_ONLY'
+            and delta['base_source'] == 'b5bfc1090ee8fc2313dc205f20cc6f1a5ae3a58b'
+            and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == APPLE_PUSH_RETRY_MAP
+            and delta['effective_source_map_sha256'] == MAC_ALERT_MEASUREMENT_MAP
+            and all(type(delta[role]) is dict and set(delta[role]) == names
+                    for role, names in MAC_ALERT_MEASUREMENT_INPUTS.items()))
+    return delta
+
+
+def read_before_mac_alert_measurement(name, delta=None):
+    raw = safe_path(name).read_bytes()
+    if not any(name in names for names in MAC_ALERT_MEASUREMENT_INPUTS.values()):
+        return raw
+    delta = delta if delta is not None else mac_alert_measurement_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
 def apple_push_retry_delta():
     delta = pinned_working_proof(APPLE_PUSH_RETRY_PATH, APPLE_PUSH_RETRY_PIN)
     require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
@@ -4455,7 +4492,7 @@ def apple_push_retry_delta():
 
 
 def read_before_apple_push_retry(name, delta=None):
-    raw = safe_path(name).read_bytes()
+    raw = read_before_mac_alert_measurement(name)
     if name not in APPLE_PUSH_RETRY_INPUTS['changes'] and name not in APPLE_PUSH_RETRY_INPUTS['reference_changes']:
         return raw
     delta = delta if delta is not None else apple_push_retry_delta()
@@ -5203,6 +5240,14 @@ def baseline():
         refs[name] = pin
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[APPLE_PUSH_RETRY_PATH] = APPLE_PUSH_RETRY_PIN
+    delta = mac_alert_measurement_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mac_alert_measurement(name, delta)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[MAC_ALERT_MEASUREMENT_PATH] = MAC_ALERT_MEASUREMENT_PIN
     return sources, refs
 
 

@@ -276,3 +276,49 @@ export async function readProjectMacWidgetReleaseByCDHash(db:D1Database, authori
   &&d.signed_artifact_sha256===row.artifact&&d.signed_executable_sha256===row.executable,unavailable,403);
  return Object.freeze({signedBuild:d.build,descriptorDigest:row.descriptor_digest,expiresAtMs:d.expires_at_ms});
 }
+
+
+/** The protected pair of Mac descriptors records the host CodeDirectory
+ * measurement on the extension projection. It identifies the same signed
+ * parent binary only. Its role and all device permissions stay independent. */
+export async function readProjectMacAlertReleaseByCDHash(db:D1Database, authority:string,
+ measurement:string, signal:AbortSignal, now=Date.now) {
+ const measured=await readProjectMacWidgetReleaseByCDHash(db,authority,measurement,signal,now);
+ const scope={platform:"macos",bundleId:"dev.djconnect.mac",signedBuild:measured.signedBuild,
+  apnsEnvironment:"sandbox",appAttestEnvironment:"production"} as const;
+ const [host,extension]=await Promise.all([
+  readVerifiedProjectRelease(db,{...scope,profile:"macos_internal",role:"ask_dj"},signal,authority,now),
+  readVerifiedProjectRelease(db,{...scope,profile:"macos_widget_internal",role:"widgetkit"},signal,authority,now),
+ ]);
+ const h=host.descriptor,w=extension.descriptor;
+ need(!signal.aborted&&measured.descriptorDigest===extension.descriptorDigest&&w.mac_cdhash_sha256===measurement
+  &&canonical(h.roles)==='["ask_dj","moments"]'&&h.source_sha===w.source_sha
+  &&h.signed_artifact_sha256===w.signed_artifact_sha256&&h.signed_executable_sha256===w.signed_executable_sha256
+  &&h.expires_at_ms===w.expires_at_ms&&now()<h.expires_at_ms,unavailable,403);
+ return Object.freeze({authority,measurement,signedBuild:h.build,descriptorDigest:host.descriptorDigest,
+  hostDescriptor:host.canonicalDescriptor,measurementDigest:measured.descriptorDigest,
+  measurementDescriptor:extension.canonicalDescriptor});
+}
+
+/** Recheck both immutable projections and the unique Apple measurement in
+ * the same D1 write that registers this paired key. The retained release
+ * digest continues to be the independent macos_internal alert grant. */
+export function projectMacAlertMeasurementFence(proof:Awaited<ReturnType<typeof readProjectMacAlertReleaseByCDHash>>) {
+ const nowSQL="CAST(unixepoch('subsec')*1000 AS INTEGER)";
+ return {sql:`AND EXISTS(SELECT 1 FROM apple_project_push_releases h
+  JOIN apple_project_push_releases w ON w.authority=h.authority AND w.platform=h.platform AND w.bundle=h.bundle
+   AND w.build=h.build AND w.source=h.source AND w.artifact=h.artifact AND w.executable=h.executable AND w.expires_at=h.expires_at
+  WHERE h.authority=? AND h.profile='macos_internal' AND w.profile='macos_widget_internal'
+   AND h.platform='macos' AND h.bundle='dev.djconnect.mac' AND h.build=? AND h.retired=0 AND w.retired=0 AND h.expires_at>${nowSQL}
+   AND h.descriptor_digest=? AND h.descriptor=? AND w.descriptor_digest=? AND w.descriptor=?
+   AND h.source=json_extract(h.descriptor,'$.source_sha') AND h.artifact=json_extract(h.descriptor,'$.signed_artifact_sha256')
+   AND h.executable=json_extract(h.descriptor,'$.signed_executable_sha256')
+   AND h.expires_at=json_extract(h.descriptor,'$.expires_at_ms')
+   AND NOT EXISTS(SELECT 1 FROM apple_project_push_release_revoked_authorities r WHERE r.authority=h.authority)
+   AND NOT EXISTS(SELECT 1 FROM apple_project_push_releases o WHERE o.authority=h.authority
+    AND o.platform=h.platform AND o.bundle=h.bundle AND o.retired=0 AND o.expires_at>${nowSQL}
+    AND ((o.profile=h.profile AND o.family<>h.family AND o.build=h.build)
+      OR (o.profile=w.profile AND o.family<>w.family AND (o.build=w.build OR json_extract(o.descriptor,'$.mac_cdhash_sha256')=?)))))`,
+  values:[proof.authority,proof.signedBuild,proof.descriptorDigest,proof.hostDescriptor,proof.measurementDigest,
+   proof.measurementDescriptor,proof.measurement]};
+}
