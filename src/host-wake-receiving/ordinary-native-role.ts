@@ -7,7 +7,8 @@ import { bytes, closed, hex, id } from "../surface-push/issuer-wire";
 import { canonical, need } from "../surface-push/wire";
 import { RequestWindow } from "../../coordinator/host-app-wake-receiving/request-window";
 import { verifyNativeAssertionCrypto } from "../../coordinator/host-app-wake-receiving/native-assertion-crypto";
-import { verifyAppleAttestationEvidence } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
+import { refreshAppleReceiptCertificateStatus, verifyAppleAttestationEvidence,
+ type AppleReceiptCertificates } from "../../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import { resolveOrdinaryHostWakeWitness } from "./ordinary-paired-witness";
 
 export const ordinaryNativeRolePrefix = "/v1/push/host-app-wake/enrollment/ordinary/native/";
@@ -22,9 +23,19 @@ interface Job { consent_json:string; challenge_json:string; distribution_receipt
 interface Retained {
  role_operation_id:string;native_key_sha256:string;native_public_key_spki_b64:string;native_evidence_expires_at_ms:number;
  native_assertion_counter:number;role_receipt_json:string;challenge_json:string;offer_id:string;
+ apple_evidence_expires_at_ms:number|null;receipt_issuer_b64:string|null;receipt_signer_b64:string|null;status_retry_after_ms:number;
 }
-const retainedScope = `credential_id=? AND credential_hash=? AND ha_install_id=? AND transport_operation_id=?
- AND pairing_generation=? AND role_core_public_key_spki_b64=? AND state='verified' AND native_evidence_expires_at_ms>${nowSQL}`;
+const matchingRole = `credential_id=? AND credential_hash=? AND ha_install_id=? AND transport_operation_id=?
+ AND pairing_generation=? AND role_core_public_key_spki_b64=? AND state='verified'`;
+const retainedScope = `${matchingRole} AND native_evidence_expires_at_ms>${nowSQL}`;
+// Only role proof may reach an expired certificate-status row. No origin,
+// target, lease or dispatch uses this predicate.
+const resumableScope = `${matchingRole} AND COALESCE(apple_evidence_expires_at_ms,native_evidence_expires_at_ms)>${nowSQL}`;
+const exactRetained = `${resumableScope} AND role_operation_id=? AND offer_id=? AND native_key_sha256=?
+ AND native_public_key_spki_b64=? AND native_evidence_expires_at_ms=? AND native_assertion_counter=?
+ AND role_receipt_json=? AND challenge_json=? AND apple_evidence_expires_at_ms IS ?
+ AND receipt_issuer_b64 IS ? AND receipt_signer_b64 IS ? AND status_retry_after_ms=?`;
+const renewalLeadMs = 300_000, renewalRetryMs = 60_000;
 interface PairKey { apple_key_sha256:string; counter:number; claim_id:string }
 
 export function ordinaryNativeRoleSigningBytes(challenge: unknown, currentWitness: Consent): Uint8Array<ArrayBuffer> {
@@ -87,9 +98,18 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
    const binding=[...principal,original.transport_operation_id,witness.pairingGeneration,witness.roleCoreSPKI];
    const retained=resume ? await w.run(()=>db.prepare(`SELECT role_operation_id,native_key_sha256,native_public_key_spki_b64,
      native_evidence_expires_at_ms,native_assertion_counter,role_receipt_json,challenge_json,offer_id
-     FROM ordinary_host_wake_role_jobs WHERE ${retainedScope}`).bind(...binding).first<Retained>()) : null;
+     ,apple_evidence_expires_at_ms,receipt_issuer_b64,receipt_signer_b64,status_retry_after_ms
+     FROM ordinary_host_wake_role_jobs WHERE ${resumableScope}`).bind(...binding).first<Retained>()) : null;
+   let certificateCeiling=Infinity;
    if(resume) {
     need(retained && retained.offer_id!==input.offer_id && (action==="challenge" || input.role_operation_id===retained.role_operation_id));
+    const prior=retained.native_evidence_expires_at_ms;
+    certificateCeiling=retained.apple_evidence_expires_at_ms??prior;
+    need(Number.isSafeInteger(prior) && prior>0 && Number.isSafeInteger(certificateCeiling) &&
+     prior<=certificateCeiling && w.check()<certificateCeiling);
+    if(retained.apple_evidence_expires_at_ms!==null)
+     need(retained.receipt_issuer_b64 && retained.receipt_signer_b64);
+    else need(retained.receipt_issuer_b64===null && retained.receipt_signer_b64===null);
     const previous=JSON.parse(retained.role_receipt_json);
     need(previous.state==="verified" && previous.role_operation_id===retained.role_operation_id &&
      previous.platform===release.platform && previous.apns_environment===release.environment &&
@@ -122,7 +142,7 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
       OR (credential_id=? AND transport_operation_id=? AND pairing_generation=?)) LIMIT 1`)
      .bind(roleKeyDigest,roleKeyDigest,credential.id,original.transport_operation_id,witness.pairingGeneration).first());
     need(!duplicateKey && (!retained || retained.native_key_sha256===roleKeyDigest) && live());
-    const expires = Math.min(consent.expires_at_ms,original.expires_at_ms,w.check()+15_000,retained?.native_evidence_expires_at_ms??Infinity);
+    const expires = Math.min(consent.expires_at_ms,original.expires_at_ms,w.check()+15_000,certificateCeiling);
     const proposed = canonical({version:1,offer_id:input.offer_id,role_operation_id:roleID,platform:release.platform,
      ...(resume?{resume:true,selected_ha_origin_sha256:input.selected_ha_origin_sha256}:{}),
      apns_environment:release.environment,host_bundle_id:release.bundle,host_installation_id:input.host_installation_id,
@@ -190,6 +210,14 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
    let counter: number | null;
    let nativeEvidenceExpires:number, nativeSPKI:string;
    let nativeCounter:number|null=null;
+   let receiptCertificates:AppleReceiptCertificates|undefined;
+   let statusRetryAfter=retained?.status_retry_after_ms??0;
+   const snapshot=retained ? [...binding,roleID,retained.offer_id,retained.native_key_sha256,
+    retained.native_public_key_spki_b64,retained.native_evidence_expires_at_ms,retained.native_assertion_counter,
+    retained.role_receipt_json,retained.challenge_json,retained.apple_evidence_expires_at_ms,
+    retained.receipt_issuer_b64,retained.receipt_signer_b64] : [];
+   const exactClaim = `EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${jobScope} AND claim_id=?
+    AND state='verifying' AND expires_at_ms>${nowSQL})`;
    try {
     counter = await verifyNativeAssertionCrypto(fromB64(proof.assertion_b64,2048),transcript,
      {native_key_id_b64:proof.key_id_b64,public_key_spki_b64:proof.public_key_spki_b64,counter:pair.counter},
@@ -203,22 +231,40 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
       {profile:"host_wake_apple_assertion_properties_v2",app_identifier:nativePolicy.app_identifier,bundle_version:release.build,
        launch_validation_category_b64:nativePolicy.launch_validation_category_b64},nativeWindow);
      need(nativeCounter!==null && nativeCounter>retained.native_assertion_counter);
-     // No new attestation or validity period is issued by an assertion.
+     // Neither assertion extends Apple evidence. Recheck the public receipt
+     // signer only after both keys prove the exact current role and origin.
      nativeEvidenceExpires=retained.native_evidence_expires_at_ms;
      nativeSPKI=retained.native_public_key_spki_b64;
+     const at=nativeWindow.check();
+     if(certificateCeiling>nativeEvidenceExpires && nativeEvidenceExpires<=at+renewalLeadMs) {
+      need(live() && retained.receipt_issuer_b64 && retained.receipt_signer_b64 && at>=statusRetryAfter);
+      const reserved=await nativeWindow.run(()=>db.prepare(`UPDATE ordinary_host_wake_role_jobs SET status_retry_after_ms=?
+       WHERE ${exactRetained} AND status_retry_after_ms<=${nowSQL} AND ${activeWitness} AND ${exactClaim}`)
+       .bind(at+renewalRetryMs,...snapshot,statusRetryAfter,...witnessGuard,distribution,...scope,claimID).run());
+      need(reserved.meta.changes===1 && live());
+      statusRetryAfter=at+renewalRetryMs;
+      const status=await refreshAppleReceiptCertificateStatus({issuer_b64:retained.receipt_issuer_b64,
+       signer_b64:retained.receipt_signer_b64},nativeWindow,appleStatusFetch);
+      const checked=nativeWindow.check();
+      need(live() && Number.isSafeInteger(status.checkedAt) && status.checkedAt>=at && status.checkedAt<=checked &&
+       Number.isSafeInteger(status.expiresAt) && status.expiresAt<=status.checkedAt+3_600_000);
+      const refreshed=Math.min(certificateCeiling,status.expiresAt);
+      need(refreshed>Math.max(checked,nativeEvidenceExpires));
+      nativeEvidenceExpires=refreshed;
+     }
     } else {
      // Initial enrollment requires the actual Apple certificate and signed host identity.
      const {minimum_bundle_version: _floor,...policy} = nativePolicy;
      const evidence = await verifyAppleAttestationEvidence(fromB64(input.native_attestation_b64,9216),transcript,
       challenge.native_key_id_b64,{...policy,bundle_version:release.build},nativeWindow,appleStatusFetch);
      need(evidence);
+     certificateCeiling=evidence.expires;
+     receiptCertificates=evidence.receiptCertificates;
      nativeEvidenceExpires=Math.min(evidence.expires,evidence.statusExpiresAt);
      nativeSPKI=evidence.public_key_spki_b64;
     }
    } finally { nativeWindow.close(); }
    need(counter!==null && live() && w.check()<Math.min(job.expires_at_ms,witness.expiresAt));
-   const exactClaim = `EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${jobScope} AND claim_id=?
-    AND state='verifying' AND expires_at_ms>${nowSQL})`;
    const expiry = Math.min(original.expires_at_ms,nativeEvidenceExpires);
    const roleReceipt = canonical({version:1,state:"verified",role_operation_id:input.role_operation_id,offer_id:input.offer_id,
     apns_environment:release.environment,platform:release.platform,host_installation_id:challenge.host_installation_id,
@@ -232,17 +278,16 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
     const changedArgs=[...binding,roleID,input.offer_id,claimID];
     const [,renewed]=await w.run(()=>db.batch([
      db.prepare(`UPDATE host_wake_ordinary_counters SET counter=?,claim_id=? WHERE apple_key_sha256=? AND counter=? AND claim_id=?
-      AND ${activeWitness} AND ${exactClaim}`)
-      .bind(counter,claimID,pair.apple_key_sha256,pair.counter,pair.claim_id,...witnessGuard,distribution,...scope,claimID),
+      AND ${activeWitness} AND ${exactClaim} AND EXISTS(SELECT 1 FROM ordinary_host_wake_role_jobs WHERE ${exactRetained})`)
+      .bind(counter,claimID,pair.apple_key_sha256,pair.counter,pair.claim_id,...witnessGuard,distribution,...scope,claimID,
+       ...snapshot,statusRetryAfter),
      db.prepare(`UPDATE ordinary_host_wake_role_jobs SET offer_id=?,consent_json=?,challenge_json=?,distribution_receipt_sha256=?,
-      expires_at_ms=?,role_receipt_json=?,native_assertion_counter=?,native_assertion_claim_id=?
-      WHERE ${retainedScope} AND role_operation_id=? AND offer_id=? AND native_key_sha256=? AND native_public_key_spki_b64=?
-      AND native_evidence_expires_at_ms=? AND native_assertion_counter=? AND role_receipt_json=? AND challenge_json=?
+      expires_at_ms=?,role_receipt_json=?,native_assertion_counter=?,native_assertion_claim_id=?,native_evidence_expires_at_ms=?
+      WHERE ${exactRetained}
       AND ?>${nowSQL} AND ${activeWitness} AND ${exactClaim}
       AND EXISTS(SELECT 1 FROM host_wake_ordinary_counters WHERE apple_key_sha256=? AND counter=? AND claim_id=?)`)
       .bind(input.offer_id,canonical(original),job.challenge_json,distribution,expiry,roleReceipt,nativeCounter,claimID,
-       ...binding,roleID,retained.offer_id,retained.native_key_sha256,retained.native_public_key_spki_b64,
-       retained.native_evidence_expires_at_ms,retained.native_assertion_counter,retained.role_receipt_json,retained.challenge_json,
+       nativeEvidenceExpires,...snapshot,statusRetryAfter,
        expiry,...witnessGuard,distribution,...scope,claimID,pair.apple_key_sha256,counter,claimID),
      db.prepare(`UPDATE ordinary_host_wake_targets SET state='withdrawn',token_ciphertext=NULL,token_nonce=NULL
       WHERE credential_id=? AND role_operation_id=? AND ${changed}
@@ -258,14 +303,19 @@ export function createOrdinaryNativeRoleHttp(db: D1Database, current: () => bool
     need(renewed.meta.changes===1 && live() && w.check()<expiry);
     return Response.json(JSON.parse(roleReceipt),{headers});
    }
+   need(receiptCertificates && Number.isSafeInteger(certificateCeiling) && Number.isSafeInteger(nativeEvidenceExpires) &&
+    nativeEvidenceExpires>w.check() && receiptCertificates.issuer_b64 && receiptCertificates.signer_b64);
+   const {issuer_b64,signer_b64}=receiptCertificates;
    const [, finished] = await w.run(() => db.batch([
     db.prepare(`UPDATE host_wake_ordinary_counters SET counter=?,claim_id=? WHERE apple_key_sha256=? AND counter=? AND claim_id=?
      AND ${activeWitness} AND ${exactClaim}`)
      .bind(counter,claimID,pair.apple_key_sha256,pair.counter,pair.claim_id,...witnessGuard,distribution,...scope,claimID),
-    db.prepare(`UPDATE ordinary_host_wake_role_jobs SET state='verified',role_receipt_json=?,native_public_key_spki_b64=?,role_core_public_key_spki_b64=?,native_evidence_expires_at_ms=? WHERE ${jobScope} AND claim_id=?
+    db.prepare(`UPDATE ordinary_host_wake_role_jobs SET state='verified',role_receipt_json=?,native_public_key_spki_b64=?,role_core_public_key_spki_b64=?,
+     native_evidence_expires_at_ms=?,apple_evidence_expires_at_ms=?,receipt_issuer_b64=?,receipt_signer_b64=? WHERE ${jobScope} AND claim_id=?
      AND state='verifying' AND expires_at_ms>${nowSQL} AND ?>${nowSQL} AND ${activeWitness}
      AND EXISTS(SELECT 1 FROM host_wake_ordinary_counters WHERE apple_key_sha256=? AND counter=? AND claim_id=?)`)
-     .bind(roleReceipt,nativeSPKI,witness.roleCoreSPKI,nativeEvidenceExpires,...scope,claimID,expiry,...witnessGuard,distribution,pair.apple_key_sha256,counter,claimID),
+     .bind(roleReceipt,nativeSPKI,witness.roleCoreSPKI,nativeEvidenceExpires,certificateCeiling,issuer_b64,signer_b64,
+      ...scope,claimID,expiry,...witnessGuard,distribution,pair.apple_key_sha256,counter,claimID),
    ]));
    need(finished.meta.changes===1 && live() && w.check()<expiry);
    return Response.json(JSON.parse(roleReceipt),{headers});

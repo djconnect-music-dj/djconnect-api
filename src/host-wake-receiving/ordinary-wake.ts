@@ -33,7 +33,7 @@ interface Target {
  original_json:string;distribution_receipt_sha256:string;build:string;token_ciphertext:string;token_nonce:string;
  paired_origin_challenge_id:string; lease_expires_at_ms:number|null;
 }
-interface Attempt {challenge_json:string;deadline_ms:number}
+interface Attempt {challenge_json:string;deadline_ms:number;admitted_origins_json:string}
 
 export function ordinaryOutboundWakeSigningBytes(challenge:unknown,command:Input):Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([
@@ -90,11 +90,16 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    if (challengeAction) {
     const deadline=Math.min(w.check()+5000,role.evidence_expires_at_ms,role.native_evidence_expires_at_ms);
     const challenge={...input,nonce:base64Url(crypto.getRandomValues(new Uint8Array(32)).buffer),deadline_ms:deadline};
+    // The challenge contains a digest, not a purpose. Bind the eligible
+    // origin proofs in the same statement so an old challenge can never
+    // select the new ciphertext after a same-purpose lease change.
     const created=await w.run(()=>db.prepare(`INSERT INTO ordinary_host_wake_attempts
-     (credential_id,role_operation_id,wake_operation_id,command_digest,challenge_json,deadline_ms,state)
-     SELECT ?,?,?,?,?,?,'pending' WHERE EXISTS(SELECT 1 ${targetSQL})
+     (credential_id,role_operation_id,wake_operation_id,command_digest,challenge_json,deadline_ms,state,admitted_origins_json)
+     SELECT ?,?,?,?,?,?,'pending',json_group_array(DISTINCT a.paired_origin_challenge_id) ${targetSQL}
      AND ?>${sqlNow} AND (SELECT count(*) FROM ordinary_host_wake_attempts WHERE credential_id=? AND role_operation_id=?
-      AND state='pending' AND deadline_ms>${sqlNow})<8 ON CONFLICT DO NOTHING`)
+      AND state='pending' AND deadline_ms>${sqlNow})<8
+     GROUP BY a.credential_id,a.role_operation_id HAVING count(DISTINCT a.paired_origin_challenge_id) BETWEEN 1 AND 64
+     ON CONFLICT DO NOTHING`)
      .bind(...attempt,commandDigest,canonical(challenge),deadline,...targetIdentity,deadline,credential.id,input.role_operation_id).run());
     need(created.meta.changes===1 && live() && w.check()<deadline);
     return Response.json(challenge,{headers});
@@ -102,8 +107,9 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    const command=decode("wake",input.command);
    need(command.operation_id===input.wake_operation_id && typeof input.role_core_signature_b64url==="string" &&
     await w.run(()=>sha256Hex(canonical(["DJC-HOST-WAKE-API-REQUEST-V1","POST",SERVER_PREFIX+"wake",command])))===commandDigest);
-   const pending=await w.run(()=>db.prepare(`SELECT challenge_json,deadline_ms FROM ordinary_host_wake_attempts WHERE ${attemptSQL}
-    AND command_digest=? AND state='pending' AND deadline_ms>${sqlNow}`).bind(...attempt,commandDigest).first<Attempt>());
+   const pending=await w.run(()=>db.prepare(`SELECT challenge_json,deadline_ms,admitted_origins_json FROM ordinary_host_wake_attempts WHERE ${attemptSQL}
+    AND command_digest=? AND state='pending' AND admitted_origins_json IS NOT NULL AND deadline_ms>${sqlNow}`)
+    .bind(...attempt,commandDigest).first<Attempt>());
    need(pending&&live());
    const {command:_command,role_core_signature_b64url:_signature,...challenge}=input;
    need(canonical(challenge)===pending.challenge_json && input.deadline_ms===pending.deadline_ms);
@@ -114,7 +120,8 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    need(await w.run(()=>crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,signature,ordinaryOutboundWakeSigningBytes(challenge,command))));
    const target=await w.run(()=>db.prepare(`SELECT a.original_json,a.distribution_receipt_sha256,a.token_ciphertext,a.token_nonce,a.paired_origin_challenge_id,d.build,
     json_extract(a.challenge_json,'$.lease_expires_at_ms') AS lease_expires_at_ms ${targetSQL}
-    AND a.purpose_id=?`).bind(...targetIdentity,command.purpose_id).first<Target>());
+    AND a.purpose_id=? AND a.paired_origin_challenge_id IN (SELECT value FROM json_each(?))`)
+    .bind(...targetIdentity,command.purpose_id,pending.admitted_origins_json).first<Target>());
    need(target && live());
    const original=decodeNativeOriginal(JSON.parse(target.original_json));
    need(original.core_purpose_id===command.purpose_id && original.generation===command.generation && original.revision===command.revision);
@@ -140,11 +147,11 @@ export function createOrdinaryOutboundWakeHttp(db:D1Database,providers:Readonly<
    finally {provider.close();}
    const claimID=crypto.randomUUID();
    guard();
-   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_host_wake_attempts SET state='dispatch_started',claim_id=?
-    WHERE ${attemptSQL} AND state='pending' AND challenge_json=? AND command_digest=? AND deadline_ms>${sqlNow} AND ?>${sqlNow}
+   const mark=await w.run(()=>db.prepare(`UPDATE ordinary_host_wake_attempts SET state='dispatch_started',claim_id=?,admitted_origins_json=NULL
+    WHERE ${attemptSQL} AND state='pending' AND challenge_json=? AND command_digest=? AND admitted_origins_json=? AND deadline_ms>${sqlNow} AND ?>${sqlNow}
      AND EXISTS(SELECT 1 ${targetSQL} AND a.purpose_id=? AND a.original_json=? AND a.token_ciphertext=? AND a.token_nonce=?
       AND a.distribution_receipt_sha256=? AND a.paired_origin_challenge_id=? AND r.role_core_public_key_spki_b64=?)`)
-    .bind(claimID,...attempt,pending.challenge_json,commandDigest,expires,...targetIdentity,command.purpose_id,target.original_json,
+    .bind(claimID,...attempt,pending.challenge_json,commandDigest,pending.admitted_origins_json,expires,...targetIdentity,command.purpose_id,target.original_json,
      target.token_ciphertext,target.token_nonce,target.distribution_receipt_sha256,
      target.paired_origin_challenge_id,role.role_core_public_key_spki_b64).run());
    need(mark.meta.changes===1);

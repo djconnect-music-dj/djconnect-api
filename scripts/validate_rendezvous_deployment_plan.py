@@ -4470,8 +4470,8 @@ def mac_alert_measurement_delta():
 
 
 APPLE_PUSH_CONTINUITY_PATH = 'docs/rendezvous/apple-push-continuity-source-delta-v1.json'
-APPLE_PUSH_CONTINUITY_PIN = 'f762b36626790e297ab2339fc5bd047a4ac3072022ee8efe634cf9a0877029bc'
-APPLE_PUSH_CONTINUITY_MAP = '41d115e8afbe272be01c202c5d0031b1d8f46d3597cdc22ebc17ce024bf2e995'
+APPLE_PUSH_CONTINUITY_PIN = 'd21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868'
+APPLE_PUSH_CONTINUITY_MAP = '1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6'
 APPLE_PUSH_CONTINUITY_INPUTS = {
     'changes': frozenset((
         'src/host-wake-receiving/ordinary-issuer.ts', 'src/host-wake-receiving/ordinary-native-role.ts',
@@ -4489,7 +4489,8 @@ APPLE_PUSH_CONTINUITY_INPUTS = {
                                     'test/ordinary-activitykit-update-runtime.spec.ts')),
     'reference_additions': frozenset(('qualification/cross-runtime/run-current.sh',
                                       'qualification/cross-runtime/run-watch-positive.sh',
-                                      'test/ordinary-host-wake-witness.spec.ts')),
+                                      'test/ordinary-host-wake-witness.spec.ts',
+                                      'migrations/0049_ordinary_host_wake_apple_status.sql')),
 }
 SOURCE_PROVENANCE.update(apple_push_continuity_delta_sha256=APPLE_PUSH_CONTINUITY_PIN,
                          apple_push_continuity_source_map_sha256=APPLE_PUSH_CONTINUITY_MAP)

@@ -1259,8 +1259,8 @@ async function macAlertMeasurementLayer(){
  return delta;
 }
 const applePushContinuityPath='docs/rendezvous/apple-push-continuity-source-delta-v1.json';
-const applePushContinuityPin='f762b36626790e297ab2339fc5bd047a4ac3072022ee8efe634cf9a0877029bc';
-const applePushContinuityMap='41d115e8afbe272be01c202c5d0031b1d8f46d3597cdc22ebc17ce024bf2e995';
+const applePushContinuityPin='d21c833f339bdea2a082dfebb39f02292fd68b55d1996b21add06abe947cb868';
+const applePushContinuityMap='1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6';
 const applePushContinuityInputs={
  changes:['src/host-wake-receiving/ordinary-issuer.ts','src/host-wake-receiving/ordinary-native-role.ts',
   'src/host-wake-receiving/ordinary-origin.ts','src/host-wake-receiving/ordinary-paired-witness.ts',
@@ -1271,7 +1271,8 @@ const applePushContinuityInputs={
  reference_changes:['qualification/watch-moment/restore/native-channel.case.ts','scripts/test_rendezvous_deployment_plan.py',
   'test/ordinary-activitykit-target.spec.ts','test/ordinary-activitykit-update-runtime.spec.ts'],
  reference_additions:['qualification/cross-runtime/run-current.sh','qualification/cross-runtime/run-watch-positive.sh',
-  'test/ordinary-host-wake-witness.spec.ts'],
+  'test/ordinary-host-wake-witness.spec.ts',
+  'migrations/0049_ordinary_host_wake_apple_status.sql'],
 };
 async function applePushContinuityLayer(){
  const bytes=await readFile(join(repo,applePushContinuityPath));

@@ -10,6 +10,8 @@ import worker from "../src/index";
 import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import hostWakeSchema from "../migrations/0029_ordinary_host_wake.sql?raw";
+import statusSchema from "../migrations/0049_ordinary_host_wake_apple_status.sql?raw";
+import * as appleEvidence from "../coordinator/host-app-wake-receiving/native-apple-evidence.mjs";
 import originSchema from "../migrations/0034_ordinary_host_wake_origin.sql?raw";
 import {createOrdinaryOriginHttp,ordinaryOriginPrefix} from "../src/host-wake-receiving/ordinary-origin";
 import {ordinaryOriginSigningBytes,type OrdinaryOriginChallenge,type OrdinaryOriginOriginal} from "../src/host-wake-receiving/ordinary-origin-wire";
@@ -52,7 +54,7 @@ function post(action: string, value: unknown, token = credential.token, db = env
  })).then(response => response!);
 }
 
-const original = (operation: string) => {
+const original = (operation: string): Parameters<typeof ordinaryNativeRoleSigningBytes>[1] => {
  const at = Date.now();
  return {version:1,transport_operation_id:transport,operation_id:operation,platform:"ipados",apns_environment:"sandbox",
   consent_generation:generation,role_core_key_thumbprint:roleThumbprint,session_binding_sha256:"a".repeat(64),original_authorize_request_sha256:"b".repeat(64),
@@ -113,7 +115,7 @@ async function makeProof(source = original("ordinary-original"), options: {
 
 describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or provider effect", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,originSchema,activitySchema,projectSchema])
+  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,statusSchema,originSchema,activitySchema,projectSchema])
    for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
  });
@@ -231,7 +233,9 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   await expect(resolve(second)).rejects.toThrow();
  });
 
- it("returns exact read-only readiness only for an actually issued, still-current offer by the owning issuer",async () => {
+ it.each(["invalid-attestation","outside-lead","lead","elapsed","old-record","hard-expiry","unavailable",
+  "stale-status","role-changed","pair-retired","throttled","bad-assertion"])(
+  "requires the exact issued offer and verifies only public certificate status on role resume (%s)",async mode => {
   await pair();
   const source = original("ordinary-readiness");
   expect((await post("confirm",await makeProof(source))).status).toBe(200);
@@ -274,6 +278,7 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
     method:"POST", headers:{authorization,"content-type":"application/json"}, body:canonical(value),
    }));
   const nativeKey = await crypto.subtle.generateKey(keyAlgorithm,true,["sign","verify"]);
+  if (!("publicKey" in nativeKey)) throw new Error("expected native P256 fixture pair");
   const command = {version:1,offer_id,role_operation_id:"native-role-op",current_witness:source,
    native_key_id_b64:await keyId(nativeKey.publicKey),host_installation_id:"native-ios-install-fixture"};
   expect((await native("challenge",{...command,native_key_id_b64:await keyId(apple.publicKey)}))?.status).toBe(503);
@@ -288,6 +293,73 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    native_attestation_b64:"AA=="};
   const other = await issueInstallToken(env.DB,{ha_install_id:installation});
   expect((await native("complete",proof,"Bearer " + other.token))?.status).toBe(503);
+  if(mode!=="invalid-attestation") {
+   // The certificate verifier has its own signed DER fixtures. Isolate its
+   // output here while exercising real D1, both assertions and Core signatures.
+   const now=Date.now(), hard=now+1_800_000, statusEnd=now+(mode==="outside-lead"?600_000:90_000);
+   const certificates={issuer_b64:btoa("common issuer"),signer_b64:btoa("common signer")};
+   const privateReceipt=Uint8Array.from([1,2,3,4,5,6]);
+   const first=vi.spyOn(appleEvidence,"verifyAppleAttestationEvidence").mockResolvedValueOnce({
+    scope:"APPLE_ATTESTATION_AND_RECEIPT_CRYPTO_STATUS_ONLY_NO_ENROLLMENT",
+    receiptScope:"APPLE_RECEIPT_SIGNATURE_PATH_FIELDS_AND_FRESH_SIGNED_COMMON_STATUS_ONLY_NO_ENROLLMENT",
+    attestationPathScope:"APPLE_APPATTEST_PROTOCOL_PATH_VALIDITY_ONLY_NO_REVOCATION_ASSERTION",
+    receipt:privateReceipt,receiptCreated:now,receiptCertificates:certificates,expires:hard,
+    statusCheckedAt:now,statusExpiresAt:statusEnd,public_key_spki_b64:await spki(nativeKey.publicKey),
+    launch_validation_category_b64:"AwAAAA==",bundle_version:"90101"});
+   expect((await native("complete",proof))?.status).toBe(200);
+   const readRole=()=>env.DB.prepare("SELECT * FROM ordinary_host_wake_role_jobs WHERE state='verified'").first();
+   const saved=await readRole();
+   expect(saved).toMatchObject({receipt_issuer_b64:certificates.issuer_b64,receipt_signer_b64:certificates.signer_b64,
+    apple_evidence_expires_at_ms:hard,native_evidence_expires_at_ms:statusEnd,status_retry_after_ms:0});
+   expect(JSON.stringify(saved)).not.toContain(base64Encode(privateReceipt));
+   const update=(set:string)=>env.DB.prepare("UPDATE ordinary_host_wake_role_jobs SET "+set+" WHERE state='verified'").run();
+   const oldEnd=mode==="outside-lead"||mode==="lead"?statusEnd:1;
+   if(oldEnd===1) await update("native_evidence_expires_at_ms=1");
+   if(mode==="hard-expiry") await update("apple_evidence_expires_at_ms=1");
+   if(mode==="old-record") await update("apple_evidence_expires_at_ms=NULL,receipt_issuer_b64=NULL,receipt_signer_b64=NULL");
+   if(mode==="throttled") await update("status_retry_after_ms="+hard);
+   const status=vi.spyOn(appleEvidence,"refreshAppleReceiptCertificateStatus").mockImplementation(async certs=>{
+    expect(certs).toEqual(certificates);
+    if(mode==="unavailable") throw new appleEvidence.NativeReceiptStatusUnavailable();
+    if(mode==="pair-retired") await env.DB.prepare("UPDATE native_paired_transport_originals SET retired=1").run();
+    if(mode==="role-changed") await update("receipt_signer_b64='Qw=='");
+    const checkedAt=Date.now();
+    return {checkedAt,expiresAt:mode==="stale-status"?checkedAt:hard+60_000};
+   });
+   const next={...original("next-session"),session_binding_sha256:"6".repeat(64)};
+   expect((await post("confirm",await makeProof(next,{counter:3}))).status).toBe(200);
+   const nextOffer=(await issuer(offer(next)))!;
+   expect(nextOffer.status).toBe(200);
+   const nextID=(await nextOffer.json<{offer_id:string}>()).offer_id;
+   const resume=await native("challenge",{version:1,offer_id:nextID,current_witness:next,resume:true,
+    selected_ha_origin_sha256:"7".repeat(64),host_installation_id:command.host_installation_id,
+    native_key_id_b64:command.native_key_id_b64});
+   expect(status).not.toHaveBeenCalled();
+   if(mode==="old-record"||mode==="hard-expiry") {
+    expect(resume?.status).toBe(503);
+    return;
+   }
+   expect(resume?.status).toBe(200);
+   const bytes=ordinaryNativeRoleSigningBytes(await resume!.json(),next);
+   const complete={version:1,offer_id:nextID,role_operation_id:command.role_operation_id,current_witness:next,
+    core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,bytes)),
+    neutral_apple_proof:{...proof.neutral_apple_proof,assertion_b64:await appAttestAssertion(apple,bytes,4,"90101")},
+    native_assertion_b64:await appAttestAssertion(mode==="bad-assertion"?apple:nativeKey,bytes,1,"90101")};
+   const reply=await native("complete",complete);
+   const success=mode==="lead"||mode==="elapsed"||mode==="outside-lead";
+   expect(reply?.status).toBe(success?200:503);
+   expect(status).toHaveBeenCalledTimes(["outside-lead","throttled","bad-assertion"].includes(mode)?0:1);
+   expect(first).toHaveBeenCalledTimes(1);
+   expect(network.calls).toBe(0);
+   const effective=success&&mode!=="outside-lead"?hard:oldEnd;
+   expect(await readRole()).toMatchObject({role_operation_id:command.role_operation_id,
+    offer_id:success?nextID:offer_id,apple_evidence_expires_at_ms:hard,native_evidence_expires_at_ms:effective,
+    native_assertion_counter:success?1:0});
+   expect(await env.DB.prepare("SELECT counter FROM host_wake_ordinary_counters").first()).toEqual({counter:success?4:3});
+   expect((await native("complete",complete))?.status).toBe(503);
+   expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM ordinary_host_wake_targets").first()).toEqual({n:0});
+   return;
+  }
   expect((await native("complete",proof))?.status).toBe(503);
   expect(network.calls).toBe(0);
   expect(await env.DB.prepare("SELECT state,role_receipt_json FROM ordinary_host_wake_role_jobs").first())
@@ -300,7 +372,9 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
   expect(await env.DB.prepare("SELECT count(*) AS n FROM ordinary_host_wake_enrollment_offers").first()).toEqual({n:1});
  });
 
- it.each([[false,false,"ipados"],[true,false,"ipados"],[true,true,"ipados"],[true,true,"ios"]] as const)("registers a single encrypted token: retained %s, project %s on %s",async (retainSession,project,platform) => {
+ it.each([[false,false,"ipados",false],[true,false,"ipados",false],[true,true,"ipados",false],
+  [true,true,"ios",false],[true,true,"ipados",true],[true,true,"ios",true]] as const)(
+  "registers a single encrypted token: retained %s, project %s on %s, same purpose %s",async (retainSession,project,platform,samePurpose) => {
   await pair();
   const enrolling = {...original("role-original"),platform};
   expect((await post("confirm",await makeProof(enrolling))).status).toBe(200);
@@ -568,12 +642,33 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    await env.DB.prepare("UPDATE ordinary_host_wake_targets SET challenge_json=json_set(challenge_json,'$.lease_expires_at_ms',?)")
     .bind(challenge.lease_expires_at_ms!).run();
   }
+  if(samePurpose && platform==="ios") {
+   // The challenge can contain only the command digest. Capture the full
+   // eligible set at the bound, then refuse an oversized set altogether.
+   const populate=async (first:number,last:number) => env.DB.prepare(`WITH RECURSIVE seq(i) AS
+    (SELECT ? UNION ALL SELECT i+1 FROM seq WHERE i<?)
+    INSERT INTO ordinary_host_wake_targets (credential_id,role_operation_id,purpose_id,register_operation_id,
+     original_json,witness_json,challenge_json,distribution_receipt_sha256,challenge_expires_at_ms,
+     purpose_expires_at_ms,state,token_ciphertext,token_nonce,paired_origin_challenge_id)
+    SELECT credential_id,role_operation_id,'extra-'||i,'registration-'||i,original_json,witness_json,challenge_json,
+     distribution_receipt_sha256,challenge_expires_at_ms,purpose_expires_at_ms,state,token_ciphertext,token_nonce,
+     'origin-'||i FROM ordinary_host_wake_targets CROSS JOIN seq WHERE purpose_id=?`)
+    .bind(first,last,native.core_purpose_id).run();
+   await populate(1,63);
+   await wakeProof("bounded-origins");
+   expect(await env.DB.prepare("SELECT json_array_length(admitted_origins_json) n FROM ordinary_host_wake_attempts WHERE wake_operation_id='bounded-origins'")
+    .first()).toEqual({n:64});
+   await populate(64,64);
+   expect((await wakeCall("challenge",{version:1,role_operation_id:roleID,wake_operation_id:"overflow",
+    session_binding_sha256:witness.session_binding_sha256,wake_request_sha256:"6".repeat(64)})).status).toBe(503);
+   await env.DB.prepare("DELETE FROM ordinary_host_wake_targets WHERE purpose_id<>?").bind(native.core_purpose_id).run();
+  }
   const withdrawnProof=await wakeProof("withdrawn-ordinary-wake");
   if(project) {
    // A second session needs fresh proof by the same two device keys. No new
    // attestation, key rotation, target inheritance or native evidence extension.
-   const next={...original("session-b"),platform,consent_generation:"session-b-consent",
-    session_binding_sha256:"6".repeat(64),original_authorize_request_sha256:"7".repeat(64)};
+   const next={...original("session-b"),platform,...(samePurpose?{}:{consent_generation:"session-b-consent",
+    session_binding_sha256:"6".repeat(64),original_authorize_request_sha256:"7".repeat(64)})};
    await env.DB.prepare("UPDATE ordinary_activity_targets SET session_binding_sha256=?,consent_generation=?,original_json=json_set(original_json,'$.original_authorize_request_sha256',?)")
     .bind(next.session_binding_sha256,next.consent_generation,next.original_authorize_request_sha256).run();
    // The current pair outlives the previous receipt. Never reset its highest assertion.
@@ -613,10 +708,10 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
     consent_generation:next.consent_generation,session_binding_sha256:next.session_binding_sha256});
    expect(await env.DB.prepare("SELECT native_assertion_counter,native_evidence_expires_at_ms FROM ordinary_host_wake_role_jobs WHERE state='verified'").first())
     .toEqual({native_assertion_counter:2,native_evidence_expires_at_ms:before+60_000});
-   expect(await env.DB.prepare("SELECT state,token_nonce,token_ciphertext FROM ordinary_host_wake_targets").first())
+   if(!samePurpose) expect(await env.DB.prepare("SELECT state,token_nonce,token_ciphertext FROM ordinary_host_wake_targets").first())
     .toEqual({state:"withdrawn",token_nonce:null,token_ciphertext:null});
    expect((await finish(completion)).status).toBe(503);
-   expect((await wakeCall("dispatch",withdrawnProof)).status).toBe(503);
+   if(!samePurpose) expect((await wakeCall("dispatch",withdrawnProof)).status).toBe(503);
    const successor={...next,operation_id:crypto.randomUUID(),issued_at_ms:Date.now()};
    expect((await post("confirm",await makeProof(successor,{counter:10}))).status).toBe(200);
    const newOrigin={...pairedOrigin,session_binding_sha256:next.session_binding_sha256,consent_generation:next.consent_generation,
@@ -634,17 +729,61 @@ describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or p
    const secondPolicy=await send("policy",{...policyInput,current_witness:successor,origin_challenge_id:nonce.challenge_id});
    expect(secondPolicy.status).toBe(200);
    const scope=await secondPolicy.json<typeof derived>();
-   const secondTarget={...native,core_purpose_id:crypto.randomUUID(),operation_id:crypto.randomUUID(),
+   const secondTarget={...native,core_purpose_id:samePurpose?native.core_purpose_id:crypto.randomUUID(),
+    operation_id:crypto.randomUUID(),original_wake_issued_at_ms:Date.now(),
     identity_policy_sha256:scope.identity_policy_sha256,deployment_policy_sha256:scope.deployment_policy_sha256};
    const secondInput={...input,native_original:secondTarget,current_witness:successor};
-   const secondChallenge=await send("challenge",secondInput);
+   if(samePurpose) {
+    expect((await send("challenge",secondInput)).status).toBe(503); // Prior lease remains live.
+    const expire=()=>env.DB.prepare("UPDATE ordinary_host_wake_targets SET challenge_json=json_set(challenge_json,'$.lease_expires_at_ms',CAST(? AS INTEGER))")
+     .bind(before+1).run();
+    await env.DB.prepare("UPDATE ordinary_host_wake_targets SET challenge_json=json_remove(challenge_json,'$.lease_expires_at_ms')").run();
+    expect((await send("challenge",secondInput)).status).toBe(503);
+    await expire();
+    for(const state of ["pending","withdrawn"]) {
+     await env.DB.prepare("UPDATE ordinary_host_wake_targets SET state=?").bind(state).run();
+     expect((await send("challenge",secondInput)).status).toBe(503);
+    }
+    await env.DB.prepare("UPDATE ordinary_host_wake_targets SET state='registered'").run();
+    for(const other of [{operation_id:native.operation_id},{generation:"other"},{native_token_sha256:"f".repeat(64)},
+     {owner_binding:"e".repeat(64)},{source_binding:"9".repeat(64)},{original_display_expires_at_ms:before+150_000}]) {
+     expect((await send("challenge",{...secondInput,native_original:{...secondTarget,...other}})).status).toBe(503);
+    }
+    const {retain_session:_retained,...nonretained}=secondInput;
+    expect((await send("challenge",nonretained)).status).toBe(503);
+    expect(await env.DB.prepare(`SELECT
+     json_type(a.challenge_json,'$.lease_expires_at_ms')='integer' AS integer_lease,
+     json_extract(r.consent_json,'$.issued_at_ms')>=json_extract(a.challenge_json,'$.lease_expires_at_ms') AS fresh_role,
+     json_remove(a.original_json,'$.operation_id','$.original_wake_issued_at_ms')=
+       json_remove(?,'$.operation_id','$.original_wake_issued_at_ms') AS same_original,
+     json_remove(a.witness_json,'$.operation_id','$.issued_at_ms','$.expires_at_ms')=
+       json_remove(?,'$.operation_id','$.issued_at_ms','$.expires_at_ms') AS same_witness
+     FROM ordinary_host_wake_targets a JOIN ordinary_host_wake_role_jobs r ON r.role_operation_id=a.role_operation_id`)
+     .bind(canonical(secondTarget),canonical(successor)).first())
+     .toEqual({integer_lease:1,fresh_role:1,same_original:1,same_witness:1});
+    expect((await wakeCall("dispatch",withdrawnProof)).status).toBe(503);
+   }
+   const contenders=await Promise.all([send("challenge",secondInput),send("challenge",secondInput)]);
+   expect(contenders.map(r=>r.status).sort()).toEqual([200,503]);
+   const secondChallenge=contenders.find(response=>response.ok)!;
    expect(secondChallenge.status).toBe(200);
+   if(samePurpose) {
+    expect(await env.DB.prepare("SELECT state,register_operation_id,token_ciphertext,token_nonce FROM ordinary_host_wake_targets")
+     .first()).toEqual({state:"pending",register_operation_id:secondTarget.operation_id,token_ciphertext:null,token_nonce:null});
+    expect((await send("confirm",confirm)).status).toBe(503);
+   }
    const nextChallenge=await secondChallenge.json<{challenge_id:string}>();
    const nextTranscript=ordinaryTargetSigningBytes(nextChallenge,secondTarget,successor);
    expect((await send("confirm",{...secondInput,challenge_id:nextChallenge.challenge_id,
     command:{...command,purpose_id:secondTarget.core_purpose_id,operation_id:secondTarget.operation_id},
     core_signature_b64url:base64Url(await crypto.subtle.sign(signatureAlgorithm,roleCore.privateKey,nextTranscript)),
     native_assertion_b64:await appAttestAssertion(sdk,nextTranscript,3,"90101")})).status).toBe(200);
+   if(samePurpose) {
+    expect((await wakeCall("dispatch",withdrawnProof)).status).toBe(503);
+    expect(observations).toHaveLength(1);
+    expect(await env.DB.prepare("SELECT state,paired_origin_challenge_id FROM ordinary_host_wake_targets")
+     .first()).toEqual({state:"registered",paired_origin_challenge_id:nonce.challenge_id});
+   }
    const final=await wakeProof("renewed-session",successor,secondTarget.core_purpose_id);
    expect((await wakeCall("dispatch",final)).status).toBe(200);
    expect((await wakeCall("dispatch",final)).status).toBe(503);
