@@ -4511,8 +4511,41 @@ def apple_push_continuity_delta():
     return delta
 
 
-def read_before_apple_push_continuity(name, delta=None):
+MAC_FULL_SECURITY_ACL_PATH = 'docs/rendezvous/mac-full-security-acl-source-delta-v1.json'
+MAC_FULL_SECURITY_ACL_PIN = '54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08'
+MAC_FULL_SECURITY_ACL_MAP = '50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64'
+MAC_FULL_SECURITY_ACL_SOURCE = 'coordinator/host-app-wake-receiving/native-apple-evidence.mjs'
+MAC_FULL_SECURITY_ACL_REFERENCE = 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'
+SOURCE_PROVENANCE.update(mac_full_security_acl_delta_sha256=MAC_FULL_SECURITY_ACL_PIN,
+                         mac_full_security_acl_source_map_sha256=MAC_FULL_SECURITY_ACL_MAP)
+
+
+def mac_full_security_acl_delta():
+    delta = pinned_working_proof(MAC_FULL_SECURITY_ACL_PATH, MAC_FULL_SECURITY_ACL_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'MAC_FULL_SECURITY_ACL_SOURCE_ONLY'
+            and delta['base_source'] == '0e4e995855afdb25ba23e28dd2e5c73eb71050f5'
+            and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == APPLE_PUSH_CONTINUITY_MAP
+            and delta['effective_source_map_sha256'] == MAC_FULL_SECURITY_ACL_MAP
+            and set(delta['changes']) == {MAC_FULL_SECURITY_ACL_SOURCE}
+            and set(delta['reference_changes']) == {MAC_FULL_SECURITY_ACL_REFERENCE})
+    return delta
+
+
+def read_before_mac_full_security_acl(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in (MAC_FULL_SECURITY_ACL_SOURCE, MAC_FULL_SECURITY_ACL_REFERENCE):
+        return raw
+    delta = delta if delta is not None else mac_full_security_acl_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+def read_before_apple_push_continuity(name, delta=None):
+    raw = read_before_mac_full_security_acl(name)
     if name not in APPLE_PUSH_CONTINUITY_INPUTS['changes'] and name not in APPLE_PUSH_CONTINUITY_INPUTS['reference_changes']:
         return raw
     delta = delta if delta is not None else apple_push_continuity_delta()
@@ -5311,6 +5344,14 @@ def baseline():
             mapping[name] = pin
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[APPLE_PUSH_CONTINUITY_PATH] = APPLE_PUSH_CONTINUITY_PIN
+    delta = mac_full_security_acl_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_mac_full_security_acl(name, delta)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[MAC_FULL_SECURITY_ACL_PATH] = MAC_FULL_SECURITY_ACL_PIN
     return sources, refs
 
 

@@ -1286,8 +1286,33 @@ async function applePushContinuityLayer(){
  for(const [role,names] of Object.entries(applePushContinuityInputs))need(sameKeys(delta[role],names));
  return delta;
 }
-async function readBeforeApplePushContinuity(name,delta){
+const macFullSecurityAclPath='docs/rendezvous/mac-full-security-acl-source-delta-v1.json';
+const macFullSecurityAclPin='54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08';
+const macFullSecurityAclMap='50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64';
+const macFullSecurityAclSource='coordinator/host-app-wake-receiving/native-apple-evidence.mjs';
+const macFullSecurityAclReference='coordinator/host-app-wake-receiving/runtime/source-inputs.json';
+
+async function macFullSecurityAclLayer(){
+ const bytes=await readFile(join(repo,macFullSecurityAclPath));
+ need(sha(bytes)===macFullSecurityAclPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256','changes','reference_changes']) && delta.schema_version===1 &&
+  delta.scope==='MAC_FULL_SECURITY_ACL_SOURCE_ONLY' && delta.base_source==='0e4e995855afdb25ba23e28dd2e5c73eb71050f5' &&
+  delta.activation_allowed===false && delta.baseline_source_map_sha256===applePushContinuityMap &&
+  delta.effective_source_map_sha256===macFullSecurityAclMap &&
+  sameKeys(delta.changes,[macFullSecurityAclSource]) && sameKeys(delta.reference_changes,[macFullSecurityAclReference]));
+ return delta;
+}
+
+async function readBeforeMacFullSecurityAcl(name,delta){
  const bytes=await readFile(join(repo,name));
+ if(name!==macFullSecurityAclSource&&name!==macFullSecurityAclReference)return bytes;
+ return wrangler4164Previous(name,bytes,delta??await macFullSecurityAclLayer());
+}
+
+async function readBeforeApplePushContinuity(name,delta){
+ const bytes=await readBeforeMacFullSecurityAcl(name);
  if(!applePushContinuityInputs.changes.includes(name)&&!applePushContinuityInputs.reference_changes.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await applePushContinuityLayer());
 }
@@ -1967,6 +1992,19 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const macAcl=await macFullSecurityAclLayer();
+ need(plan.reference_hashes[macFullSecurityAclPath]===macFullSecurityAclPin &&
+  plan.source_provenance.mac_full_security_acl_delta_sha256===macFullSecurityAclPin &&
+  plan.source_provenance.mac_full_security_acl_source_map_sha256===macAcl.effective_source_map_sha256 &&
+  mapHash(plan.source_hashes)===macAcl.effective_source_map_sha256);
+ for(const [mapping,changes] of [[plan.source_hashes,macAcl.changes],[plan.reference_hashes,macAcl.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(mapping[name]===change.after && sha(await readBeforeMacFullSecurityAcl(name,macAcl))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[macFullSecurityAclPath];
+ need(mapHash(plan.source_hashes)===macAcl.baseline_source_map_sha256);
  const continuity=await applePushContinuityLayer();
  const measurement=await macAlertMeasurementLayer();
  need(plan.reference_hashes[applePushContinuityPath]===applePushContinuityPin &&
