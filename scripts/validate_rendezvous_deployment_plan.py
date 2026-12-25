@@ -4512,10 +4512,10 @@ def apple_push_continuity_delta():
 
 
 MAC_FULL_SECURITY_ACL_PATH = 'docs/rendezvous/mac-full-security-acl-source-delta-v1.json'
-MAC_FULL_SECURITY_ACL_PIN = '54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08'
+MAC_FULL_SECURITY_ACL_PIN = '160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a'
 MAC_FULL_SECURITY_ACL_MAP = '50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64'
 MAC_FULL_SECURITY_ACL_SOURCE = 'coordinator/host-app-wake-receiving/native-apple-evidence.mjs'
-MAC_FULL_SECURITY_ACL_REFERENCE = 'coordinator/host-app-wake-receiving/runtime/source-inputs.json'
+MAC_FULL_SECURITY_ACL_REFERENCES = ('coordinator/host-app-wake-receiving/runtime/source-inputs.json', 'scripts/test_rendezvous_deployment_plan.py')
 SOURCE_PROVENANCE.update(mac_full_security_acl_delta_sha256=MAC_FULL_SECURITY_ACL_PIN,
                          mac_full_security_acl_source_map_sha256=MAC_FULL_SECURITY_ACL_MAP)
 
@@ -4532,13 +4532,13 @@ def mac_full_security_acl_delta():
             and delta['baseline_source_map_sha256'] == APPLE_PUSH_CONTINUITY_MAP
             and delta['effective_source_map_sha256'] == MAC_FULL_SECURITY_ACL_MAP
             and set(delta['changes']) == {MAC_FULL_SECURITY_ACL_SOURCE}
-            and set(delta['reference_changes']) == {MAC_FULL_SECURITY_ACL_REFERENCE})
+            and set(delta['reference_changes']) == set(MAC_FULL_SECURITY_ACL_REFERENCES))
     return delta
 
 
 def read_before_mac_full_security_acl(name, delta=None):
     raw = safe_path(name).read_bytes()
-    if name not in (MAC_FULL_SECURITY_ACL_SOURCE, MAC_FULL_SECURITY_ACL_REFERENCE):
+    if name not in (MAC_FULL_SECURITY_ACL_SOURCE, *MAC_FULL_SECURITY_ACL_REFERENCES):
         return raw
     delta = delta if delta is not None else mac_full_security_acl_delta()
     return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])

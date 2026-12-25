@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "c1a2f012c3ccbd9b8c3a2157e43a17489bc2ef76ff00ce57ca5e6ffce7548309",
+    "scripts/test_rendezvous_deployment_plan.py": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
     "src/native-push/project-release-catalog.ts": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -346,7 +346,7 @@
     "test/ordinary-host-wake-witness.spec.ts": "0f614aeae705001b9c1b0afc2e8f54c23cc848f071b230ef22e7c71b1f3cb365",
     "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca",
-    "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08"
+    "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a"
   },
   "schema_version": 1,
   "secret_names": [
@@ -772,7 +772,7 @@
     "mac_alert_measurement_source_map_sha256": "cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe",
     "apple_push_continuity_delta_sha256": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6",
-    "mac_full_security_acl_delta_sha256": "54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08",
+    "mac_full_security_acl_delta_sha256": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
     "mac_full_security_acl_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64"
   },
   "status": "NOT_AUTHORIZED",

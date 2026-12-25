@@ -1287,10 +1287,10 @@ async function applePushContinuityLayer(){
  return delta;
 }
 const macFullSecurityAclPath='docs/rendezvous/mac-full-security-acl-source-delta-v1.json';
-const macFullSecurityAclPin='54defb3e472e8ea3a900761a739d1e0a4678b0998a78f54192ef112d38e5fb08';
+const macFullSecurityAclPin='160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a';
 const macFullSecurityAclMap='50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64';
 const macFullSecurityAclSource='coordinator/host-app-wake-receiving/native-apple-evidence.mjs';
-const macFullSecurityAclReference='coordinator/host-app-wake-receiving/runtime/source-inputs.json';
+const macFullSecurityAclReferences=['coordinator/host-app-wake-receiving/runtime/source-inputs.json','scripts/test_rendezvous_deployment_plan.py'];
 
 async function macFullSecurityAclLayer(){
  const bytes=await readFile(join(repo,macFullSecurityAclPath));
@@ -1301,13 +1301,13 @@ async function macFullSecurityAclLayer(){
   delta.scope==='MAC_FULL_SECURITY_ACL_SOURCE_ONLY' && delta.base_source==='0e4e995855afdb25ba23e28dd2e5c73eb71050f5' &&
   delta.activation_allowed===false && delta.baseline_source_map_sha256===applePushContinuityMap &&
   delta.effective_source_map_sha256===macFullSecurityAclMap &&
-  sameKeys(delta.changes,[macFullSecurityAclSource]) && sameKeys(delta.reference_changes,[macFullSecurityAclReference]));
+  sameKeys(delta.changes,[macFullSecurityAclSource]) && sameKeys(delta.reference_changes,macFullSecurityAclReferences));
  return delta;
 }
 
 async function readBeforeMacFullSecurityAcl(name,delta){
  const bytes=await readFile(join(repo,name));
- if(name!==macFullSecurityAclSource&&name!==macFullSecurityAclReference)return bytes;
+ if(name!==macFullSecurityAclSource&&!macFullSecurityAclReferences.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await macFullSecurityAclLayer());
 }
 
