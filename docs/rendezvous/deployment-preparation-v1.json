@@ -90,7 +90,7 @@
     "docs/rendezvous/active-ci-retention-source-delta-v1.json": "a474ec1ca6579b0892348be55c06ab0122105615d379f7727357b4a401ce56db",
     "docs/rendezvous/native-first-category-source-delta-v1.json": "6c0a6e47f00057881fd4ecdab64c626c91a583617fe5ae6376c62cafbf06960e",
     "docs/rendezvous/private-receiving-mount-source-delta-v1.json": "8d4c6f7343c37bea54ac53709dd49d1c01e28a2d2ebe19a0102448cc7fccc960",
-    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "e09ff570766609df8b60a60e60d4bcd02c50791adb9f6b25978ebe778dfb5ec3",
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": "9d674f7c107616449fc7abf923e944205433f48e2f013a6832dedaa6642ed0aa",
     "coordinator/installation-principal/source-manifest.json": "5e36cf61d57b91db7f48392a3e7391696dd232257efc8e11272b16469ddc0855",
     "coordinator/host-app-wake/source-manifest.json": "cdae55aa50948c825d2417d19d6f74279371a7e07fceb24cbb1cff593c6fcbe6",
     "coordinator/principal-possession/source-manifest.json": "05f0fa5fcf39fd78f0d424169a93b63aa1c5d0edac4ecdb7800df68489b1e4ee",
@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "c1a2f012c3ccbd9b8c3a2157e43a17489bc2ef76ff00ce57ca5e6ffce7548309",
+    "scripts/test_rendezvous_deployment_plan.py": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
     "src/native-push/project-release-catalog.ts": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -345,7 +345,8 @@
     "qualification/cross-runtime/run-watch-positive.sh": "7cf384bc2d83e1008f0d107841d9adb3d966efce85692bdc59d7c11230b92df8",
     "test/ordinary-host-wake-witness.spec.ts": "0f614aeae705001b9c1b0afc2e8f54c23cc848f071b230ef22e7c71b1f3cb365",
     "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
-    "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca"
+    "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca",
+    "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a"
   },
   "schema_version": 1,
   "secret_names": [
@@ -476,7 +477,7 @@
     "src/surface-push/wire.ts": "d4f255431b4429b724455e347841e992aef8f639a2b7799dfb510752cdb834b7",
     "coordinator/host-app-wake-receiving/authorization-resolve.ts": "f4ad510f625fb557c700a475157f0530796dfb84fa2d3179b68a06c52426a744",
     "coordinator/host-app-wake-receiving/guard-schema.ts": "a8abd4250a43b64f0b94567d7ee2e39224de22222ccc24f2067d16ba9d3ce2de",
-    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "3267874ddba52275fa4ea3e33e966abaf15c7b7a01ece8c5931de61ee0fcbc83",
+    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": "51909578ba2b3850bbee2a9282dee6be4ea62487555d7f859a6d5359e849aebc",
     "coordinator/host-app-wake-receiving/native-assertion.ts": "1db039ae40f26b4fb78df1136a6addd92a320954b9abaff66686f34372e2f4d7",
     "coordinator/host-app-wake-receiving/native-attestation.ts": "971209abbcdceb029b9e07d5fb936ec3c5d59b229c8bb42ebff3a91dd20e60a3",
     "coordinator/host-app-wake-receiving/native-policy-store.ts": "4a612334776e7c27fece97f9f0f2bcb7118487d935fd2fc43e6979ddf9bf6206",
@@ -770,7 +771,9 @@
     "mac_alert_measurement_delta_sha256": "33d380f3e5c7c9d863f5d52ed3597dc1792ebdbedd56f22b94ea7f99e304fd35",
     "mac_alert_measurement_source_map_sha256": "cb3ff4e9a304278896e3ab932779af924989bb4ecd55a609168065c52de645fe",
     "apple_push_continuity_delta_sha256": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
-    "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6"
+    "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6",
+    "mac_full_security_acl_delta_sha256": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
+    "mac_full_security_acl_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",

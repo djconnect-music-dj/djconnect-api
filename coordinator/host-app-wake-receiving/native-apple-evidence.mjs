@@ -43,10 +43,16 @@ const PATH_OID = {
 // https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server
 const MAC_FULL_SECURITY_ACL = fromB64('MEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB');
 
+const MAC_ACL_OCTET = new asn.OctetString({valueHex: MAC_FULL_SECURITY_ACL});
+const MAC_ACL_DER = new Uint8Array(new asn.Sequence({value:[MAC_ACL_OCTET]}).toBER(false));
+// A macOS App Attest leaf can explicitly tag the same octet string as [3].
+const MAC_ACL_TAGGED_DER = new Uint8Array(new asn.Sequence({value:[new asn.Constructed({
+  idBlock:{tagClass:3,tagNumber:3}, value:[MAC_ACL_OCTET],
+})]}).toBER(false));
+
 export function matchesMacFullSecurityAcl(encoded) {
-  if (!(encoded instanceof Uint8Array) || encoded.length > 128) return false;
-  const expected = new asn.Sequence({value:[new asn.OctetString({valueHex: MAC_FULL_SECURITY_ACL})]});
-  return same(encoded, new Uint8Array(expected.toBER(false)));
+  return encoded instanceof Uint8Array
+    && (same(encoded, MAC_ACL_DER) || same(encoded, MAC_ACL_TAGGED_DER));
 }
 const requireValue=need;
 function appCertificate(encoded) {
@@ -419,6 +425,7 @@ export async function verifyAppleAttestationEvidence(encoded,clientData,keyId,po
   phase="key_binding";
   const leaf=path.leaf;need(same(point,leaf.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)&&same(await hash(point),credential));
   if (policy.app_identifier.endsWith('.dev.djconnect.mac')) {
+    phase="mac_key_acl";
     const acl = leaf.extensions.find(extension => extension.extnID === PATH_OID.keyAcl);
     need(acl && !acl.critical && matchesMacFullSecurityAcl(acl.extnValue.valueBlock.valueHexView));
   }

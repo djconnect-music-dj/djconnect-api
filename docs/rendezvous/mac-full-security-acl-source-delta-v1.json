@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "scope": "MAC_FULL_SECURITY_ACL_SOURCE_ONLY",
+  "base_source": "0e4e995855afdb25ba23e28dd2e5c73eb71050f5",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6",
+  "effective_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64",
+  "changes": {
+    "coordinator/host-app-wake-receiving/native-apple-evidence.mjs": {
+      "before": "3267874ddba52275fa4ea3e33e966abaf15c7b7a01ece8c5931de61ee0fcbc83",
+      "after": "51909578ba2b3850bbee2a9282dee6be4ea62487555d7f859a6d5359e849aebc",
+      "revert": [
+        {
+          "offset": 4558,
+          "remove": 416,
+          "restore": ""
+        },
+        {
+          "offset": 5027,
+          "remove": 113,
+          "restore": "  if (!(encoded instanceof Uint8Array) || encoded.length > 128) return false;\n  const expected = new asn.Sequence({value:[new asn.OctetString({valueHex: MAC_FULL_SECURITY_ACL})]});\n  return same(encoded, new Uint8Array(expected.toBER(false)));\n"
+        },
+        {
+          "offset": 33171,
+          "remove": 25,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "coordinator/host-app-wake-receiving/runtime/source-inputs.json": {
+      "before": "e09ff570766609df8b60a60e60d4bcd02c50791adb9f6b25978ebe778dfb5ec3",
+      "after": "9d674f7c107616449fc7abf923e944205433f48e2f013a6832dedaa6642ed0aa",
+      "revert": [
+        {
+          "offset": 10331,
+          "remove": 137,
+          "restore": "    \"coordinator/host-app-wake-receiving/native-apple-evidence.mjs\": \"3267874ddba52275fa4ea3e33e966abaf15c7b7a01ece8c5931de61ee0fcbc83\",\n"
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "c1a2f012c3ccbd9b8c3a2157e43a17489bc2ef76ff00ce57ca5e6ffce7548309",
+      "after": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
+      "revert": [
+        {
+          "offset": 18779,
+          "remove": 396,
+          "restore": ""
+        },
+        {
+          "offset": 53070,
+          "remove": 107,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 53870,
+          "remove": 675,
+          "restore": ""
+        },
+        {
+          "offset": 66808,
+          "remove": 570,
+          "restore": ""
+        }
+      ]
+    }
+  }
+}

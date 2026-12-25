@@ -28,6 +28,14 @@ it('accepts only the Apple macOS SIP and Full Security ACL in its exact DER enve
  const acl = Uint8Array.from(atob('MEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB'), c => c.charCodeAt(0));
  const encoded = new Uint8Array([0x30, acl.length + 2, 0x04, acl.length, ...acl]);
  expect(matchesMacFullSecurityAcl(encoded)).toBe(true);
+ const tagged = new Uint8Array([0x30, acl.length + 4, 0xa3, acl.length + 2, 0x04, acl.length, ...acl]);
+ expect(matchesMacFullSecurityAcl(tagged)).toBe(true);
+ expect(matchesMacFullSecurityAcl(Uint8Array.from([...tagged, 0]))).toBe(false);
+ const otherTag = tagged.slice();
+ otherTag[2] = 0xa2;
+ expect(matchesMacFullSecurityAcl(otherTag)).toBe(false);
+ tagged[tagged.length - 1] ^= 1;
+ expect(matchesMacFullSecurityAcl(tagged)).toBe(false);
  encoded[encoded.length - 1] ^= 1;
  expect(matchesMacFullSecurityAcl(encoded)).toBe(false);
  expect(matchesMacFullSecurityAcl(acl)).toBe(false);
