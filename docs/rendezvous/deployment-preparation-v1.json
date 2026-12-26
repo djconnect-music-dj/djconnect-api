@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "a23d67aeedcfb8efa9676ccca173091d2c8fd795d49cf7fb1f6f5d41d845b9aa",
+    "scripts/test_rendezvous_deployment_plan.py": "4e9ab990d7246c9fb5b45348c096afc2b1ebb6842f92cf5fba6939c34c4ba6d0",
     "src/native-push/project-release-catalog.ts": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -347,7 +347,7 @@
     "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca",
     "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
-    "docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json": "76e6dd2007cddf4066ce8a2c4f3c0f764e2f8fbb1888ed14b5e0fcd08f4914fa"
+    "docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json": "332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a"
   },
   "schema_version": 1,
   "secret_names": [
@@ -775,7 +775,7 @@
     "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6",
     "mac_full_security_acl_delta_sha256": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
     "mac_full_security_acl_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64",
-    "activitykit_artwork_clock_delta_sha256": "76e6dd2007cddf4066ce8a2c4f3c0f764e2f8fbb1888ed14b5e0fcd08f4914fa",
+    "activitykit_artwork_clock_delta_sha256": "332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a",
     "activitykit_artwork_clock_source_map_sha256": "33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814"
   },
   "status": "NOT_AUTHORIZED",

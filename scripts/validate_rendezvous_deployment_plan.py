@@ -4537,7 +4537,7 @@ def mac_full_security_acl_delta():
 
 
 ACTIVITYKIT_ARTWORK_CLOCK_PATH = 'docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json'
-ACTIVITYKIT_ARTWORK_CLOCK_PIN = '76e6dd2007cddf4066ce8a2c4f3c0f764e2f8fbb1888ed14b5e0fcd08f4914fa'
+ACTIVITYKIT_ARTWORK_CLOCK_PIN = '332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a'
 ACTIVITYKIT_ARTWORK_CLOCK_MAP = '33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814'
 ACTIVITYKIT_ARTWORK_CLOCK_SOURCE = 'src/live-activity/ordinary-update.ts'
 ACTIVITYKIT_ARTWORK_CLOCK_REFERENCES = ('scripts/test_rendezvous_deployment_plan.py', 'test/ordinary-activitykit-target.spec.ts', 'test/ordinary-activitykit-update-runtime.spec.ts')

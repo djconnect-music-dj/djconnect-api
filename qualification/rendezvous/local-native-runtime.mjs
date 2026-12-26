@@ -1306,7 +1306,7 @@ async function macFullSecurityAclLayer(){
 }
 
 const activityKitArtworkClockPath='docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json';
-const activityKitArtworkClockPin='76e6dd2007cddf4066ce8a2c4f3c0f764e2f8fbb1888ed14b5e0fcd08f4914fa';
+const activityKitArtworkClockPin='332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a';
 const activityKitArtworkClockMap='33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814';
 const activityKitArtworkClockSource='src/live-activity/ordinary-update.ts';
 const activityKitArtworkClockReferences=["scripts/test_rendezvous_deployment_plan.py", "test/ordinary-activitykit-target.spec.ts", "test/ordinary-activitykit-update-runtime.spec.ts"];

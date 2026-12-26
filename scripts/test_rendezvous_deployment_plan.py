@@ -723,9 +723,10 @@ class PreparationTests(unittest.TestCase):
                     broker_files.append(name)
             pinned[v.MAC_ALERT_MEASUREMENT_PATH] = v.MAC_ALERT_MEASUREMENT_PIN
             broker_files.append(v.MAC_ALERT_MEASUREMENT_PATH)
+            artwork_clock = v.activitykit_artwork_clock_delta()
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in continuity[group].items():
-                    self.assertEqual(self.plan[plan_key][name], mac_acl[group].get(name, change)['after'])
+                    self.assertEqual(v.digest(v.read_before_mac_full_security_acl(name, mac_acl)), change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_apple_push_continuity(name, continuity)), change['before'])
                     pinned[name] = change['after']
@@ -739,14 +740,13 @@ class PreparationTests(unittest.TestCase):
             broker_files.append(v.APPLE_PUSH_CONTINUITY_PATH)
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in mac_acl[group].items():
-                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_mac_full_security_acl(name, mac_acl)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
             pinned[v.MAC_FULL_SECURITY_ACL_PATH] = v.MAC_FULL_SECURITY_ACL_PIN
             broker_files.append(v.MAC_FULL_SECURITY_ACL_PATH)
-            artwork_clock = v.activitykit_artwork_clock_delta()
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in artwork_clock[group].items():
                     self.assertEqual(self.plan[plan_key][name], change['after'])

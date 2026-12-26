@@ -31,7 +31,7 @@
   "reference_changes": {
     "scripts/test_rendezvous_deployment_plan.py": {
       "before": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
-      "after": "a23d67aeedcfb8efa9676ccca173091d2c8fd795d49cf7fb1f6f5d41d845b9aa",
+      "after": "4e9ab990d7246c9fb5b45348c096afc2b1ebb6842f92cf5fba6939c34c4ba6d0",
       "revert": [
         {
           "offset": 18779,
@@ -39,12 +39,27 @@
           "restore": ""
         },
         {
-          "offset": 54965,
-          "remove": 767,
+          "offset": 53317,
+          "remove": 64,
           "restore": ""
         },
         {
-          "offset": 67995,
+          "offset": 53554,
+          "remove": 116,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], mac_acl[group].get(name, change)['after'])\n"
+        },
+        {
+          "offset": 54533,
+          "remove": 126,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 55083,
+          "remove": 703,
+          "restore": ""
+        },
+        {
+          "offset": 68049,
           "remove": 614,
           "restore": ""
         }
