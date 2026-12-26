@@ -65,11 +65,13 @@ export function playbackForBuild(playback:ReturnType<typeof validatedPrivatePlay
 }
 
 function privatePlaybackBody(original:ActivityTargetOriginal,sourceTimestamp:number,playback:ReturnType<typeof validatedPrivatePlayback>,
- revision:number,observed:number,expires:number,at:number):string {
+ revision:number,observed:number,expires:number,at:number,build:string):string {
  need(at>=observed && Math.floor(expires/1000)>Math.floor(at/1000));
  const state={schema:"djc_activity_playback/1",presentation_id:original.presentation_id,
   presentation_generation:original.presentation_generation,revision,source_observed_at_ms:observed,
-  source_expires_at_ms:expires,playback};
+  source_expires_at_ms:expires,playback,
+  // Fixed Apple decoders reuse this exact APNs ordering time for artwork-only redraws.
+  ...(/^[1-9][0-9]{4,8}$/.test(build) && Number(build)>=40641 ? {activity_update_timestamp:sourceTimestamp} : {})};
  const body=canonical({aps:{timestamp:sourceTimestamp,event:"update",
   "stale-date":Math.floor(expires/1000),"content-state":state}});
  // Reserve substantial headroom for the original signed native attributes.
@@ -256,7 +258,7 @@ export function createOrdinaryActivityUpdateHttp(db:D1Database,providers:Readonl
    const token=await w.run(()=>unseal(exact.token_ciphertext,exact.token_nonce,encryptionKey(),
     activityTargetTokenAAD(credential.id,exact.original_json)));
    need(/^(?:[a-f0-9]{2}){16,2048}$/.test(token));
-   const body=playback ? privatePlaybackBody(original,sourceTimestamp,playbackForBuild(playback,exact.build),revision,observed,sourceExpires,guard())
+   const body=playback ? privatePlaybackBody(original,sourceTimestamp,playbackForBuild(playback,exact.build),revision,observed,sourceExpires,guard(),exact.build)
     : neutralBody(exact.attributes_utf8_b64u,observed,sourceExpires,guard());
    const provider=openRealmProvider(release.environment,config,guard);
    let authorization:string;
