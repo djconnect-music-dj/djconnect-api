@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "scope": "ACTIVITYKIT_ARTWORK_CLOCK_SOURCE_ONLY",
+  "base_source": "0457460130b90af90935ff8b509c1f2cd3f01c1b",
+  "activation_allowed": false,
+  "baseline_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64",
+  "effective_source_map_sha256": "33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814",
+  "changes": {
+    "src/live-activity/ordinary-update.ts": {
+      "before": "43597ae2024c833bb177198abd467ea9d10c1918da6822a965773359568ddde0",
+      "after": "6050faee46b1e6473cfd5fdd61dbabff0f895797d9091bef6633cfad61ce9cdb",
+      "revert": [
+        {
+          "offset": 4578,
+          "remove": 81,
+          "restore": " revision:number,observed:number,expires:number,at:number):string {\n"
+        },
+        {
+          "offset": 4917,
+          "remove": 245,
+          "restore": "  source_expires_at_ms:expires,playback};\n"
+        },
+        {
+          "offset": 19195,
+          "remove": 162,
+          "restore": "   const body=playback ? privatePlaybackBody(original,sourceTimestamp,playbackForBuild(playback,exact.build),revision,observed,sourceExpires,guard())\n"
+        }
+      ]
+    }
+  },
+  "reference_changes": {
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
+      "after": "4e9ab990d7246c9fb5b45348c096afc2b1ebb6842f92cf5fba6939c34c4ba6d0",
+      "revert": [
+        {
+          "offset": 18779,
+          "remove": 420,
+          "restore": ""
+        },
+        {
+          "offset": 53317,
+          "remove": 64,
+          "restore": ""
+        },
+        {
+          "offset": 53554,
+          "remove": 116,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], mac_acl[group].get(name, change)['after'])\n"
+        },
+        {
+          "offset": 54533,
+          "remove": 126,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 55083,
+          "remove": 703,
+          "restore": ""
+        },
+        {
+          "offset": 68049,
+          "remove": 614,
+          "restore": ""
+        }
+      ]
+    },
+    "test/ordinary-activitykit-target.spec.ts": {
+      "before": "9aafb7f68d56cce4e9e78d87eccf2e00f298055c928fd096eb77c5c7479e53b8",
+      "after": "e356c97e1e124d31e4bef61a099afb004e3c7707fa8cafc72bbb6856ae25e947",
+      "revert": [
+        {
+          "offset": 28908,
+          "remove": 211,
+          "restore": "    playback} : {observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},\n"
+        }
+      ]
+    },
+    "test/ordinary-activitykit-update-runtime.spec.ts": {
+      "before": "6ac248d03772d2465aa3e0a573f336c4d47227cfd93e9fc656ceb2eb62693516",
+      "after": "29821d015d182fc37ed843f1cb4c3d7fcac4abb1953ce1370a9d4653119bc287",
+      "revert": [
+        {
+          "offset": 2962,
+          "remove": 88,
+          "restore": " const build=realm===\"sandbox\"?(isPrivate?\"90003\":\"90001\"):(isPrivate?\"90004\":\"90002\");\n"
+        },
+        {
+          "offset": 14404,
+          "remove": 163,
+          "restore": ""
+        }
+      ]
+    }
+  }
+}

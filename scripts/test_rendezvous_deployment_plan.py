@@ -251,6 +251,12 @@ class PreparationTests(unittest.TestCase):
                          'docs/rendezvous/PUBLIC_TESTFLIGHT_TRIAL_V1.md', v.API_41_DELTA_PATH, v.API_41_MANIFEST_DELTA_PATH, *v.API_41_WORKFLOWS, *v.API_41_VERSION_SOURCES)
             transition = json.loads((canonical / v.CORE_GOVERNANCE_TRANSITION_PATH).read_bytes())
             current = {**self.plan['source_hashes'], **self.plan['reference_hashes']}
+            artwork_clock = v.activitykit_artwork_clock_delta()
+            for group in ('changes', 'reference_changes'):
+                for name, change in artwork_clock[group].items():
+                    self.assertEqual(current[name], change['after'])
+                    current[name] = change['before']
+            self.assertEqual(current.pop(v.ACTIVITYKIT_ARTWORK_CLOCK_PATH), v.ACTIVITYKIT_ARTWORK_CLOCK_PIN)
             mac_acl = v.mac_full_security_acl_delta()
             for group in ('changes', 'reference_changes'):
                 for name, change in mac_acl[group].items():
@@ -717,9 +723,10 @@ class PreparationTests(unittest.TestCase):
                     broker_files.append(name)
             pinned[v.MAC_ALERT_MEASUREMENT_PATH] = v.MAC_ALERT_MEASUREMENT_PIN
             broker_files.append(v.MAC_ALERT_MEASUREMENT_PATH)
+            artwork_clock = v.activitykit_artwork_clock_delta()
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in continuity[group].items():
-                    self.assertEqual(self.plan[plan_key][name], mac_acl[group].get(name, change)['after'])
+                    self.assertEqual(v.digest(v.read_before_mac_full_security_acl(name, mac_acl)), change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_apple_push_continuity(name, continuity)), change['before'])
                     pinned[name] = change['after']
@@ -733,13 +740,22 @@ class PreparationTests(unittest.TestCase):
             broker_files.append(v.APPLE_PUSH_CONTINUITY_PATH)
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in mac_acl[group].items():
-                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_mac_full_security_acl(name, mac_acl)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
             pinned[v.MAC_FULL_SECURITY_ACL_PATH] = v.MAC_FULL_SECURITY_ACL_PIN
             broker_files.append(v.MAC_FULL_SECURITY_ACL_PATH)
+            for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
+                for name, change in artwork_clock[group].items():
+                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            pinned[v.ACTIVITYKIT_ARTWORK_CLOCK_PATH] = v.ACTIVITYKIT_ARTWORK_CLOCK_PIN
+            broker_files.append(v.ACTIVITYKIT_ARTWORK_CLOCK_PATH)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -923,6 +939,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        artwork_clock = v.activitykit_artwork_clock_delta()
+        self.assertIs(artwork_clock['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), artwork_clock['effective_source_map_sha256'])
+        for name, change in artwork_clock['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), artwork_clock['baseline_source_map_sha256'])
         mac_acl = v.mac_full_security_acl_delta()
         self.assertIs(mac_acl['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), mac_acl['effective_source_map_sha256'])

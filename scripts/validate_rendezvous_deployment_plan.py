@@ -4536,8 +4536,41 @@ def mac_full_security_acl_delta():
     return delta
 
 
-def read_before_mac_full_security_acl(name, delta=None):
+ACTIVITYKIT_ARTWORK_CLOCK_PATH = 'docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json'
+ACTIVITYKIT_ARTWORK_CLOCK_PIN = '332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a'
+ACTIVITYKIT_ARTWORK_CLOCK_MAP = '33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814'
+ACTIVITYKIT_ARTWORK_CLOCK_SOURCE = 'src/live-activity/ordinary-update.ts'
+ACTIVITYKIT_ARTWORK_CLOCK_REFERENCES = ('scripts/test_rendezvous_deployment_plan.py', 'test/ordinary-activitykit-target.spec.ts', 'test/ordinary-activitykit-update-runtime.spec.ts')
+SOURCE_PROVENANCE.update(activitykit_artwork_clock_delta_sha256=ACTIVITYKIT_ARTWORK_CLOCK_PIN,
+                         activitykit_artwork_clock_source_map_sha256=ACTIVITYKIT_ARTWORK_CLOCK_MAP)
+
+
+def activitykit_artwork_clock_delta():
+    delta = pinned_working_proof(ACTIVITYKIT_ARTWORK_CLOCK_PATH, ACTIVITYKIT_ARTWORK_CLOCK_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'ACTIVITYKIT_ARTWORK_CLOCK_SOURCE_ONLY'
+            and delta['base_source'] == '0457460130b90af90935ff8b509c1f2cd3f01c1b'
+            and delta['activation_allowed'] is False
+            and delta['baseline_source_map_sha256'] == MAC_FULL_SECURITY_ACL_MAP
+            and delta['effective_source_map_sha256'] == ACTIVITYKIT_ARTWORK_CLOCK_MAP
+            and set(delta['changes']) == {ACTIVITYKIT_ARTWORK_CLOCK_SOURCE}
+            and set(delta['reference_changes']) == set(ACTIVITYKIT_ARTWORK_CLOCK_REFERENCES))
+    return delta
+
+
+def read_before_activitykit_artwork_clock(name, delta=None):
     raw = safe_path(name).read_bytes()
+    if name not in (ACTIVITYKIT_ARTWORK_CLOCK_SOURCE, *ACTIVITYKIT_ARTWORK_CLOCK_REFERENCES):
+        return raw
+    delta = delta if delta is not None else activitykit_artwork_clock_delta()
+    return restore_pinned_dependency_input(raw, delta['changes'].get(name) or delta['reference_changes'][name])
+
+
+def read_before_mac_full_security_acl(name, delta=None):
+    raw = read_before_activitykit_artwork_clock(name)
     if name not in (MAC_FULL_SECURITY_ACL_SOURCE, *MAC_FULL_SECURITY_ACL_REFERENCES):
         return raw
     delta = delta if delta is not None else mac_full_security_acl_delta()
@@ -5352,6 +5385,14 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[MAC_FULL_SECURITY_ACL_PATH] = MAC_FULL_SECURITY_ACL_PIN
+    delta = activitykit_artwork_clock_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_activitykit_artwork_clock(name, delta)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    refs[ACTIVITYKIT_ARTWORK_CLOCK_PATH] = ACTIVITYKIT_ARTWORK_CLOCK_PIN
     return sources, refs
 
 
