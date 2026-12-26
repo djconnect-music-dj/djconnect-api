@@ -31,7 +31,7 @@
   "reference_changes": {
     "scripts/test_rendezvous_deployment_plan.py": {
       "before": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
-      "after": "f7ba7f689147093cc43744c51172b2735982118a44d7d630e4693db384c10a3b",
+      "after": "a23d67aeedcfb8efa9676ccca173091d2c8fd795d49cf7fb1f6f5d41d845b9aa",
       "revert": [
         {
           "offset": 18779,
@@ -41,6 +41,11 @@
         {
           "offset": 54965,
           "remove": 767,
+          "restore": ""
+        },
+        {
+          "offset": 67995,
+          "remove": 614,
           "restore": ""
         }
       ]

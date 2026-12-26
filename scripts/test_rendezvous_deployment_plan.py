@@ -939,6 +939,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        artwork_clock = v.activitykit_artwork_clock_delta()
+        self.assertIs(artwork_clock['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), artwork_clock['effective_source_map_sha256'])
+        for name, change in artwork_clock['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), artwork_clock['baseline_source_map_sha256'])
         mac_acl = v.mac_full_security_acl_delta()
         self.assertIs(mac_acl['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), mac_acl['effective_source_map_sha256'])
