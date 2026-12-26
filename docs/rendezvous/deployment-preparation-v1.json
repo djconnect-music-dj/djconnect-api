@@ -268,15 +268,15 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "50803022410d668be2b9d3253b1b46cac5722db44c485f1c4e2f0bac6c72d0e3",
+    "scripts/test_rendezvous_deployment_plan.py": "f7ba7f689147093cc43744c51172b2735982118a44d7d630e4693db384c10a3b",
     "src/native-push/project-release-catalog.ts": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
     "test/apple-project-release-catalog.spec.ts": "fd166735548952b10bd8b4aeff4ff1f1ca160da1de183a3287ac83f959430da6",
     "test/moment-outbound-proof.spec.ts": "16f97bf8b6e256ce87d3a348861cb7843e53ac8bd8ff336e1ceedca238af1b24",
     "test/native-installation-surface.spec.ts": "d36256e94561e0b5273cdad75cd8feeb144ce62e0249307631c4aa0408f9dde3",
-    "test/ordinary-activitykit-target.spec.ts": "9aafb7f68d56cce4e9e78d87eccf2e00f298055c928fd096eb77c5c7479e53b8",
-    "test/ordinary-activitykit-update-runtime.spec.ts": "6ac248d03772d2465aa3e0a573f336c4d47227cfd93e9fc656ceb2eb62693516",
+    "test/ordinary-activitykit-target.spec.ts": "e356c97e1e124d31e4bef61a099afb004e3c7707fa8cafc72bbb6856ae25e947",
+    "test/ordinary-activitykit-update-runtime.spec.ts": "29821d015d182fc37ed843f1cb4c3d7fcac4abb1953ce1370a9d4653119bc287",
     "test/project-watch-release.spec.ts": "9aa5176be309b82d298a194061a3406888c034ed2b3173d6b96787a6116b61fa",
     "test/surface-provider.spec.ts": "96ae1c9027cc2396ff496f8c1e7734e5e491b18fdf260a399fda45b40233bf54",
     "docs/rendezvous/integrated-five-push-source-delta-v1.json": "fb0546cc382eca5a05d5ae281792fbbd5d0febffe0493748337c122274dd0d3d",
@@ -346,7 +346,8 @@
     "test/ordinary-host-wake-witness.spec.ts": "0f614aeae705001b9c1b0afc2e8f54c23cc848f071b230ef22e7c71b1f3cb365",
     "docs/rendezvous/apple-push-continuity-source-delta-v1.json": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "migrations/0049_ordinary_host_wake_apple_status.sql": "e2ae0eaf09af32d4e444c9f69603833310b898e4ab4c3fe67759b8100e5bdaca",
-    "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a"
+    "docs/rendezvous/mac-full-security-acl-source-delta-v1.json": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
+    "docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json": "e7e7ea6ed4890c49d1d1c34f94043abe94c135f5b1d3ffb4c01248746b8bdc9d"
   },
   "schema_version": 1,
   "secret_names": [
@@ -551,7 +552,7 @@
     "migrations/0037_ordinary_macos_alert_distributions.sql": "063120ef2475f6e1349d0c839e5e45ebc97819e9738f9db2436baf99cf04cc6e",
     "migrations/0038_ordinary_activity_updates.sql": "e36f0f5c45fc6a812686291599b0f7873431d0acdd7a50e001f4d10b2d0c27c7",
     "src/live-activity/ordinary-dispatch-support.ts": "112a99a70063b907dda4dc625eb95457301c4d09b04e36ee04923fd2d1aac11d",
-    "src/live-activity/ordinary-update.ts": "43597ae2024c833bb177198abd467ea9d10c1918da6822a965773359568ddde0",
+    "src/live-activity/ordinary-update.ts": "6050faee46b1e6473cfd5fdd61dbabff0f895797d9091bef6633cfad61ce9cdb",
     "src/native-push/ordinary-mac-distribution.ts": "6cd61ceeacb1cac35911008a91e70b946022ae2eb983f079867ee0562fc07bee",
     "migrations/0041_native_project_widget_release_roles.sql": "8b8d4fa6f1f31e36c96e82fdc72f33e2e1f8018436fabbb238fd96975baa5ea3",
     "migrations/0042_shared_watch_moment_owners.sql": "c2b781e8c3c6500b7eb32d77fc1dbbc8f14270009dc2b37d5b7937dfd5355e4c",
@@ -773,7 +774,9 @@
     "apple_push_continuity_delta_sha256": "c576b5fbf0d505a4ccc6a1f9e3f2ee6bcdbb4538a83c6081638af40dc1ef85a7",
     "apple_push_continuity_source_map_sha256": "1fd1e66edba001e311a6649fa7586b0a7fd338f107d5762dce22cbfc34e20ef6",
     "mac_full_security_acl_delta_sha256": "160f239c38f9b1a7fffecc8646e303ae2eb3293e380ceb1fa36bb581a951156a",
-    "mac_full_security_acl_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64"
+    "mac_full_security_acl_source_map_sha256": "50c87beb16d72368739ff7592da6ffc560c666cf99d82664d9ccb24669c0ca64",
+    "activitykit_artwork_clock_delta_sha256": "e7e7ea6ed4890c49d1d1c34f94043abe94c135f5b1d3ffb4c01248746b8bdc9d",
+    "activitykit_artwork_clock_source_map_sha256": "33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814"
   },
   "status": "NOT_AUTHORIZED",
   "supplying_source_sha": "896ccdc69447c231d04da3a6af4f27ea1f763697",
