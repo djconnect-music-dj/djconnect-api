@@ -268,7 +268,7 @@
     "qualification/watch-moment/shared-machine-ingress.check.mjs": "4e21970a9727e655250344d112a895914d4b945e2d0c71d48bc68801a10d8ecd",
     "qualification/watch-moment/shared-owner-projection.check.mjs": "3fad7f7cba1edbb50a7d16c6ee8e5d6f747a25f31d667945d4032c8c4c5eb521",
     "qualification/watch-moment/shared-reviewed-assembly.check.mjs": "2d434dc6ad9903d86d2c9196e74dbe802447c02f4a6ad99956eb76924344dfe1",
-    "scripts/test_rendezvous_deployment_plan.py": "4e9ab990d7246c9fb5b45348c096afc2b1ebb6842f92cf5fba6939c34c4ba6d0",
+    "scripts/test_rendezvous_deployment_plan.py": "4e2c4e2bb41983467bf6e24c9d4c7ed59a1d9646d55b2e5808984d5f04280863",
     "src/native-push/project-release-catalog.ts": "02ea978a759eed27f7d57712705f57ca1406e76fa5302b69a911f86dd7dc8967",
     "src/watch-lifecycle/moment-recipient-admission.ts": "1402b91d335d3a4e3954627be3ba2354c405ff039a68fa0d6311ece2d34f4638",
     "src/watch-lifecycle/shared-watch-admission-journal.ts": "483374ddf963b63970a596e2584fe991c8127f370a57dcdf3f3075bdb2c28e6c",
@@ -305,7 +305,8 @@
     "docs/rendezvous/mobile-widget-source-delta-v1.json": "4d047f1b66c2644e507035780f3c515950e19b56f04ce14dbf578187991e0db9",
     "deployment/host-wake/test_project_release_catalog_canary.py": "d0b2b1da87303cb1325043f28c916d66c55ff182eec55a73b41bce618c163a04",
     "docs/rendezvous/internal-watch-source-delta-v1.json": "858b33e6549e0c73f697b2f579b40fc1c4d95e7ba555a3aa5fbe35679f44d83a",
-    ".github/workflows/ingest-project-release.yml": "91bedd88e0982c2051c86045518311760041d81b18ddfba5fb9b36685f5789e2",
+    ".github/workflows/ingest-project-release.yml": "7f0f91f0d0f94a46cd3759a7501453bfe314a4006bec646285649a12647cd13d",
+    "docs/rendezvous/catalog-reader-action-source-delta-v1.json": "f4321fbd6e4e8001fdfa50e2aa8e5db13402cfdcefe798194e0f46c16bfb0473",
     "deployment/host-wake/catch_up_project_releases.py": "9434e91974155751ce7f1a756d0ad159949fa2ef45815c86083a9d6fd16ba5e9",
     "deployment/host-wake/ingest_project_release.py": "98eda654e9fc39931a5d76c251fba15213c6c13411070994321b116e3b19e4f7",
     "deployment/host-wake/test_catch_up_project_releases.py": "aaa9c11fdebd7972b4ddea709d7fa242aa2109de102024ef1039120d7e8662a6",
@@ -582,6 +583,7 @@
     "src/watch-lifecycle/owned-moment-channel.ts": "71acff6e223fae585d20e99f21e18ddfc1ce63194246a77eebdf0adc08adb6f5"
   },
   "source_provenance": {
+    "catalog_reader_action_delta_sha256": "f4321fbd6e4e8001fdfa50e2aa8e5db13402cfdcefe798194e0f46c16bfb0473",
     "composition_minute_fixture_delta_sha256": "403f749dfc0a65a46b5b3238f30204bcaf849fb1c8b9f6c0d335e5463fe92d68",
     "api_release_version_input_delta_sha256": "2ffd293612645c69cc38e06dcec2b4a79602869926e9bcb712c15134e1456961",
     "watch_moment_owner_reference_delta_sha256": "d20b1e6e02701220a2149ddd3b0ddbb2f566d4cf04090d908300b3b844df1867",

@@ -4561,8 +4561,37 @@ def activitykit_artwork_clock_delta():
     return delta
 
 
-def read_before_activitykit_artwork_clock(name, delta=None):
+CATALOG_READER_ACTION_PATH = 'docs/rendezvous/catalog-reader-action-source-delta-v1.json'
+CATALOG_READER_ACTION_PIN = 'f4321fbd6e4e8001fdfa50e2aa8e5db13402cfdcefe798194e0f46c16bfb0473'
+CATALOG_READER_ACTION_REFERENCES = ('.github/workflows/ingest-project-release.yml', 'scripts/test_rendezvous_deployment_plan.py')
+CATALOG_READER_ACTION_WORKFLOWS = ('.github/workflows/ingest-ordinary-host-wake-distributions.yml', '.github/workflows/project-release-catalog-canary.yml')
+SOURCE_PROVENANCE['catalog_reader_action_delta_sha256'] = CATALOG_READER_ACTION_PIN
+
+
+def catalog_reader_action_delta():
+    delta = pinned_working_proof(CATALOG_READER_ACTION_PATH, CATALOG_READER_ACTION_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'reference_changes', 'other_changes'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == 'CATALOG_READER_ACTION_SOURCE_ONLY'
+            and delta['base_source'] == 'f9e099430dc4b62c08992cb4dc8cd37fafd9f918'
+            and delta['activation_allowed'] is False
+            and set(delta['reference_changes']) == set(CATALOG_READER_ACTION_REFERENCES)
+            and set(delta['other_changes']) == set(CATALOG_READER_ACTION_WORKFLOWS))
+    return delta
+
+
+def read_before_catalog_reader_action(name):
     raw = safe_path(name).read_bytes()
+    if name not in CATALOG_READER_ACTION_REFERENCES + CATALOG_READER_ACTION_WORKFLOWS:
+        return raw
+    delta = catalog_reader_action_delta()
+    change = delta['reference_changes'].get(name) or delta['other_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_activitykit_artwork_clock(name, delta=None):
+    raw = read_before_catalog_reader_action(name)
     if name not in (ACTIVITYKIT_ARTWORK_CLOCK_SOURCE, *ACTIVITYKIT_ARTWORK_CLOCK_REFERENCES):
         return raw
     delta = delta if delta is not None else activitykit_artwork_clock_delta()
@@ -5393,6 +5422,13 @@ def baseline():
             mapping[name] = change['after']
     require(source_map_digest(sources) == delta['effective_source_map_sha256'])
     refs[ACTIVITYKIT_ARTWORK_CLOCK_PATH] = ACTIVITYKIT_ARTWORK_CLOCK_PIN
+    delta = catalog_reader_action_delta()
+    for name, change in delta['reference_changes'].items():
+        require(refs[name] == change['before'] == digest(read_before_catalog_reader_action(name)))
+        refs[name] = change['after']
+    for name in delta['other_changes']:
+        read_before_catalog_reader_action(name)
+    refs[CATALOG_READER_ACTION_PATH] = CATALOG_READER_ACTION_PIN
     return sources, refs
 
 
