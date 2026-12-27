@@ -41,7 +41,7 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
  const appleDigest=await sourceHash(coreSPKI); // Unique synthetic durable pair marker.
 
  const operation="fixture-transport";
- const build=realm==="sandbox"?(isPrivate?"90003":"90001"):(isPrivate?"90004":"90002");
+ const build=realm==="sandbox"?(isPrivate?"40641":"90001"):(isPrivate?"40640":"90002");
  const distribution=realm==="sandbox"?"development":"testflight";
  const entitlement=realm==="sandbox"?"development":"production";
  const receiptJSON=canonical({schema_version:1,kind:"ordinary_host_wake_signed_distribution_v1",signed_bundle_id:"dev.djconnect.ios",
@@ -192,6 +192,8 @@ it.each([["sandbox",false],["production",false],["sandbox",true],["production",t
    expect(state.playback).toEqual(state.revision===2 ? {...playback,mood:"energy"} : playback);
    expect(state.source_observed_at_ms).toBe(first.source_observed_at_ms);
    expect(state.source_expires_at_ms).toBe(first.source_expires_at_ms);
+   if (build==="40641") expect(state.activity_update_timestamp).toBe(packet.aps.timestamp);
+   else expect(state).not.toHaveProperty("activity_update_timestamp");
    if(state.revision===2) expect(packet.aps.timestamp).toBe(Math.floor(second.issued_at_ms/1000));
   }
   else expect(Object.keys(packet.aps["content-state"]).sort()).toEqual(["expiresAt","observedAt"]);

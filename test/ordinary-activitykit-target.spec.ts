@@ -362,7 +362,7 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
     presentation_id:environment==="production"?"16DB60D0-52F2-498E-A8B4-D1948879C611":original.presentation_id,
     presentation_generation:environment==="production"?"88A23070-1D78-493D-ADB8-D0B9DA593317":original.presentation_generation,
     revision:updateCommand.revision,source_observed_at_ms:updateCommand.source_observed_at_ms,source_expires_at_ms:updateCommand.source_expires_at_ms,
-    playback} : {observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
+    activity_update_timestamp:Math.floor(updateCommand.issued_at_ms/1000),playback} : {observedAt:updateCommand.source_observed_at_ms/1000-978307200,expiresAt:updateCommand.source_expires_at_ms/1000-978307200},
    "stale-date":Math.floor(updateCommand.source_expires_at_ms/1000)}});
   expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),revision:2}))?.status).toBe(409);
   expect((await updateSend("/challenge",{...updateCommand,operation_id:crypto.randomUUID(),source_observed_at_ms:updateCommand.source_observed_at_ms+1000}))?.status).toBe(409);
