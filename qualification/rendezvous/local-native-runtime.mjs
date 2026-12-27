@@ -1305,8 +1305,33 @@ async function macFullSecurityAclLayer(){
  return delta;
 }
 
-async function readBeforeMacFullSecurityAcl(name,delta){
+const activityKitArtworkClockPath='docs/rendezvous/activitykit-artwork-clock-source-delta-v1.json';
+const activityKitArtworkClockPin='332816e738dadaa08d3241468e1d94eefb254d411dc8b9999b1693f05ff5cf1a';
+const activityKitArtworkClockMap='33d9ad05b584b9a9cdf4f8be851ed8c5cc55dfe5a561567483d861b88d581814';
+const activityKitArtworkClockSource='src/live-activity/ordinary-update.ts';
+const activityKitArtworkClockReferences=["scripts/test_rendezvous_deployment_plan.py", "test/ordinary-activitykit-target.spec.ts", "test/ordinary-activitykit-update-runtime.spec.ts"];
+
+async function activityKitArtworkClockLayer(){
+ const bytes=await readFile(join(repo,activityKitArtworkClockPath));
+ need(sha(bytes)===activityKitArtworkClockPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','baseline_source_map_sha256',
+  'effective_source_map_sha256','changes','reference_changes']) && delta.schema_version===1 &&
+  delta.scope==='ACTIVITYKIT_ARTWORK_CLOCK_SOURCE_ONLY' && delta.base_source==='0457460130b90af90935ff8b509c1f2cd3f01c1b' &&
+  delta.activation_allowed===false && delta.baseline_source_map_sha256===macFullSecurityAclMap &&
+  delta.effective_source_map_sha256===activityKitArtworkClockMap &&
+  sameKeys(delta.changes,[activityKitArtworkClockSource]) && sameKeys(delta.reference_changes,activityKitArtworkClockReferences));
+ return delta;
+}
+
+async function readBeforeActivityKitArtworkClock(name,delta){
  const bytes=await readFile(join(repo,name));
+ if(name!==activityKitArtworkClockSource&&!activityKitArtworkClockReferences.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,delta??await activityKitArtworkClockLayer());
+}
+
+async function readBeforeMacFullSecurityAcl(name,delta){
+ const bytes=await readBeforeActivityKitArtworkClock(name);
  if(name!==macFullSecurityAclSource&&!macFullSecurityAclReferences.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await macFullSecurityAclLayer());
 }
@@ -1992,6 +2017,19 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const artworkClock=await activityKitArtworkClockLayer();
+ need(plan.reference_hashes[activityKitArtworkClockPath]===activityKitArtworkClockPin &&
+  plan.source_provenance.activitykit_artwork_clock_delta_sha256===activityKitArtworkClockPin &&
+  plan.source_provenance.activitykit_artwork_clock_source_map_sha256===artworkClock.effective_source_map_sha256 &&
+  mapHash(plan.source_hashes)===artworkClock.effective_source_map_sha256);
+ for(const [mapping,changes] of [[plan.source_hashes,artworkClock.changes],[plan.reference_hashes,artworkClock.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(mapping[name]===change.after && sha(await readBeforeActivityKitArtworkClock(name,artworkClock))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ delete plan.reference_hashes[activityKitArtworkClockPath];
+ need(mapHash(plan.source_hashes)===artworkClock.baseline_source_map_sha256);
  const macAcl=await macFullSecurityAclLayer();
  need(plan.reference_hashes[macFullSecurityAclPath]===macFullSecurityAclPin &&
   plan.source_provenance.mac_full_security_acl_delta_sha256===macFullSecurityAclPin &&
