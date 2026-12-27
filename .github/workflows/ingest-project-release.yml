@@ -108,7 +108,7 @@ jobs:
           printf '%s  %s\n' "$PROJECT_RELEASE_CATALOG_POLICY_SHA256" "$POLICY" | sha256sum --check --status
       - name: Read protected signing evidence from the Apple repository
         id: reader
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e
         with:
           app-id: ${{ vars.HOST_WAKE_DISTRIBUTION_GITHUB_APP_ID }}
           private-key: ${{ secrets.HOST_WAKE_DISTRIBUTION_GITHUB_APP_PRIVATE_KEY }}
