@@ -251,6 +251,11 @@ class PreparationTests(unittest.TestCase):
                          'docs/rendezvous/PUBLIC_TESTFLIGHT_TRIAL_V1.md', v.API_41_DELTA_PATH, v.API_41_MANIFEST_DELTA_PATH, *v.API_41_WORKFLOWS, *v.API_41_VERSION_SOURCES)
             transition = json.loads((canonical / v.CORE_GOVERNANCE_TRANSITION_PATH).read_bytes())
             current = {**self.plan['source_hashes'], **self.plan['reference_hashes']}
+            catalog_reader = v.catalog_reader_action_delta()
+            self.assertEqual(current.pop(v.CATALOG_READER_ACTION_PATH), v.CATALOG_READER_ACTION_PIN)
+            for name, change in catalog_reader['reference_changes'].items():
+                self.assertEqual(current[name], change['after'])
+                current[name] = change['before']
             artwork_clock = v.activitykit_artwork_clock_delta()
             for group in ('changes', 'reference_changes'):
                 for name, change in artwork_clock[group].items():
@@ -749,13 +754,29 @@ class PreparationTests(unittest.TestCase):
             broker_files.append(v.MAC_FULL_SECURITY_ACL_PATH)
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in artwork_clock[group].items():
-                    self.assertEqual(self.plan[plan_key][name], change['after'])
+                    catalog_change = catalog_reader['reference_changes'].get(name)
+                    if catalog_change is not None:
+                        self.assertEqual(self.plan[plan_key][name], catalog_change['after'])
+                        self.assertEqual(catalog_change['before'], change['after'])
+                    else:
+                        self.assertEqual(self.plan[plan_key][name], change['after'])
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['before'])
                     pinned[name] = change['after']
                     broker_files.append(name)
             pinned[v.ACTIVITYKIT_ARTWORK_CLOCK_PATH] = v.ACTIVITYKIT_ARTWORK_CLOCK_PIN
             broker_files.append(v.ACTIVITYKIT_ARTWORK_CLOCK_PATH)
+            for name, change in catalog_reader['reference_changes'].items():
+                self.assertEqual(pinned[name], change['before'])
+                self.assertEqual(v.digest(v.read_before_catalog_reader_action(name)), change['before'])
+                pinned[name] = change['after']
+                broker_files.append(name)
+            for name, change in catalog_reader['other_changes'].items():
+                self.assertEqual(v.digest(v.read_before_catalog_reader_action(name)), change['before'])
+                pinned[name] = change['after']
+                broker_files.append(name)
+            pinned[v.CATALOG_READER_ACTION_PATH] = v.CATALOG_READER_ACTION_PIN
+            broker_files.append(v.CATALOG_READER_ACTION_PATH)
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],

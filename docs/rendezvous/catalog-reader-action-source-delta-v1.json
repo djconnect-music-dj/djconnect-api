@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "scope": "CATALOG_READER_ACTION_SOURCE_ONLY",
+  "base_source": "f9e099430dc4b62c08992cb4dc8cd37fafd9f918",
+  "activation_allowed": false,
+  "reference_changes": {
+    ".github/workflows/ingest-project-release.yml": {
+      "before": "91bedd88e0982c2051c86045518311760041d81b18ddfba5fb9b36685f5789e2",
+      "after": "7f0f91f0d0f94a46cd3759a7501453bfe314a4006bec646285649a12647cd13d",
+      "revert": [
+        {
+          "offset": 4306,
+          "remove": 87,
+          "restore": "        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc\n"
+        }
+      ]
+    },
+    "scripts/test_rendezvous_deployment_plan.py": {
+      "before": "4e9ab990d7246c9fb5b45348c096afc2b1ebb6842f92cf5fba6939c34c4ba6d0",
+      "after": "4e2c4e2bb41983467bf6e24c9d4c7ed59a1d9646d55b2e5808984d5f04280863",
+      "revert": [
+        {
+          "offset": 18779,
+          "remove": 353,
+          "restore": ""
+        },
+        {
+          "offset": 55612,
+          "remove": 422,
+          "restore": "                    self.assertEqual(self.plan[plan_key][name], change['after'])\n"
+        },
+        {
+          "offset": 56480,
+          "remove": 742,
+          "restore": ""
+        }
+      ]
+    }
+  },
+  "other_changes": {
+    ".github/workflows/ingest-ordinary-host-wake-distributions.yml": {
+      "before": "f0a50ca4d7f04dfcb33ebff529e27edd2696b9a613b18ebc22c9046c98f9316e",
+      "after": "395d0f1c560c7b8d545d9fc8e382e2e724bba058c05bc5d31e06d845aa9a4f67",
+      "revert": [
+        {
+          "offset": 865,
+          "remove": 96,
+          "restore": "        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0\n"
+        }
+      ]
+    },
+    ".github/workflows/project-release-catalog-canary.yml": {
+      "before": "73521cf2aa0fdd95e664b5145b60245af381924bbed2325f7b052b3669aa706b",
+      "after": "b6c982e3f720dd90da651f91d98c94db222260a857276449d3ec45b3e7f47d37",
+      "revert": [
+        {
+          "offset": 2297,
+          "remove": 87,
+          "restore": "        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc\n"
+        }
+      ]
+    }
+  }
+}

@@ -1324,8 +1324,33 @@ async function activityKitArtworkClockLayer(){
  return delta;
 }
 
-async function readBeforeActivityKitArtworkClock(name,delta){
+const catalogReaderActionPath='docs/rendezvous/catalog-reader-action-source-delta-v1.json';
+const catalogReaderActionPin='f4321fbd6e4e8001fdfa50e2aa8e5db13402cfdcefe798194e0f46c16bfb0473';
+const catalogReaderActionReferences=[".github/workflows/ingest-project-release.yml", "scripts/test_rendezvous_deployment_plan.py"];
+const catalogReaderActionWorkflows=[".github/workflows/ingest-ordinary-host-wake-distributions.yml", ".github/workflows/project-release-catalog-canary.yml"];
+
+async function catalogReaderActionLayer(){
+ const bytes=await readFile(join(repo,catalogReaderActionPath));
+ need(sha(bytes)===catalogReaderActionPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed','reference_changes','other_changes']) &&
+  delta.schema_version===1 && delta.scope==='CATALOG_READER_ACTION_SOURCE_ONLY' &&
+  delta.base_source==='f9e099430dc4b62c08992cb4dc8cd37fafd9f918' && delta.activation_allowed===false &&
+  sameKeys(delta.reference_changes,catalogReaderActionReferences) &&
+  sameKeys(delta.other_changes,catalogReaderActionWorkflows));
+ return delta;
+}
+
+async function readBeforeCatalogReaderAction(name){
  const bytes=await readFile(join(repo,name));
+ if(!catalogReaderActionReferences.includes(name)&&!catalogReaderActionWorkflows.includes(name))return bytes;
+ const delta=await catalogReaderActionLayer();
+ const change=delta.reference_changes[name]??delta.other_changes[name];
+ return wrangler4164Previous(name,bytes,{changes:{[name]:change},reference_changes:{}});
+}
+
+async function readBeforeActivityKitArtworkClock(name,delta){
+ const bytes=await readBeforeCatalogReaderAction(name);
  if(name!==activityKitArtworkClockSource&&!activityKitArtworkClockReferences.includes(name))return bytes;
  return wrangler4164Previous(name,bytes,delta??await activityKitArtworkClockLayer());
 }
@@ -2017,6 +2042,15 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const catalogReaderAction=await catalogReaderActionLayer();
+ need(plan.reference_hashes[catalogReaderActionPath]===catalogReaderActionPin &&
+  plan.source_provenance.catalog_reader_action_delta_sha256===catalogReaderActionPin);
+ for(const [name,change] of Object.entries(catalogReaderAction.reference_changes)){
+  need(plan.reference_hashes[name]===change.after && sha(await readBeforeCatalogReaderAction(name))===change.before);
+  plan.reference_hashes[name]=change.before;
+ }
+ for(const name of catalogReaderActionWorkflows)await readBeforeCatalogReaderAction(name);
+ delete plan.reference_hashes[catalogReaderActionPath];
  const artworkClock=await activityKitArtworkClockLayer();
  need(plan.reference_hashes[activityKitArtworkClockPath]===activityKitArtworkClockPin &&
   plan.source_provenance.activitykit_artwork_clock_delta_sha256===activityKitArtworkClockPin &&
