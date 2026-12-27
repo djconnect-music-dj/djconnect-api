@@ -251,6 +251,14 @@ class PreparationTests(unittest.TestCase):
                          'docs/rendezvous/PUBLIC_TESTFLIGHT_TRIAL_V1.md', v.API_41_DELTA_PATH, v.API_41_MANIFEST_DELTA_PATH, *v.API_41_WORKFLOWS, *v.API_41_VERSION_SOURCES)
             transition = json.loads((canonical / v.CORE_GOVERNANCE_TRANSITION_PATH).read_bytes())
             current = {**self.plan['source_hashes'], **self.plan['reference_hashes']}
+            toolchain = v.wrangler_41770_toolchain_delta()
+            self.assertEqual(current.pop(v.WRANGLER_41770_TOOLCHAIN_PATH), v.WRANGLER_41770_TOOLCHAIN_PIN)
+            self.assertEqual(current.pop(v.WRANGLER_41770_TOOLCHAIN_PROVENANCE),
+                             toolchain['reference_additions'][v.WRANGLER_41770_TOOLCHAIN_PROVENANCE])
+            for group in ('changes', 'reference_changes'):
+                for name, change in toolchain[group].items():
+                    self.assertEqual(current[name], change['after'])
+                    current[name] = change['before']
             catalog_reader = v.catalog_reader_action_delta()
             self.assertEqual(current.pop(v.CATALOG_READER_ACTION_PATH), v.CATALOG_READER_ACTION_PIN)
             for name, change in catalog_reader['reference_changes'].items():
@@ -755,11 +763,15 @@ class PreparationTests(unittest.TestCase):
             for group, plan_key in (('changes', 'source_hashes'), ('reference_changes', 'reference_hashes')):
                 for name, change in artwork_clock[group].items():
                     catalog_change = catalog_reader['reference_changes'].get(name)
+                    later_pin = change['after']
                     if catalog_change is not None:
-                        self.assertEqual(self.plan[plan_key][name], catalog_change['after'])
-                        self.assertEqual(catalog_change['before'], change['after'])
-                    else:
-                        self.assertEqual(self.plan[plan_key][name], change['after'])
+                        self.assertEqual(catalog_change['before'], later_pin)
+                        later_pin = catalog_change['after']
+                    toolchain_change = toolchain[group].get(name)
+                    if toolchain_change is not None:
+                        self.assertEqual(toolchain_change['before'], later_pin)
+                        later_pin = toolchain_change['after']
+                    self.assertEqual(self.plan[plan_key][name], later_pin)
                     self.assertEqual(pinned[name], change['before'])
                     self.assertEqual(v.digest(v.read_before_activitykit_artwork_clock(name, artwork_clock)), change['before'])
                     pinned[name] = change['after']
@@ -777,6 +789,15 @@ class PreparationTests(unittest.TestCase):
                 broker_files.append(name)
             pinned[v.CATALOG_READER_ACTION_PATH] = v.CATALOG_READER_ACTION_PIN
             broker_files.append(v.CATALOG_READER_ACTION_PATH)
+            for group in ('changes', 'reference_changes'):
+                for name, change in toolchain[group].items():
+                    self.assertEqual(pinned[name], change['before'])
+                    self.assertEqual(v.digest(v.read_before_wrangler_41770_toolchain(name)), change['before'])
+                    pinned[name] = change['after']
+                    broker_files.append(name)
+            pinned.update(toolchain['reference_additions'])
+            pinned[v.WRANGLER_41770_TOOLCHAIN_PATH] = v.WRANGLER_41770_TOOLCHAIN_PIN
+            broker_files.extend((v.WRANGLER_41770_TOOLCHAIN_PATH, v.WRANGLER_41770_TOOLCHAIN_PROVENANCE))
             for path in dict.fromkeys((*broker_files, *additions, v.API_RELEASE_VERSION_INPUT_PATH, *release['reference_changes'],
                                        v.DEVICE_TEST_PUSH_PATH, *device_test['changes'], *device_test['reference_changes'],
                                        v.COMPOSITION_MINUTE_FIXTURE_PATH, *fixture['changes'], *fixture['reference_changes'], v.INTAKE_HISTORY_RETENTION_PATH, *history['reference_changes'],
@@ -960,6 +981,14 @@ class PreparationTests(unittest.TestCase):
         self.assertIs(renewal['production_effect_authorized'], False)
         self.assertEqual(renewal['baseline_source_map_sha256'], refresh['effective_source_map_sha256'])
         current = dict(self.plan['source_hashes'])
+        toolchain = v.wrangler_41770_toolchain_delta()
+        self.assertIs(toolchain['activation_allowed'], False)
+        self.assertEqual(v.source_map_digest(current), toolchain['effective_source_map_sha256'])
+        for name, change in toolchain['changes'].items():
+            self.assertEqual(current[name], change['after'])
+            self.assertEqual(v.digest(v.read_before_wrangler_41770_toolchain(name)), change['before'])
+            current[name] = change['before']
+        self.assertEqual(v.source_map_digest(current), toolchain['baseline_source_map_sha256'])
         artwork_clock = v.activitykit_artwork_clock_delta()
         self.assertIs(artwork_clock['activation_allowed'], False)
         self.assertEqual(v.source_map_digest(current), artwork_clock['effective_source_map_sha256'])

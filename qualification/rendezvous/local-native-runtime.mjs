@@ -1341,8 +1341,34 @@ async function catalogReaderActionLayer(){
  return delta;
 }
 
-async function readBeforeCatalogReaderAction(name){
+const wrangler41770ToolchainPath='docs/rendezvous/wrangler-41770-toolchain-source-delta-v1.json';
+const wrangler41770ToolchainPin='e5b491c6e3de22abff686b1cfcefbb661bbfe0dbeb0d48c869b94e8f61e9203e';
+const wrangler41770ToolchainProvenance='qualification/rendezvous/compatible-runtime-dependency-provenance-v15.json';
+const wrangler41770ToolchainSources=["package.json", "package-lock.json", "scripts/qualify_rendezvous_product_build.mjs"];
+const wrangler41770ToolchainReferences=["coordinator/host-app-wake-receiving/runtime/source-inputs.json", "coordinator/host-app-wake/source-manifest.json", "coordinator/installation-principal/source-manifest.json", "coordinator/installation-registry/source-manifest.json", "coordinator/principal-possession/source-manifest.json", "coordinator/rich-delivery/source-manifest.json", "coordinator/rich-session/source-manifest.json", "coordinator/worker-do/source-manifest.json", "qualification/watch-moment/source-manifest.json", "scripts/test_rendezvous_deployment_plan.py"];
+
+async function wrangler41770ToolchainLayer(){
+ const bytes=await readFile(join(repo,wrangler41770ToolchainPath));
+ need(sha(bytes)===wrangler41770ToolchainPin);
+ const delta=JSON.parse(bytes);
+ need(sameKeys(delta,['schema_version','scope','base_source','activation_allowed',
+  'baseline_source_map_sha256','effective_source_map_sha256','changes','reference_changes','reference_additions']) &&
+  delta.schema_version===1 && delta.scope==='EXACT_WRANGLER_41770_TOOLCHAIN_REFRESH_NOT_ACTIVATION' &&
+  delta.base_source==='27a2fcba33f018d79b56a74565598cb5b3cb6e9e' && delta.activation_allowed===false &&
+  sameKeys(delta.changes,wrangler41770ToolchainSources) &&
+  sameKeys(delta.reference_changes,wrangler41770ToolchainReferences) &&
+  sameKeys(delta.reference_additions,[wrangler41770ToolchainProvenance]));
+ return delta;
+}
+
+async function readBeforeWrangler41770Toolchain(name){
  const bytes=await readFile(join(repo,name));
+ if(!wrangler41770ToolchainSources.includes(name)&&!wrangler41770ToolchainReferences.includes(name))return bytes;
+ return wrangler4164Previous(name,bytes,await wrangler41770ToolchainLayer());
+}
+
+async function readBeforeCatalogReaderAction(name){
+ const bytes=await readBeforeWrangler41770Toolchain(name);
  if(!catalogReaderActionReferences.includes(name)&&!catalogReaderActionWorkflows.includes(name))return bytes;
  const delta=await catalogReaderActionLayer();
  const change=delta.reference_changes[name]??delta.other_changes[name];
@@ -2042,6 +2068,22 @@ export async function sourceSnapshot(){
  need(publishedPlan.reference_hashes[wrangler4164Path]===wrangler4164Pin&&
   publishedPlan.reference_hashes[wrangler4164Provenance]===wrangler4164.reference_additions[wrangler4164Provenance]);
  const plan={...publishedPlan,source_hashes:{...publishedPlan.source_hashes},reference_hashes:{...publishedPlan.reference_hashes}};
+ const currentToolchain=await wrangler41770ToolchainLayer();
+ const currentProvenancePin=currentToolchain.reference_additions[wrangler41770ToolchainProvenance];
+ need(plan.reference_hashes[wrangler41770ToolchainPath]===wrangler41770ToolchainPin &&
+  plan.source_provenance.wrangler_41770_toolchain_delta_sha256===wrangler41770ToolchainPin &&
+  plan.reference_hashes[wrangler41770ToolchainProvenance]===currentProvenancePin &&
+  sha(await readFile(join(repo,wrangler41770ToolchainProvenance)))===currentProvenancePin &&
+  mapHash(plan.source_hashes)===currentToolchain.effective_source_map_sha256);
+ for(const [mapping,changes] of [[plan.source_hashes,currentToolchain.changes],[plan.reference_hashes,currentToolchain.reference_changes]]){
+  for(const [name,change] of Object.entries(changes)){
+   need(mapping[name]===change.after && sha(await readBeforeWrangler41770Toolchain(name))===change.before);
+   mapping[name]=change.before;
+  }
+ }
+ need(mapHash(plan.source_hashes)===currentToolchain.baseline_source_map_sha256);
+ delete plan.reference_hashes[wrangler41770ToolchainProvenance];
+ delete plan.reference_hashes[wrangler41770ToolchainPath];
  const catalogReaderAction=await catalogReaderActionLayer();
  need(plan.reference_hashes[catalogReaderActionPath]===catalogReaderActionPin &&
   plan.source_provenance.catalog_reader_action_delta_sha256===catalogReaderActionPin);

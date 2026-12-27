@@ -4581,8 +4581,41 @@ def catalog_reader_action_delta():
     return delta
 
 
-def read_before_catalog_reader_action(name):
+WRANGLER_41770_TOOLCHAIN_PATH = 'docs/rendezvous/wrangler-41770-toolchain-source-delta-v1.json'
+WRANGLER_41770_TOOLCHAIN_PIN = 'e5b491c6e3de22abff686b1cfcefbb661bbfe0dbeb0d48c869b94e8f61e9203e'
+WRANGLER_41770_TOOLCHAIN_PROVENANCE = 'qualification/rendezvous/compatible-runtime-dependency-provenance-v15.json'
+WRANGLER_41770_TOOLCHAIN_SOURCES = ('package.json', 'package-lock.json', 'scripts/qualify_rendezvous_product_build.mjs')
+WRANGLER_41770_TOOLCHAIN_REFERENCES = ('coordinator/host-app-wake-receiving/runtime/source-inputs.json', 'coordinator/host-app-wake/source-manifest.json', 'coordinator/installation-principal/source-manifest.json', 'coordinator/installation-registry/source-manifest.json', 'coordinator/principal-possession/source-manifest.json', 'coordinator/rich-delivery/source-manifest.json', 'coordinator/rich-session/source-manifest.json', 'coordinator/worker-do/source-manifest.json', 'qualification/watch-moment/source-manifest.json', 'scripts/test_rendezvous_deployment_plan.py')
+WRANGLER_41770_TOOLCHAIN_SCOPE = 'EXACT_WRANGLER_41770_TOOLCHAIN_REFRESH_NOT_ACTIVATION'
+SOURCE_PROVENANCE['wrangler_41770_toolchain_delta_sha256'] = WRANGLER_41770_TOOLCHAIN_PIN
+
+
+def wrangler_41770_toolchain_delta():
+    delta = pinned_working_proof(WRANGLER_41770_TOOLCHAIN_PATH, WRANGLER_41770_TOOLCHAIN_PIN)
+    require(set(delta) == {'schema_version', 'scope', 'base_source', 'activation_allowed',
+                           'baseline_source_map_sha256', 'effective_source_map_sha256',
+                           'changes', 'reference_changes', 'reference_additions'}
+            and type(delta['schema_version']) is int and delta['schema_version'] == 1
+            and delta['scope'] == WRANGLER_41770_TOOLCHAIN_SCOPE
+            and delta['base_source'] == '27a2fcba33f018d79b56a74565598cb5b3cb6e9e'
+            and delta['activation_allowed'] is False
+            and set(delta['changes']) == set(WRANGLER_41770_TOOLCHAIN_SOURCES)
+            and set(delta['reference_changes']) == set(WRANGLER_41770_TOOLCHAIN_REFERENCES)
+            and set(delta['reference_additions']) == {WRANGLER_41770_TOOLCHAIN_PROVENANCE})
+    return delta
+
+
+def read_before_wrangler_41770_toolchain(name):
     raw = safe_path(name).read_bytes()
+    if name not in WRANGLER_41770_TOOLCHAIN_SOURCES + WRANGLER_41770_TOOLCHAIN_REFERENCES:
+        return raw
+    delta = wrangler_41770_toolchain_delta()
+    change = delta['changes'].get(name) or delta['reference_changes'][name]
+    return restore_pinned_dependency_input(raw, change)
+
+
+def read_before_catalog_reader_action(name):
+    raw = read_before_wrangler_41770_toolchain(name)
     if name not in CATALOG_READER_ACTION_REFERENCES + CATALOG_READER_ACTION_WORKFLOWS:
         return raw
     delta = catalog_reader_action_delta()
@@ -5305,7 +5338,7 @@ def baseline():
             and latest['installed_inputs_sha256'] == prior_wrangler['installed_inputs_sha256']
             and latest['installed_changes'] == {} and latest['unchanged_installed_inputs'] == 50
             and latest['real_native_or_production_effect'] is False)
-    lock = decode(safe_path('package-lock.json').read_bytes())['packages']
+    lock = decode(read_before_wrangler_41770_toolchain('package-lock.json'))['packages']
     for name, package in after_packages.items():
         require(package['version'] == lock[name]['version']
                 and package['integrity'] == lock[name]['integrity'])
@@ -5429,6 +5462,38 @@ def baseline():
     for name in delta['other_changes']:
         read_before_catalog_reader_action(name)
     refs[CATALOG_READER_ACTION_PATH] = CATALOG_READER_ACTION_PIN
+    delta = wrangler_41770_toolchain_delta()
+    require(source_map_digest(sources) == delta['baseline_source_map_sha256'])
+    for mapping, group in ((sources, 'changes'), (refs, 'reference_changes')):
+        for name, change in delta[group].items():
+            require(mapping[name] == change['before'] == digest(read_before_wrangler_41770_toolchain(name)))
+            mapping[name] = change['after']
+    require(source_map_digest(sources) == delta['effective_source_map_sha256'])
+    latest_pin = delta['reference_additions'][WRANGLER_41770_TOOLCHAIN_PROVENANCE]
+    prior_toolchain_pin = refs[WRANGLER_41731_TOOLCHAIN_PROVENANCE]
+    latest = pinned_working_proof(WRANGLER_41770_TOOLCHAIN_PROVENANCE, latest_pin)
+    before_packages = {item['path']: item for item in pinned_working_proof(
+        WRANGLER_41731_TOOLCHAIN_PROVENANCE, prior_toolchain_pin)['packages']}
+    after_packages = {item['path']: item for item in latest['packages']}
+    expected_upgrades = {'node_modules/wrangler': '4.177.0', 'node_modules/wrangler/node_modules/miniflare': '5.20261217.1', 'node_modules/wrangler/node_modules/workerd': '1.20261217.1', 'node_modules/typescript': '7.1.2'}
+    require(set(after_packages) == set(before_packages) | {'node_modules/typescript'}
+            and {name for name, item in after_packages.items()
+                 if item != before_packages.get(name)} == set(expected_upgrades)
+            and latest['scope'] == WRANGLER_41770_TOOLCHAIN_SCOPE
+            and latest['previous_provenance_sha256'] == prior_toolchain_pin
+            and latest['previous_lock_sha256'] == delta['changes']['package-lock.json']['before']
+            and latest['dependency_lock_sha256'] == sources['package-lock.json']
+            and latest['installed_inputs_sha256'] == pinned_working_proof(
+                WRANGLER_41731_TOOLCHAIN_PROVENANCE, prior_toolchain_pin)['installed_inputs_sha256']
+            and latest['installed_changes'] == {} and latest['unchanged_installed_inputs'] == 50
+            and latest['real_native_or_production_effect'] is False)
+    lock = decode(safe_path('package-lock.json').read_bytes())['packages']
+    for name, package in after_packages.items():
+        require(package['version'] == lock[name]['version']
+                and package['integrity'] == lock[name]['integrity']
+                and (name not in expected_upgrades or package['version'] == expected_upgrades[name]))
+    refs[WRANGLER_41770_TOOLCHAIN_PROVENANCE] = latest_pin
+    refs[WRANGLER_41770_TOOLCHAIN_PATH] = WRANGLER_41770_TOOLCHAIN_PIN
     return sources, refs
 
 
