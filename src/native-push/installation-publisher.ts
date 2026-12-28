@@ -79,6 +79,7 @@ export function createInstallationPublisher(db: D1Database, origin: string, curr
 						WHERE credential_id=? AND pair_binding=? AND through_revision>=?)
 					AND NOT EXISTS (SELECT 1 FROM native_installation_key_retirements WHERE credential_id=? AND pair_binding=?)
 					AND ((SELECT count(*) FROM native_installation_pair_publications pending WHERE pending.credential_id=?
+                        AND pending.request_expires_at_ms > ${nowSQL}
                         AND NOT EXISTS(SELECT 1 FROM native_installation_key_retirements r
                           WHERE r.credential_id=pending.credential_id AND r.pair_binding=pending.pair_binding)
                         AND NOT EXISTS(SELECT 1 FROM native_installation_consent_withdrawals w
