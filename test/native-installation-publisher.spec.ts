@@ -218,6 +218,19 @@ it("shipping dispatcher mounts only authenticated own publication and preserves 
  } finally { external.mockRestore(); }
 });
 
+it("expired original operations release only their pending publication slots", async () => {
+ for (let index = 0; index < 64; index++) {
+  const item = { ...publication(), operation_id: "pending-" + index };
+  expect((await handler()(request("publisher/operation", item))).status).toBe(200);
+ }
+ const next = { ...publication(), operation_id: "next-pending" };
+ expect((await handler()(request("publisher/operation", next))).status).toBe(409);
+
+ await db.prepare("UPDATE native_installation_pair_publications SET request_expires_at_ms=1").run();
+ expect((await handler()(request("publisher/operation", next))).status).toBe(200);
+ expect(await db.prepare("SELECT count(*) AS n FROM native_installation_pair_publications").first("n")).toBe(65);
+});
+
 it("64 genuinely closed publication histories do not exhaust new bounded active slots", async () => {
  const { createInstallationFirstKey } = await import("../src/native-push/installation-first-key");
  const { installationNativePolicy } = await import("../src/native-push/installation-policy");
