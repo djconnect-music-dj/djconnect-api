@@ -52,9 +52,24 @@ it("admits different builds through one database-bound port with atomic and revo
  const conflicting={...first[1],descriptor:canonical({...JSON.parse(first[1].descriptor),extension_executable_sha256:"f".repeat(64)})};
  expect((await call(payload([third[0],conflicting]))).status).toBe(503);
  expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:4});
+ // Reject conflicts both against stored roles and within one atomic batch.
+ const iphoneWidget=(row: typeof first[number], extra: Record<string,string> = {})=>({...row,
+  descriptor:canonical({...JSON.parse(row.descriptor),platform:"ios",...extra})});
+ const competingExtension={extension_executable_sha256:"f".repeat(64)};
+ expect((await call(payload([iphoneWidget(first[1],competingExtension)]))).status).toBe(503);
+ expect((await call(payload([third[1],iphoneWidget(third[1],competingExtension)]))).status).toBe(503);
+ expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:4});
+ // One universal signed binary stays usable under both platform selectors.
+ expect((await call(payload([iphoneWidget(first[1])]))).status).toBe(200);
+ for(const platform of ["ios","ipados"] as const){
+  const shared=await readProjectReleaseMembership(env.DB,{profile:"ios_widget_internal",platform,
+   bundleId:"dev.djconnect.ios",signedBuild:"8721004",role:"widgetkit",apnsEnvironment:"sandbox",
+   appAttestEnvironment:"development"},new AbortController().signal,authority);
+  expect(shared.descriptorDigest).toMatch(/^[a-f0-9]{64}$/);
+ }
  await env.DB.prepare("INSERT INTO apple_project_push_release_revoked_authorities VALUES (?)").bind(authority).run();
  expect((await call(payload(third))).status).toBe(503);
  const denied=await call({operation:"readback",authority,digests});
  expect(await denied.json()).toEqual({results:[]});
- expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:4});
+ expect(await env.DB.prepare("SELECT count(*) AS n FROM apple_project_push_releases").first()).toEqual({n:5});
 });

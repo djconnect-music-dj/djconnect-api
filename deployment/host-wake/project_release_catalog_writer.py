@@ -30,6 +30,20 @@ WITH batch AS (
  SELECT 1 WHERE (SELECT count(*) FROM batch)=CAST(?3 AS INTEGER)
  AND NOT EXISTS (SELECT 1 FROM apple_project_push_release_revoked_authorities WHERE authority=?2)
  AND NOT EXISTS (
+   SELECT 1 FROM batch b JOIN (
+     SELECT profile,platform,bundle,build,source,artifact,executable,descriptor FROM batch
+     UNION ALL
+     SELECT profile,platform,bundle,build,source,artifact,executable,descriptor
+       FROM apple_project_push_releases
+      WHERE authority=?2 AND retired=0 AND expires_at>CAST(unixepoch('subsec')*1000 AS INTEGER)
+   ) a ON a.profile=b.profile AND a.bundle=b.bundle AND a.build=b.build AND a.platform<>b.platform
+   WHERE b.profile IN ('ios_widget_internal','ios_widget_testflight')
+     AND b.platform IN ('ios','ipados') AND a.platform IN ('ios','ipados')
+     AND (a.source<>b.source OR a.artifact<>b.artifact OR a.executable<>b.executable
+          OR json_extract(a.descriptor,'$.extension_executable_sha256')
+             IS NOT json_extract(b.descriptor,'$.extension_executable_sha256'))
+ )
+ AND NOT EXISTS (
    SELECT 1 FROM batch as b WHERE b.expires_at <= CAST(unixepoch('subsec')*1000 AS INTEGER)
    OR EXISTS (SELECT 1 FROM apple_project_push_releases a
       WHERE a.authority=?2 AND (a.family=b.family OR
