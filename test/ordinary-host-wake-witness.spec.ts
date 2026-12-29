@@ -1,5 +1,6 @@
 import {currentDistribution,selectWakeDistribution} from "../src/host-wake-receiving/ordinary-cover-distribution";
 import activitySchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import predecessorSchema from "../migrations/0050_ordinary_activity_predecessor_retirements.sql?raw";
 import projectSchema from "../migrations/0040_apple_project_push_release_catalog.sql?raw";
 import {createProtectedProjectReleaseIntake} from "../src/native-push/project-release-catalog";
 import cbor from "cbor";
@@ -129,7 +130,7 @@ async function makeProof(source = original("ordinary-original"), options: {
 
 describe("Ordinary Host Wake dual-signed currentness witness, no enrollment or provider effect", () => {
  beforeAll(async () => {
-  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,statusSchema,originSchema,activitySchema,projectSchema])
+  for (const sql of [installSchema,pairSchema,distributionSchema,hostWakeSchema,statusSchema,originSchema,activitySchema,predecessorSchema,projectSchema])
    for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(part => part.trim()).filter(Boolean))
     await env.DB.prepare(statement).run();
  });

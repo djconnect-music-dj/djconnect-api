@@ -32,13 +32,15 @@ const eligibleDistribution = (authority?:string) => `EXISTS(SELECT 1 FROM ${acti
 const openAttempt = `EXISTS(SELECT 1 FROM ordinary_activity_target_attempts WHERE ${attemptScope}
  AND original_json=? AND challenge_json=? AND deadline_ms>${sqlNow})`;
 const notClosed = `NOT EXISTS(SELECT 1 FROM ordinary_activity_consent_withdrawals WHERE ${roleScope} AND consent_generation=?)
- AND NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
+ AND NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')
+ AND NOT EXISTS(SELECT 1 FROM ordinary_activity_predecessor_retirements WHERE credential_id=? AND pair_binding=?
+  AND session_binding_sha256=? AND authorize_request_sha256=?)`;
 const replaceableTarget = `((? IS NULL AND NOT EXISTS(SELECT 1 FROM ordinary_activity_targets WHERE ${targetScope}))
  OR EXISTS(SELECT 1 FROM ordinary_activity_targets WHERE ${targetScope} AND registration_operation_id=? AND immutable_scope_json=?))`;
 
 interface PairRow {
  original_json:string; receipt_json:string; core_public_spki:string; apple_key_sha256:string;
- evidence_expires_at_ms:number; pairing_generation:string;
+ evidence_expires_at_ms:number; pairing_generation:string; pair_binding:string;
 }
 interface RoleRow { role_core_public_key_spki_b64:string; role_core_key_thumbprint:string; apple_key_sha256:string; apple_counter:number }
 interface Attempt { original_json:string; challenge_json:string; deadline_ms:number }
@@ -101,14 +103,15 @@ export function createOrdinaryActivityTargetHttp(db:D1Database,encryptionKey:()=
    const identity = [credential.id,original.transport_operation_id];
    const attempt = [...identity,original.operation_id];
    const target = [...identity,original.activity_id];
-   const closure = [...identity,original.consent_generation,...target];
    const targetState = [original.expected_registration_operation_id,...target,...target,original.expected_registration_operation_id,immutableScope(original)];
    const pairIdentity = [credential.id,credential.token_hash,credential.ha_install_id,original.transport_operation_id];
    const pair = await w.run(()=>db.prepare(`SELECT p.original_json,p.receipt_json,p.core_public_spki,p.apple_key_sha256,
-    p.pairing_generation,p.evidence_expires_at_ms ${pairJoin} WHERE ${pairedScope} AND ${livePair}
+    p.pairing_generation,p.pair_binding,p.evidence_expires_at_ms ${pairJoin} WHERE ${pairedScope} AND ${livePair}
     ${action!=="withdraw-first" ? "AND " + pairedMobileReleaseEligibilitySQL(authority) : ""}`)
     .bind(...pairIdentity).first<PairRow>());
    need(pair && live());
+   const closure = [...identity,original.consent_generation,...target,credential.id,pair.pair_binding,
+    original.session_binding_sha256,original.original_authorize_request_sha256];
    const paired = JSON.parse(pair.original_json);
    const receipt = JSON.parse(pair.receipt_json);
    need(paired.owner_binding===original.owner_binding_sha256 && paired.device_binding===original.device_binding_sha256 &&

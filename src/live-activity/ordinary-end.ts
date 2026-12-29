@@ -16,6 +16,7 @@ import {ACTIVITY_APNS_TOPIC,attemptScope,clocks,headers,origin,parseActivityID,p
 export {ACTIVITY_APNS_TOPIC,type ActivityProvider} from "./ordinary-dispatch-support";
 
 export const ACTIVITY_END_PATH = "/v1/push/live-activity/ordinary/dispatch";
+export const ACTIVITY_PREDECESSOR_PATH = ACTIVITY_END_PATH + "/retire-predecessor";
 const once = `NOT EXISTS(SELECT 1 FROM ordinary_activity_end_attempts WHERE ${targetScope} AND state<>'pending')`;
 export function activityEndSigningBytes(challenge:unknown,request:unknown):Uint8Array<ArrayBuffer> {
  return Uint8Array.from(new TextEncoder().encode(canonical([
@@ -28,6 +29,12 @@ export function activityWithdrawalSigningBytes(request:unknown):Uint8Array<Array
   "DJC-ORDINARY-ACTIVITY-WITHDRAW-V1","POST",ACTIVITY_END_PATH+"/withdraw",request,
  ])));
 }
+export function activityPredecessorSigningBytes(request:unknown):Uint8Array<ArrayBuffer> {
+ return Uint8Array.from(new TextEncoder().encode(canonical([
+  "DJC-ORDINARY-ACTIVITY-RETIRE-PREDECESSOR-V1","POST",ACTIVITY_PREDECESSOR_PATH,request,
+ ])));
+}
+
 function endBody(attributes:string,observed:number,expires:number,at:number):string {
  const epoch=978_307_200;
  const state=canonical({observedAt:observed/1000-epoch,expiresAt:expires/1000-epoch});
@@ -44,7 +51,7 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
  encryptionKey:()=>string,current:()=>boolean,fetcher:typeof fetch=fetch,now=Date.now,authority?:string) {
  return async (request:Request):Promise<Response|undefined> => {
   const path=new URL(request.url).pathname;
-  if (![ACTIVITY_END_PATH,ACTIVITY_END_PATH+"/challenge",ACTIVITY_END_PATH+"/withdraw"].includes(path)) return undefined;
+  if (![ACTIVITY_END_PATH,ACTIVITY_END_PATH+"/challenge",ACTIVITY_END_PATH+"/withdraw",ACTIVITY_PREDECESSOR_PATH].includes(path)) return undefined;
   const isChallenge=path.endsWith("/challenge"), isWithdraw=path.endsWith("/withdraw");
   let window:RequestWindow|undefined;
   let claimed:{where:string[];claimID:string}|undefined;
@@ -54,6 +61,58 @@ export function createOrdinaryActivityEndHttp(db:D1Database,providers:Readonly<P
    const live=()=>current()&&!w.signal.aborted;
    const credential=await authenticateInstallation(request,db,live);
    const input=await w.run(()=>readFirstKeyBody(request,4096,true));
+   if (path===ACTIVITY_PREDECESSOR_PATH) {
+    closed(input,["version","request","neutral_core_signature_b64url"]);
+    const value=input.request;
+    closed(value,["version","transport_operation_id","consent_generation","session_binding_sha256",
+     "predecessor_authorize_request_sha256","operation_id","issued_at_ms","expires_at_ms"]);
+    need(input.version===1 && value.version===1 && live());
+    id(value.transport_operation_id); uuid(value.consent_generation); uuid(value.operation_id);
+    hex(value.session_binding_sha256); hex(value.predecessor_authorize_request_sha256);
+    const {expires}=clocks(value,w.check());
+    const identity=[credential.id,value.transport_operation_id];
+    const principal=[...identity,credential.token_hash,credential.ha_install_id];
+    const owner=`FROM native_paired_transport_originals p
+     JOIN install_tokens t ON t.id=p.credential_id AND t.ha_install_id=p.ha_install_id AND t.token_hash=p.credential_hash
+     WHERE p.credential_id=? AND p.operation_id=? AND p.credential_hash=? AND p.ha_install_id=?
+     AND t.disabled=0 AND p.retired=0 AND p.receipt_json IS NOT NULL AND p.distribution_receipt_sha256 IS NOT NULL
+     AND p.evidence_expires_at_ms>${sqlNow} AND json_extract(p.receipt_json,'$.client_type')='ios'`;
+    const pair=await w.run(()=>db.prepare(`SELECT p.core_public_spki,p.original_json,p.receipt_json,p.pair_binding ${owner}`)
+     .bind(...principal).first<{core_public_spki:string; original_json:string; receipt_json:string; pair_binding:string}>());
+    need(pair);
+    await prove(pair.core_public_spki,input.neutral_core_signature_b64url,activityPredecessorSigningBytes(value),w);
+    need(live() && w.check()<expires);
+    const predecessor=[credential.id,pair.pair_binding,value.session_binding_sha256,value.predecessor_authorize_request_sha256];
+    const match=`a.credential_id=? AND EXISTS(SELECT 1 FROM native_paired_transport_originals prior
+     WHERE prior.credential_id=a.credential_id AND prior.operation_id=a.transport_operation_id AND prior.pair_binding=?)
+     AND a.session_binding_sha256=? AND json_extract(a.original_json,'$.original_authorize_request_sha256')=?`;
+    const fenced=`credential_id=? AND pair_binding=? AND session_binding_sha256=? AND authorize_request_sha256=? AND operation_id=?`;
+    const noActiveEffect=(table:"ordinary_activity_update_attempts"|"ordinary_activity_end_attempts")=>`NOT EXISTS(
+     SELECT 1 FROM ${table} effect JOIN ordinary_activity_targets a
+      ON a.credential_id=effect.credential_id AND a.transport_operation_id=effect.transport_operation_id
+      AND a.activity_id=effect.activity_id
+     WHERE effect.state IN('dispatch_started','unknown') AND effect.deadline_ms>${sqlNow} AND ${match})`;
+    // The retained-target predicate also fences every later provider claim.
+    // Do not acknowledge while a previously claimed send can still be active.
+    const [closedTarget]=await w.run(()=>db.batch([
+     db.prepare(`INSERT INTO ordinary_activity_predecessor_retirements
+      (credential_id,pair_binding,session_binding_sha256,authorize_request_sha256,consent_generation,operation_id)
+      SELECT ?,?,?,?,?,? WHERE ?>${sqlNow} AND EXISTS(SELECT 1 ${owner}
+       AND p.core_public_spki=? AND p.original_json=? AND p.receipt_json=? AND p.pair_binding=?)
+      AND ${noActiveEffect('ordinary_activity_update_attempts')} AND ${noActiveEffect('ordinary_activity_end_attempts')}
+      ON CONFLICT(credential_id,pair_binding,session_binding_sha256,authorize_request_sha256)
+      DO UPDATE SET operation_id=excluded.operation_id
+      WHERE operation_id=excluded.operation_id`)
+      .bind(...predecessor,value.consent_generation,value.operation_id,expires,...principal,pair.core_public_spki,
+       pair.original_json,pair.receipt_json,pair.pair_binding,...predecessor,...predecessor),
+     db.prepare(`DELETE FROM ordinary_activity_targets AS a WHERE ${match}
+      AND EXISTS(SELECT 1 FROM ordinary_activity_predecessor_retirements WHERE ${fenced})`)
+      .bind(...predecessor,...predecessor,value.operation_id),
+    ]));
+    need(closedTarget.meta.changes===1 && live());
+    return Response.json({version:1,state:"predecessor_retired",operation_id:value.operation_id,
+     predecessor_authorize_request_sha256:value.predecessor_authorize_request_sha256},{headers});
+   }
    if (isWithdraw) {
     closed(input,["version","request","role_core_signature_b64url"]);
     const value=input.request;
