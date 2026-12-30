@@ -14,10 +14,11 @@ import installation from "../migrations/0002_install_tokens.sql?raw";
 import distributions from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairing from "../migrations/0027_native_paired_transport.sql?raw";
 import targets from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import predecessorSchema from "../migrations/0050_ordinary_activity_predecessor_retirements.sql?raw";
 import updates from "../migrations/0038_ordinary_activity_updates.sql?raw";
 
 beforeAll(async()=>{
- for (const migration of [installation,distributions,pairing,targets,updates,project])
+ for (const migration of [installation,distributions,pairing,targets,predecessorSchema,updates,project])
   for (const sql of migration.replace(/^--.*$/gm,"").split(";").map(line=>line.trim()).filter(Boolean))
    await env.DB.prepare(sql).run();
 });

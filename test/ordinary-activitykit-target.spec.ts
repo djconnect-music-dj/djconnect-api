@@ -9,6 +9,7 @@ import installSchema from "../migrations/0002_install_tokens.sql?raw";
 import distributionSchema from "../migrations/0026_ordinary_host_wake_distributions.sql?raw";
 import pairSchema from "../migrations/0027_native_paired_transport.sql?raw";
 import targetSchema from "../migrations/0028_ordinary_activity_targets.sql?raw";
+import predecessorSchema from "../migrations/0050_ordinary_activity_predecessor_retirements.sql?raw";
 import updateSchema from "../migrations/0038_ordinary_activity_updates.sql?raw";
 import {ACTIVITY_PLAYBACK_SCOPE,ACTIVITY_UPDATE_SCOPE} from "../src/host-wake-receiving/ordinary-distribution";
 import {ACTIVITY_PLAYBACK_UPDATE_PATH,ACTIVITY_UPDATE_PATH,activityPlaybackSigningBytes,activityUpdateSigningBytes} from "../src/live-activity/ordinary-update";
@@ -16,7 +17,7 @@ import {base64Encode,base64Url,sha256Hex} from "../src/crypto";
 import {issueInstallToken} from "../src/repositories/installTokens";
 import {unseal} from "../src/surface-push/crypto";
 import {canonical} from "../src/surface-push/wire";
-import {ACTIVITY_END_PATH,activityEndSigningBytes,activityWithdrawalSigningBytes} from "../src/live-activity/ordinary-end";
+import {ACTIVITY_END_PATH,ACTIVITY_PREDECESSOR_PATH,activityEndSigningBytes,activityPredecessorSigningBytes,activityWithdrawalSigningBytes} from "../src/live-activity/ordinary-end";
 import {activityTargetTokenAAD} from "../src/live-activity/ordinary-target";
 import {ACTIVITY_TARGET_PREFIX,ACTIVITY_ROLE,activityTargetFirstWithdrawalSigningBytes,activityTargetSigningBytes,type ActivityTargetChallenge,
  type ActivityTargetOriginal} from "../src/live-activity/ordinary-target-wire";
@@ -47,11 +48,11 @@ async function assertion(key:CryptoKey,transcript:Uint8Array<ArrayBuffer>,counte
 }
 
 beforeAll(async ()=>{
- for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema,updateSchema,projectSchema])
+ for (const sql of [installSchema,pairSchema,distributionSchema,targetSchema,predecessorSchema,updateSchema,projectSchema])
   for (const statement of sql.replace(/^--.*$/gm,"").split(";").map(value=>value.trim()).filter(Boolean))
    await env.DB.prepare(statement).run();
 });
-it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"],["sandbox","playback"],["production","playback"],["sandbox","project"]] as const)(
+it.each([["sandbox","register"],["production","register"],["sandbox","before"],["production","race"],["sandbox","update"],["production","update"],["sandbox","playback"],["production","playback"],["sandbox","project"],["sandbox","recovery"]] as const)(
  "validates the ordinary Activity target in %s with initial consent case %s", async (environment,mode)=>{
  const entitlement = environment==="sandbox" ? "development" : "production";
  const distribution = environment==="sandbox" ? "development" : "testflight";
@@ -229,6 +230,41 @@ it.each([["sandbox","register"],["production","register"],["sandbox","before"],[
  expect(targetReceipt).toMatchObject({state:"registered",token_role:ACTIVITY_ROLE,activity_id:original.activity_id,
   registration_operation_id:rotated.operation_id,expires_at_ms:original.original_activity_expires_at_ms});
  expect((await send("confirm",update))?.status).toBe(503);
+ if (mode==="recovery") {
+  const replacementAttempt=await makeProof({...rotated,operation_id:crypto.randomUUID(),
+   expected_registration_operation_id:rotated.operation_id},3,nextBuild,"22".repeat(32),false);
+  const now=Date.now();
+  const fence={version:1,transport_operation_id:transport,consent_generation:original.consent_generation,
+   session_binding_sha256:original.session_binding_sha256,
+   predecessor_authorize_request_sha256:original.original_authorize_request_sha256,
+   operation_id:crypto.randomUUID(),issued_at_ms:now,expires_at_ms:now+12_000};
+  const close=async (key:CryptoKey=core.privateKey,value=fence)=>worker.fetch(new Request(
+   "https://api.djconnect.dev"+ACTIVITY_PREDECESSOR_PATH,{method:"POST",
+    headers:{authorization:"Bearer "+credential.token,"content-type":"application/json"},body:canonical({version:1,
+     request:value,neutral_core_signature_b64url:base64Url(await crypto.subtle.sign(signing,key,activityPredecessorSigningBytes(value)))})}),
+   api,createExecutionContext());
+  expect((await close(role.privateKey)).status).toBe(503);
+  const inFlight=crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO ordinary_activity_end_attempts
+   (credential_id,transport_operation_id,activity_id,operation_id,request_json,challenge_json,deadline_ms,state)
+   VALUES(?,?,?,?,?,?,?,'dispatch_started')`).bind(credential.id,transport,original.activity_id,inFlight,"{}","{}",now+10_000).run();
+  expect((await close()).status).toBe(503);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id).first()).toEqual({n:1});
+  await env.DB.prepare("UPDATE ordinary_activity_end_attempts SET state='provider_accepted' WHERE operation_id=?").bind(inFlight).run();
+  const retired=await close();
+  expect(retired.status).toBe(200);
+  expect(await retired.json()).toMatchObject({state:"predecessor_retired",operation_id:fence.operation_id});
+  expect((await close()).status).toBe(200);
+  // A new positive choice may confirm the same negative fence without reopening it.
+  expect((await close(core.privateKey,{...fence,consent_generation:crypto.randomUUID()})).status).toBe(200);
+  expect((await close(core.privateKey,{...fence,operation_id:crypto.randomUUID()})).status).toBe(503);
+  expect(await env.DB.prepare("SELECT count(*) n FROM ordinary_activity_targets WHERE credential_id=?").bind(credential.id).first()).toEqual({n:0});
+  expect((await send("confirm",replacementAttempt))?.status).toBe(503);
+  expect((await send("challenge",{...original,operation_id:crypto.randomUUID()}))?.status).toBe(503);
+  expect((await send("challenge",{...original,operation_id:crypto.randomUUID(),
+   original_authorize_request_sha256:"9".repeat(64),activity_id:"successor-activity"}))?.status).toBe(200);
+  return;
+ }
  if (hasUpdates) expect(targetReceipt.update_scope).toBe(scope);
  else {
   expect(Object.hasOwn(targetReceipt,"update_scope")).toBe(false);
